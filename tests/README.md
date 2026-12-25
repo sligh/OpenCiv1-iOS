@@ -1,0 +1,35 @@
+# Tests
+
+The tests need .NET 10 and the original game files, they work on copies in a temporary folder.
+
+    cd tests/Editor
+    dotnet run -c Release -- <original game files> <folder with CIVIL*.SVE and CIVIL*.MAP> [folder for pictures]
+
+Tests the shared code without a window: saving without changes gives exactly the same file, recalculated data is the same as from the game, every kind of change, random changes, undo, damaged files, maps and backups.
+
+    dotnet run -c Release -- <original game files> <saved games> play <number>
+
+Makes random changes to a saved game and lets the game continue with the result for up to 40 turns while keys are pressed. Each number gives other changes, the lowest ones play the saved games without a change. The random events of the game differ each time.
+
+    cd tests/EditorUi
+    dotnet run -c Release -- <original game files> <saved games> [folder for pictures]
+
+Opens the screens of the iPad app without a window, and touches the buttons and the map like a user.
+
+    cd tests/Sound
+    dotnet run -c Release -- <original game files> [folder for WAV files] [seconds] [tune ...]
+
+Plays all tunes and effects with the original driver, checks that there is something to hear, and that the music can be stopped. The environment variable `NOTES` also prints the notes.
+
+    cd tests/Multiplayer
+    dotnet run -c Release -- <original game files> <saved games>
+
+Tests games with several people: the order of the turns, handing the game over to another device, what each player sees and is told, offers, attacks, captured cities, players who leave, lose or win, and damaged files.
+
+    dotnet run -c Release -- <original game files> <saved games> play <number> ...
+
+Several people press random keys, in new games, saved games, and late games with many armies. With the environment variable `SHOW_REPORTS` it also prints the reports the absent players get.
+
+    dotnet run -c Release -- <original game files> <saved games> partner <port>
+
+Runs a stand-in for the game server, and a partner who joins and plays each new game, to try online games in the simulator. The app needs the address in `Multiplayer/server.txt`, and `NSAllowsLocalNetworking` in its Info.plist.

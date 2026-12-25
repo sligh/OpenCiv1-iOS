@@ -1,0 +1,1220 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using OpenCiv1.Editor;
+using OpenCiv1.Graphics;
+using OpenCiv1.Multiplayer;
+using OpenCiv1.Scenarios;
+using System.Runtime.InteropServices;
+
+namespace OpenCiv1.UI
+{
+	/// <summary>
+	/// Hosts the game on a touch screen: shows the game picture, translates touches to mouse and keyboard events,
+	/// and shows the dialogs as overlays
+	/// </summary>
+	public class GameView : UserControl
+	{
+		private const int ScreenWidth = 320;
+		private const int ScreenHeight = 200;
+
+		// Finger movement (in device independent pixels) that cancels a tap
+		private const double TapTolerance = 24;
+		private static readonly TimeSpan LongPressTime = TimeSpan.FromMilliseconds(450);
+
+		private static readonly IBrush panelBrush = new SolidColorBrush(Color.FromRgb(28, 28, 32));
+		private static readonly IBrush buttonBrush = new SolidColorBrush(Color.FromRgb(62, 62, 72));
+		private static readonly IBrush readyBrush = new SolidColorBrush(Color.FromRgb(24, 72, 128));
+		private static readonly IBrush newsBrush = new SolidColorBrush(Color.FromRgb(160, 92, 16));
+		private static readonly IBrush accentBrush = new SolidColorBrush(Color.FromRgb(40, 96, 160));
+
+		private readonly Image image = new() { Width = ScreenWidth, Height = ScreenHeight };
+		private readonly WrapPanel orderButtons = new() { Orientation = Orientation.Horizontal };
+		private readonly Panel gameArea;
+		private readonly Control directionPad;
+		private readonly Panel overlay = new() { IsVisible = false, Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)) };
+
+		private readonly DispatcherTimer redrawTimer;
+		private readonly DispatcherTimer longPressTimer;
+		private readonly WriteableBitmap[] bitmaps = new WriteableBitmap[2];
+		private readonly int[] pixels = new int[ScreenWidth * ScreenHeight];
+		private int bitmapIndex = 0;
+
+		private readonly LauncherView launcher;
+		private readonly EditorView editor;
+		private readonly ScenarioView scenarios;
+		private readonly MultiplayerView multiplayer;
+
+		// Where the current game was started
+		private bool startedFromEditor = false;
+		private bool startedFromScenarios = false;
+		private (byte[] Save, GBitmap Map)? startupGame = null;
+		private CustomMap? startupMap = null;
+		private int startupSaveIndex = -1;
+		private MultiplayerSession? multiplayerSession = null;
+
+		// The bar above the picture in an online game
+		private readonly TextBlock turnText = new() { FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+		private readonly Button turnButton;
+		private readonly Button chatButton;
+		private readonly Border turnBar;
+		// New messages while the game is on the screen, and all of them
+		private readonly TextBlock newsText = new() { FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis };
+		private readonly Border newsBar;
+		private readonly Panel chatPanel = new() { IsVisible = false, Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)) };
+		private ChatView? chatView = null;
+		private int hiddenMessage = 0;
+		private OnlineTurn? onlineTurn = null;
+		private DateTime nextEscape = DateTime.MinValue;
+
+		private OpenCiv1Game? game;
+		private bool directionPadEnabled = true;
+
+		// Width of the buttons beside the picture on a phone
+		private const double SideWidth = 192;
+		private bool phone = false;
+		private bool sideControls = false;
+		private string ordersKey = "";
+
+		// Current touch
+		private IPointer? touchPointer = null;
+		private Point touchStart;
+		private GPoint touchPosition;
+		private MouseButtonsEnum lastMouseButtons = MouseButtonsEnum.None;
+
+		public static GameView? Current { get; private set; }
+
+		public GameView()
+		{
+			Current = this;
+
+			this.Background = Brushes.Black;
+			this.Focusable = true;
+
+			RenderOptions.SetBitmapInterpolationMode(this.image, BitmapInterpolationMode.None);
+
+			for (int i = 0; i < this.bitmaps.Length; i++)
+			{
+				this.bitmaps[i] = new WriteableBitmap(new PixelSize(ScreenWidth, ScreenHeight), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+			}
+
+			Viewbox viewbox = new() { Stretch = Stretch.Uniform, Child = this.image };
+
+			// The whole area accepts touches, the ones outside of the picture are ignored
+			this.gameArea = new Panel { Background = Brushes.Black, Children = { viewbox } };
+			this.gameArea.PointerPressed += this.GameArea_PointerPressed;
+			this.gameArea.PointerMoved += this.GameArea_PointerMoved;
+			this.gameArea.PointerReleased += this.GameArea_PointerReleased;
+			this.gameArea.PointerCaptureLost += (_, _) => CancelTouch();
+
+			this.directionPad = CreateDirectionPad();
+
+			Border controlBar = new() { Background = panelBrush, Padding = new Thickness(8, 6), MinHeight = 60, Child = this.orderButtons };
+
+			this.turnButton = CreateButton("Play my turn", accentBrush, () => this.onlineTurn?.Begin());
+			this.turnButton.Height = 32;
+			this.turnButton.Margin = new Thickness(3, 1);
+			DockPanel.SetDock(this.turnButton, Dock.Right);
+			this.chatButton = CreateButton("Chat", buttonBrush, ShowChat);
+			this.chatButton.Height = 32;
+			this.chatButton.Margin = new Thickness(3, 1);
+			DockPanel.SetDock(this.chatButton, Dock.Right);
+			this.turnBar = new Border { Background = panelBrush, Padding = new Thickness(10, 1), Height = 36, IsVisible = false, Child = new DockPanel { Children = { this.turnButton, this.chatButton, this.turnText } } };
+
+			Button hideNews = CreateButton("✕", buttonBrush, () => this.hiddenMessage = this.onlineTurn?.Entry.Chat.LastID ?? 0);
+			Button readNews = CreateButton("Read", accentBrush, ShowChat);
+			DockPanel.SetDock(hideNews, Dock.Right);
+			DockPanel.SetDock(readNews, Dock.Right);
+			this.newsBar = new Border { Background = newsBrush, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 2, 4, 2), Margin = new Thickness(8, 4), MaxWidth = 620, VerticalAlignment = VerticalAlignment.Top, IsVisible = false, ZIndex = 2, Child = new DockPanel { Children = { hideNews, readNews, this.newsText } } };
+
+			Grid layout = new();
+			layout.Children.Add(this.turnBar);
+			layout.Children.Add(this.gameArea);
+			layout.Children.Add(this.newsBar);
+			this.directionPad.ZIndex = 1;
+			layout.Children.Add(this.directionPad);
+			layout.Children.Add(controlBar);
+
+			layout.SizeChanged += (_, e) => ArrangeControls(layout, controlBar, e.NewSize);
+			ArrangeControls(layout, controlBar, new Size(1000, 700));
+
+			this.launcher = new LauncherView(StartOrShowSetup, () => CheckFiles(ShowMultiplayer), () => CheckFiles(ShowEditor), () => CheckFiles(ShowScenarios));
+			this.editor = new EditorView(ShowLauncher, slot => StartGameFromEditor(null, slot), map => StartGameFromEditor(map, -1)) { IsVisible = false };
+			this.scenarios = new ScenarioView(ShowLauncher, slot => StartGameFromScenarios(null, slot), game => StartGameFromScenarios(game, -1), PlayScenarioWithOthers) { IsVisible = false };
+			this.multiplayer = new MultiplayerView(ShowLauncher, StartMultiplayerGame, TurnNotifications.Ask) { IsVisible = false };
+
+			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.chatPanel, this.overlay } };
+
+			this.longPressTimer = new DispatcherTimer { Interval = LongPressTime };
+			this.longPressTimer.Tick += this.LongPressTimer_Tick;
+
+			this.redrawTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(20) };
+			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); };
+
+			this.KeyDown += this.GameView_KeyDown;
+#if DEBUG
+			Automation.Start(this);
+#endif
+		}
+
+#if DEBUG
+		private TextBox? activeInput = null;
+		private Action? activeAccept = null;
+
+		public void SimulateTouch(GPoint position, bool longPress)
+		{
+			SendMouse(position, MouseButtonsEnum.None);
+			SendClick(position, longPress ? MouseButtonsEnum.Right : MouseButtonsEnum.Left);
+		}
+
+		public void SimulateLaunch() => StartOrShowSetup();
+
+		public void SimulateKey(int code) => SendKey(code);
+
+		/// <summary>
+		/// The simulator can't be rotated from a command line, so lay out the view in landscape and rotate it
+		/// </summary>
+		public void SimulateLandscape()
+		{
+			if (this.Content is Panel panel)
+			{
+				this.Content = null;
+				// Leave out the areas under the status bar and the home indicator
+				Thickness safeArea = TopLevel.GetTopLevel(this)?.InsetsManager?.SafeAreaPadding ?? new Thickness();
+				panel.Width = this.Bounds.Height - safeArea.Top - safeArea.Bottom;
+				panel.Height = this.Bounds.Width;
+				this.Content = new LayoutTransformControl { LayoutTransform = new RotateTransform(90), Child = panel };
+			}
+		}
+
+		public void SimulateText(string text)
+		{
+			if (this.activeInput != null && this.overlay.IsVisible)
+			{
+				this.activeInput.Text = text;
+				this.activeAccept?.Invoke();
+			}
+		}
+
+		public string DescribeState()
+		{
+			OpenCiv1Game? game = this.game;
+
+			return game == null ? "no game" : $"sound={NSound.Player?.Active},{NSound.Player?.Enabled},{NSound.Player?.Position} launcher={this.launcher.IsVisible} editor={this.editor.IsVisible} size={this.Bounds.Size} picture={this.image.TransformToVisual(this)} turn={game.GameData.TurnCount} year={game.GameData.Year} " +
+				$"orders={game.OrdersUnitID} waitingForKey={game.WaitingForKey} overlay={this.overlay.IsVisible} view={game.Var_d4cc_MapViewX},{game.Var_d75e_MapViewY} " +
+				$"human={game.GameData.HumanPlayerID} units=" + string.Join(";", game.GameData.Players[Math.Max(0, (int)game.GameData.HumanPlayerID)].Units
+					.Select((unit, i) => (unit, i)).Where(item => item.unit.UnitType != UnitTypeEnum.None).Take(12)
+					.Select(item => $"{item.i}:{item.unit.UnitType}@{item.unit.Position.X},{item.unit.Position.Y}"));
+		}
+#endif
+
+		#region Game life cycle
+		private bool started = false;
+
+		private void StartOrShowSetup() => CheckFiles(StartGame);
+
+		/// <summary>
+		/// Asks for the original game files if they are missing, and then opens a part of the app
+		/// </summary>
+		private void CheckFiles(Action open)
+		{
+			if (this.started)
+				return;
+
+			string? error = null;
+
+			try
+			{
+				GameFiles.CollectFiles();
+			}
+			catch (Exception e)
+			{
+				error = e.Message;
+			}
+
+			List<string> missingFiles = GameFiles.GetMissingFiles();
+
+			if (missingFiles.Count > 0)
+			{
+				ShowSetup(missingFiles, error, open);
+			}
+			else
+			{
+				open();
+			}
+		}
+
+		private void ShowSetup(List<string> missingFiles, string? error, Action open)
+		{
+			bool allMissing = missingFiles.Count == OpenCiv1Game.RequiredResourceFiles.Length;
+			string text = allMissing ?
+				"This app needs the files from your own copy of the original DOS game.\n\n" +
+				"Choose the folder that contains them, or copy them to the OpenCiv1 folder with the Files app or Finder and check again." :
+				$"{missingFiles.Count} game files are still missing:\n{string.Join(", ", missingFiles.Take(12))}{(missingFiles.Count > 12 ? ", ..." : "")}";
+
+			if (error != null)
+			{
+				text += $"\n\n{error}";
+			}
+
+			ShowOverlay("Original game files", text, null, VerticalAlignment.Center,
+				("Choose folder", true, () => ImportFiles(open)),
+				("Check again", false, () => CheckFiles(open)),
+				("Cancel", false, HideOverlay));
+		}
+
+		private async void ImportFiles(Action open)
+		{
+			string? error = null;
+
+			try
+			{
+				TopLevel? topLevel = TopLevel.GetTopLevel(this);
+
+				if (topLevel != null)
+				{
+					IReadOnlyList<IStorageFolder> folders = await topLevel.StorageProvider.OpenFolderPickerAsync(
+						new FolderPickerOpenOptions { Title = "Original game folder", AllowMultiple = false });
+
+					if (folders.Count > 0 && await GameFiles.ImportAsync(folders[0]) == 0)
+					{
+						error = "No new game files were found in that folder.";
+					}
+				}
+			}
+			catch (Exception e)
+			{
+				error = e.Message;
+			}
+
+			List<string> missingFiles = GameFiles.GetMissingFiles();
+
+			if (missingFiles.Count > 0)
+			{
+				ShowSetup(missingFiles, error, open);
+			}
+			else
+			{
+				open();
+			}
+		}
+
+		private void ShowEditor()
+		{
+			HideOverlay();
+			this.launcher.IsVisible = false;
+			this.editor.IsVisible = true;
+			this.editor.Open();
+		}
+
+		private void ShowScenarios()
+		{
+			HideOverlay();
+			this.launcher.IsVisible = false;
+			this.scenarios.IsVisible = true;
+			this.scenarios.Open();
+		}
+
+		private void ShowMultiplayer()
+		{
+			HideOverlay();
+			this.launcher.IsVisible = false;
+			this.multiplayer.IsVisible = true;
+			this.multiplayer.Open();
+		}
+
+		private void PlayScenarioWithOthers(Scenario scenario, int nationalityID, bool online)
+		{
+			this.scenarios.IsVisible = false;
+			this.multiplayer.IsVisible = true;
+			this.multiplayer.OpenScenario(scenario, nationalityID, online);
+		}
+
+		private void StartMultiplayerGame(MultiplayerSession session)
+		{
+			if (this.started)
+				return;
+
+			this.multiplayerSession = session;
+			this.multiplayer.IsVisible = false;
+			StartGame();
+
+			if (session.Entry != null)
+			{
+				this.hiddenMessage = 0;
+				this.onlineTurn = new OnlineTurn(session, () => this.game?.Multiplayer?.LookOnly ?? session.LookOnly);
+			}
+
+			// The new world of an online game goes to the server before anybody plays
+			if (session.LocalPlayers is { Count: 0 })
+			{
+				ShowOverlay("Creating the world", "One moment, please.", null, VerticalAlignment.Center);
+			}
+		}
+
+		private void StartGameFromEditor(CustomMap? map, int saveIndex)
+		{
+			if (this.started)
+				return;
+
+			this.startedFromEditor = true;
+			this.startupMap = map;
+			this.startupSaveIndex = saveIndex;
+			this.editor.IsVisible = false;
+			StartGame();
+		}
+
+		private void StartGameFromScenarios((byte[] Save, GBitmap Map)? startupGame, int saveIndex)
+		{
+			if (this.started)
+				return;
+
+			this.startedFromScenarios = true;
+			this.startupGame = startupGame;
+			this.startupSaveIndex = saveIndex;
+			this.scenarios.IsVisible = false;
+			StartGame();
+		}
+
+		private void StartGame()
+		{
+			this.started = true;
+			// Don't show the last picture of the previous game
+			this.game = null;
+			this.image.Source = null;
+			this.launcher.IsVisible = false;
+			HideOverlay();
+			this.redrawTimer.Start();
+			SoundOutput.StartGame();
+
+			Thread thread = new(GameThread) { Name = "OpenCiv1 game thread", IsBackground = true };
+			thread.Start();
+		}
+
+		private void GameThread()
+		{
+			string? error = null;
+			OpenCiv1Game? newGame = null;
+
+			try
+			{
+				newGame = new OpenCiv1Game(this) { RecoverySaves = true, StartupMap = this.startupMap, StartupSaveIndex = this.startupSaveIndex, StartupGame = this.startupGame };
+
+				if (this.multiplayerSession != null)
+				{
+					newGame.Multiplayer = new MultiplayerGame(newGame, this.multiplayerSession);
+				}
+
+				this.game = newGame;
+				newGame.Start();
+			}
+			catch (ApplicationExitException)
+			{
+			}
+			catch (Exception e)
+			{
+				error = $"{e.Message}\n\nThe details are in the Exception.log file. You can continue from the last save.";
+				Console.WriteLine(e);
+
+				try
+				{
+					File.AppendAllText(Path.Combine(OpenCiv1Game.MainPath, "Exception.log"), $"---------------------------\n{DateTime.Now:s}\n{e}\n");
+				}
+				catch (IOException) { }
+			}
+
+			if (newGame != null)
+			{
+				newGame.CommonTools.StopGameMainTimer();
+				newGame.OrdersUnitID = -1;
+				newGame.GlobalPreferences.SerializeToJSON(newGame, OpenCiv1Game.MainPath);
+			}
+
+			Dispatcher.UIThread.Post(() =>
+			{
+				if (error == null)
+				{
+					CloseGame();
+				}
+				else
+				{
+					ShowOverlay("Game engine error", error, null, VerticalAlignment.Center, ("OK", true, CloseGame));
+				}
+			});
+		}
+
+		private void CloseGame()
+		{
+			bool showEditor = this.startedFromEditor;
+			bool showScenarios = this.startedFromScenarios;
+			bool showMultiplayer = this.multiplayerSession != null;
+
+			SoundOutput.EndGame();
+			this.redrawTimer.Stop();
+			CancelTouch();
+			this.started = false;
+			this.startedFromEditor = false;
+			this.startedFromScenarios = false;
+			this.startupGame = null;
+			this.startupMap = null;
+			this.startupSaveIndex = -1;
+			this.multiplayerSession = null;
+			this.onlineTurn?.Suspend();
+			this.onlineTurn = null;
+			this.turnBar.IsVisible = false;
+			this.newsBar.IsVisible = false;
+			HideChat();
+
+			if (showMultiplayer)
+			{
+				ShowMultiplayer();
+			}
+			else if (showEditor)
+			{
+				ShowEditor();
+			}
+			else if (showScenarios)
+			{
+				ShowScenarios();
+			}
+			else
+			{
+				ShowLauncher();
+			}
+		}
+
+		private void ShowLauncher()
+		{
+			HideOverlay();
+			this.editor.IsVisible = false;
+			this.scenarios.IsVisible = false;
+			this.multiplayer.IsVisible = false;
+			this.launcher.LoadPictures();
+			this.launcher.ShowSoundSetting();
+			this.launcher.IsVisible = true;
+		}
+
+		public void OnBackground()
+		{
+			this.redrawTimer.Stop();
+			SoundOutput.Pause();
+			CancelTouch();
+			this.editor.OnBackground();
+			this.multiplayer.Suspend();
+			this.onlineTurn?.Suspend();
+			TurnNotifications.Schedule();
+
+			if (this.started && this.game != null)
+			{
+				this.game.RecoverySaveRequested = true;
+			}
+		}
+
+		public void OnForeground()
+		{
+			if (this.started)
+			{
+				this.redrawTimer.Start();
+				SoundOutput.Resume();
+				this.onlineTurn?.Resume();
+			}
+
+			if (this.multiplayer.IsVisible)
+			{
+				this.multiplayer.Resume();
+			}
+		}
+		#endregion
+
+		#region Drawing
+		private void RedrawScreen()
+		{
+			OpenCiv1Game? game = this.game;
+
+			if (game == null)
+				return;
+
+			lock (OpenCiv1Game.KeyboardAndMouseLock)
+			{
+				GBitmap screen = game.Graphics.Screens.GetValueByKey(0);
+
+				if (!screen.Modified || screen.Width != ScreenWidth || screen.Height != ScreenHeight)
+					return;
+
+				for (int i = 0; i < this.pixels.Length; i++)
+				{
+					this.pixels[i] = (int)(screen.Palette[screen.Pixels[i]].ToUInt32() | 0xff000000);
+				}
+
+				screen.Modified = false;
+			}
+
+			WriteableBitmap bitmap = this.bitmaps[this.bitmapIndex];
+
+			using (ILockedFramebuffer buffer = bitmap.Lock())
+			{
+				for (int y = 0; y < ScreenHeight; y++)
+				{
+					Marshal.Copy(this.pixels, y * ScreenWidth, buffer.Address + (y * buffer.RowBytes), ScreenWidth);
+				}
+			}
+
+			this.image.Source = bitmap;
+			this.bitmapIndex = (this.bitmapIndex + 1) % this.bitmaps.Length;
+		}
+		#endregion
+
+		#region Touch, mouse and keyboard
+		private void SendKey(int code)
+		{
+			OpenCiv1Game? game = this.game;
+
+			if (game != null)
+			{
+				lock (OpenCiv1Game.KeyboardAndMouseLock)
+				{
+					game.Keys.Enqueue(code);
+				}
+			}
+		}
+
+		private void SendMouse(GPoint position, params MouseButtonsEnum[] buttons)
+		{
+			OpenCiv1Game? game = this.game;
+
+			if (game != null)
+			{
+				lock (OpenCiv1Game.KeyboardAndMouseLock)
+				{
+					foreach (MouseButtonsEnum button in buttons)
+					{
+						game.MouseEvents.Add(new MouseEvent(position, button));
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Sends the click, or a key press if the game waits only for a key
+		/// </summary>
+		private void SendClick(GPoint position, MouseButtonsEnum button)
+		{
+			if (this.game?.WaitingForKey == true)
+			{
+				SendKey(KeyMap.Enter);
+			}
+			else
+			{
+				SendMouse(position, button, MouseButtonsEnum.None);
+			}
+		}
+
+		private bool GetGamePosition(PointerEventArgs e, out GPoint position)
+		{
+			Point point = e.GetPosition(this.image);
+			position = new GPoint((int)point.X, (int)point.Y);
+
+			return point.X >= 0 && point.Y >= 0 && point.X < ScreenWidth && point.Y < ScreenHeight;
+		}
+
+		private void GameArea_PointerPressed(object? sender, PointerPressedEventArgs e)
+		{
+			this.onlineTurn?.Touched();
+			Focus();
+			e.Handled = true;
+
+			if (!GetGamePosition(e, out GPoint position))
+				return;
+
+			if (e.Pointer.Type == PointerType.Mouse)
+			{
+				SendMouseState(e, position);
+			}
+			else if (this.touchPointer == null)
+			{
+				this.touchPointer = e.Pointer;
+				this.touchStart = e.GetPosition(this);
+				this.touchPosition = position;
+
+				// Highlight the menu item under the finger, the click follows on release
+				SendMouse(position, MouseButtonsEnum.None);
+				this.longPressTimer.Start();
+			}
+		}
+
+		private void GameArea_PointerMoved(object? sender, PointerEventArgs e)
+		{
+			if (e.Pointer.Type == PointerType.Mouse)
+			{
+				if (GetGamePosition(e, out GPoint position))
+				{
+					SendMouseState(e, position);
+				}
+			}
+			else if (e.Pointer == this.touchPointer)
+			{
+				Point distance = e.GetPosition(this) - this.touchStart;
+
+				if (Math.Abs(distance.X) > TapTolerance || Math.Abs(distance.Y) > TapTolerance)
+				{
+					CancelTouch();
+				}
+			}
+		}
+
+		private void GameArea_PointerReleased(object? sender, PointerReleasedEventArgs e)
+		{
+			e.Handled = true;
+
+			if (e.Pointer.Type == PointerType.Mouse)
+			{
+				GetGamePosition(e, out GPoint position);
+				SendMouseState(e, position);
+			}
+			else if (e.Pointer == this.touchPointer)
+			{
+				CancelTouch();
+				SendClick(this.touchPosition, MouseButtonsEnum.Left);
+			}
+		}
+
+		private void LongPressTimer_Tick(object? sender, EventArgs e)
+		{
+			if (this.touchPointer != null)
+			{
+				CancelTouch();
+				SendClick(this.touchPosition, MouseButtonsEnum.Right);
+			}
+		}
+
+		private void CancelTouch()
+		{
+			this.longPressTimer.Stop();
+			this.touchPointer = null;
+		}
+
+		private void SendMouseState(PointerEventArgs e, GPoint position)
+		{
+			PointerPointProperties properties = e.GetCurrentPoint(this.image).Properties;
+			MouseButtonsEnum buttons = (properties.IsLeftButtonPressed ? MouseButtonsEnum.Left : MouseButtonsEnum.None) |
+				(properties.IsRightButtonPressed ? MouseButtonsEnum.Right : MouseButtonsEnum.None);
+
+			if (buttons != MouseButtonsEnum.None && this.lastMouseButtons == MouseButtonsEnum.None && this.game?.WaitingForKey == true)
+			{
+				SendKey(KeyMap.Enter);
+			}
+			else if (buttons != this.lastMouseButtons || buttons == MouseButtonsEnum.None)
+			{
+				SendMouse(position, buttons);
+			}
+
+			this.lastMouseButtons = buttons;
+		}
+
+		private void GameView_KeyDown(object? sender, KeyEventArgs e)
+		{
+			if (this.started && !this.overlay.IsVisible && !this.chatPanel.IsVisible && KeyMap.Translate(e) is int code)
+			{
+				SendKey(code);
+				e.Handled = true;
+			}
+		}
+		#endregion
+
+		#region Touch controls
+		private static Button CreateButton(string text, IBrush background, Action action)
+		{
+			Button button = new()
+			{
+				Content = text,
+				Background = background,
+				Foreground = Brushes.White,
+				FontSize = 16,
+				MinWidth = 60,
+				Height = 44,
+				Margin = new Thickness(3, 2),
+				Padding = new Thickness(12, 0),
+				CornerRadius = new CornerRadius(8),
+				Focusable = false,
+				HorizontalContentAlignment = HorizontalAlignment.Center,
+				VerticalContentAlignment = VerticalAlignment.Center
+			};
+
+			button.Click += (_, _) => action();
+
+			return button;
+		}
+
+		private Control CreateDirectionPad()
+		{
+			(string, int)[] directions = {
+				("↖", 0x4700), ("↑", 0x4800), ("↗", 0x4900),
+				("←", 0x4b00), ("•", 'c'), ("→", 0x4d00),
+				("↙", 0x4f00), ("↓", 0x5000), ("↘", 0x5100) };
+
+			UniformGrid grid = new() { Rows = 3, Columns = 3, Width = 186, Height = 186 };
+
+			foreach ((string text, int code) in directions)
+			{
+				Button button = CreateButton(text, buttonBrush, () => SendKey(code));
+				button.Width = 58;
+				button.Height = 58;
+				button.MinWidth = 0;
+				button.Margin = new Thickness(2);
+				button.Padding = new Thickness(0);
+				button.FontSize = 24;
+				grid.Children.Add(button);
+			}
+
+			return new Border
+			{
+				Child = grid,
+				Opacity = 0.72,
+				Margin = new Thickness(14),
+				HorizontalAlignment = HorizontalAlignment.Right,
+				VerticalAlignment = VerticalAlignment.Bottom,
+				IsVisible = false
+			};
+		}
+
+		/// <summary>
+		/// On iPad the orders are below the picture. A phone in landscape has free space beside the picture, but none to lose below it
+		/// </summary>
+		private void ArrangeControls(Grid layout, Border controlBar, Size size)
+		{
+			this.phone = Math.Min(size.Width, size.Height) < 600;
+			this.sideControls = this.phone && size.Width > size.Height;
+
+			layout.RowDefinitions = new RowDefinitions(this.sideControls ? "Auto,*" : "Auto,*,Auto");
+			layout.ColumnDefinitions = new ColumnDefinitions(this.sideControls ? $"*,{SideWidth}" : "*");
+
+			Grid.SetColumnSpan(this.turnBar, this.sideControls ? 2 : 1);
+			Grid.SetRow(this.gameArea, 1);
+			Grid.SetRow(this.newsBar, 1);
+			Grid.SetRow(this.directionPad, 1);
+			Grid.SetRow(controlBar, this.sideControls ? 1 : 2);
+			Grid.SetColumn(controlBar, this.sideControls ? 1 : 0);
+			Grid.SetColumn(this.directionPad, this.sideControls ? 1 : 0);
+			this.directionPad.Margin = new Thickness(this.sideControls ? 0 : 14);
+			((Border)this.directionPad).Child!.Width = this.sideControls ? SideWidth : 186;
+			((Border)this.directionPad).Child!.Height = this.sideControls ? 150 : 186;
+
+			foreach (Button button in ((UniformGrid)((Border)this.directionPad).Child!).Children.OfType<Button>())
+			{
+				button.Width = this.sideControls ? 52 : 58;
+				button.Height = this.sideControls ? 46 : 58;
+			}
+
+			// All orders fit in one row in landscape and in two rows in portrait,
+			// keep the height constant so the picture doesn't move when the buttons change
+			controlBar.Padding = this.sideControls ? new Thickness(2, 0) : new Thickness(8, 6);
+			controlBar.MinHeight = this.sideControls ? 0 : (size.Width >= 1000) ? 60 : this.phone ? 204 : 108;
+			this.ordersKey = "";
+		}
+
+		/// <summary>
+		/// Shows whose turn it is in an online game
+		/// </summary>
+		private void UpdateTurnBar()
+		{
+			OnlineTurn? turn = this.onlineTurn;
+
+			this.turnBar.IsVisible = turn != null && turn.Text.Length > 0;
+
+			if (turn == null)
+				return;
+
+			bool ready = turn.Ready;
+
+			this.turnText.Text = turn.Text;
+			this.turnText.FontWeight = ready ? FontWeight.Bold : FontWeight.Normal;
+			this.turnBar.Background = ready ? readyBrush : panelBrush;
+			this.turnButton.IsVisible = ready;
+			this.turnButton.Content = turn.Finished ? "Show the result" : "Play my turn";
+
+			OnlineMessage[] unread = turn.Entry.UnreadMessages.ToArray();
+			OnlineMessage? last = unread.LastOrDefault();
+
+			this.chatButton.IsVisible = turn.CanChat;
+			this.chatButton.Content = (unread.Length > 0) ? $"Chat ({unread.Length})" : "Chat";
+			this.chatButton.Background = (unread.Length > 0) ? newsBrush : buttonBrush;
+			this.chatView?.UpdateMessages();
+			this.newsBar.IsVisible = last != null && last.Id > this.hiddenMessage && this.chatView == null && turn.CanChat;
+
+			if (last != null)
+			{
+				this.newsText.Text = ((unread.Length > 1) ? $"{unread.Length} new messages. " : "") + $"{last.Name}: {last.Text}";
+			}
+
+			// The turn begins at the map, so close the city or the report that is still open
+			if (this.multiplayerSession?.Next != null && this.game is { OrdersUnitID: < 0 } && DateTime.UtcNow >= this.nextEscape)
+			{
+				this.nextEscape = DateTime.UtcNow.AddMilliseconds(400);
+				SendKey(KeyMap.Escape);
+			}
+		}
+
+		/// <summary>
+		/// Shows the buttons that make sense for the unit which waits for orders
+		/// </summary>
+		private void UpdateOrders()
+		{
+			OpenCiv1Game? game = this.game;
+			int unitID = game?.OrdersUnitID ?? -1;
+			string key = "none";
+			UnitTypeEnum unitType = UnitTypeEnum.None;
+			bool pillage = false;
+
+			if (game != null && unitID >= 0)
+			{
+				if (unitID < 128)
+				{
+					Unit unit = game.GameData.Players[game.GameData.HumanPlayerID].Units[unitID];
+
+					unitType = unit.UnitType;
+					pillage = game.UnitManagement.CanPillage(unit);
+					key = $"unit {unitType} {pillage}";
+				}
+				else
+				{
+					key = "end";
+				}
+			}
+
+			this.directionPad.IsVisible = (this.directionPadEnabled || this.sideControls) && unitID >= 0 && unitID < 128;
+
+			MultiplayerGame? multiplayer = game?.Multiplayer;
+			bool looking = multiplayer?.LookOnly ?? false;
+
+			if (multiplayer is { PlaybackOffered: true })
+			{
+				key = "offer";
+			}
+			else if (multiplayer is { PlaybackRunning: true })
+			{
+				key = "playback";
+			}
+			else if (looking && unitID >= 0)
+			{
+				key = "look";
+			}
+
+			// The moves of the others can be repeated during the turn
+			bool moves = unitID >= 0 && (multiplayer?.HasMoves ?? false);
+
+			if (moves)
+			{
+				key += " moves";
+			}
+
+			// Offers to the other people
+			bool offers = unitID >= 0 && game?.Multiplayer is { LookOnly: false } multiplayerGame && multiplayerGame.Info.Seats.Count(seat => seat.IsHuman) > 1;
+
+			if (offers)
+			{
+				key += " offers";
+			}
+
+			if (key == this.ordersKey)
+				return;
+
+			this.ordersKey = key;
+			// Three columns beside the picture, or one for the long texts
+			this.orderButtons.ItemWidth = !this.sideControls ? double.NaN : (key == "offer") ? SideWidth - 4 : (SideWidth - 6) / 3;
+			this.orderButtons.Children.Clear();
+
+			if (key == "offer")
+			{
+				this.orderButtons.Children.Add(CreateButton("▶ Play back moves", accentBrush, () => SendKey(KeyMap.Enter)));
+				AddOrder("Start my turn", KeyMap.Escape);
+			}
+			else if (key == "playback")
+			{
+				AddOrder("Skip", KeyMap.Escape);
+			}
+			else if (key == "look")
+			{
+				AddOrder("Cities", 0x3b00);
+				AddOrder("Military", 0x3c00);
+				AddOrder("Science", 0x4000);
+				AddOrder("World", 0x4400);
+				// Ends the game, the map continues later
+				AddOrder("Close", 0x1000);
+			}
+			else if (game != null && unitType != UnitTypeEnum.None)
+			{
+				UnitMovementTypeEnum movementType = game.GameData.Units[(int)unitType].MovementType;
+
+				if (unitType == UnitTypeEnum.Settler)
+				{
+					AddOrder("City", 'b');
+					AddOrder("Road", 'r');
+					AddOrder("Irrigate", 'i');
+					AddOrder("Mine", 'm');
+					AddOrder("Clean", 'p');
+					AddOrder("Fortress", 'f');
+				}
+				else if (movementType == UnitMovementTypeEnum.Land)
+				{
+					AddOrder("Fortify", 'f');
+				}
+				else if (movementType == UnitMovementTypeEnum.Water)
+				{
+					AddOrder("Unload", 'u');
+				}
+
+				AddOrder("Go to", 'g');
+				AddOrder("Sentry", 's');
+				AddOrder("Wait", 'w');
+				AddOrder("Skip", ' ');
+				AddOrder("Home", 'h');
+
+				// It doesn't cover the map when it's beside the picture
+				if (!this.sideControls)
+				{
+					this.orderButtons.Children.Add(CreateButton("✥", buttonBrush, () => this.directionPadEnabled = !this.directionPadEnabled));
+				}
+
+				if (pillage)
+				{
+					this.orderButtons.Children.Add(CreateHoldOrder("Pillage", 'P'));
+				}
+
+				this.orderButtons.Children.Add(CreateHoldOrder("Disband", 'D'));
+			}
+			else if (unitID >= 128)
+			{
+				this.orderButtons.Children.Add(CreateButton("End turn", accentBrush, () => SendKey(KeyMap.Space)));
+			}
+			else
+			{
+				AddOrder("Back", KeyMap.Escape);
+				AddOrder("▲", 0x4800);
+				AddOrder("▼", 0x5000);
+				AddOrder("OK", KeyMap.Enter);
+			}
+
+			if (offers)
+			{
+				AddOrder("Offers", MultiplayerGame.DiplomacyKey);
+			}
+
+			if (moves)
+			{
+				AddOrder("Moves", MultiplayerGame.PlaybackKey);
+			}
+
+			if (this.sideControls)
+			{
+				foreach (Button button in this.orderButtons.Children.OfType<Button>())
+				{
+					button.MinWidth = 0;
+					button.Height = 34;
+					button.FontSize = 13;
+					button.Padding = new Thickness(0);
+					button.Margin = new Thickness(2);
+					button.HorizontalAlignment = HorizontalAlignment.Stretch;
+				}
+			}
+		}
+
+		/// <summary>
+		/// For orders that can't be undone, the game carries them out without a question
+		/// </summary>
+		private HoldButton CreateHoldOrder(string text, int code)
+		{
+			int heldUnitID = -1;
+
+			return new HoldButton(text, () => (heldUnitID = this.game?.OrdersUnitID ?? -1) is >= 0 and < 128, () =>
+			{
+				// Only the unit that was active when the finger touched the button
+				if (this.game?.OrdersUnitID == heldUnitID)
+				{
+					SendKey(code);
+				}
+			})
+			{
+				FontSize = 16,
+				MinWidth = 60,
+				Height = 44,
+				Margin = new Thickness(3, 2),
+				Padding = new Thickness(12, 0),
+				CornerRadius = new CornerRadius(8),
+				HorizontalContentAlignment = HorizontalAlignment.Center,
+				VerticalContentAlignment = VerticalAlignment.Center
+			};
+		}
+
+		private void AddOrder(string text, int code) => this.orderButtons.Children.Add(CreateButton(text, buttonBrush, () => SendKey(code)));
+		#endregion
+
+		#region Dialogs
+		private void ShowChat()
+		{
+			if (this.onlineTurn == null)
+				return;
+
+			CancelTouch();
+			this.onlineTurn.ChatOpen = true;
+			this.chatView = new ChatView(this.onlineTurn.Entry);
+
+			DockPanel header = new() { Margin = new Thickness(0, 0, 0, 8) };
+			Button close = CreateButton("Close", buttonBrush, HideChat);
+			DockPanel.SetDock(close, Dock.Right);
+			header.Children.Add(close);
+			header.Children.Add(new TextBlock { Text = "Messages", FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
+			DockPanel.SetDock(header, Dock.Top);
+
+			this.chatPanel.Children.Clear();
+			this.chatPanel.Children.Add(new Border
+			{
+				Child = new DockPanel { Children = { header, new ScrollViewer { Content = this.chatView } } },
+				Background = panelBrush,
+				CornerRadius = new CornerRadius(14),
+				Padding = new Thickness(this.phone ? 12 : 20),
+				Margin = this.phone ? new Thickness(8) : new Thickness(24, 40),
+				MaxWidth = 620,
+				VerticalAlignment = VerticalAlignment.Top
+			});
+			this.chatPanel.IsVisible = true;
+		}
+
+		private void HideChat()
+		{
+			if (this.chatView == null)
+				return;
+
+			if (this.onlineTurn != null)
+			{
+				this.onlineTurn.ChatOpen = false;
+			}
+
+			this.chatView = null;
+			this.chatPanel.IsVisible = false;
+			this.chatPanel.Children.Clear();
+			Focus();
+		}
+
+		private void ShowOverlay(string title, string? text, Control? content, VerticalAlignment alignment, params (string Text, bool Accent, Action Action)[] buttons)
+		{
+			StackPanel panel = new() { Spacing = 14 };
+			panel.Children.Add(new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap });
+
+			if (!string.IsNullOrEmpty(text))
+			{
+				panel.Children.Add(new TextBlock { Text = text, FontSize = 16, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap });
+			}
+
+			if (content != null)
+			{
+				panel.Children.Add(content);
+			}
+
+			StackPanel buttonPanel = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+
+			foreach ((string buttonText, bool accent, Action action) in buttons)
+			{
+				buttonPanel.Children.Add(CreateButton(buttonText, accent ? accentBrush : buttonBrush, action));
+			}
+
+			panel.Children.Add(buttonPanel);
+
+			this.overlay.Children.Clear();
+			this.overlay.Children.Add(new Border
+			{
+				Child = new ScrollViewer { Content = panel },
+				Background = panelBrush,
+				CornerRadius = new CornerRadius(14),
+				Padding = new Thickness(this.phone ? 14 : 22),
+				Margin = this.phone ? new Thickness(8) : new Thickness(24, 40),
+				MaxWidth = 520,
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = alignment
+			});
+			this.overlay.IsVisible = true;
+		}
+
+		private void HideOverlay()
+		{
+			this.overlay.IsVisible = false;
+			this.overlay.Children.Clear();
+			Focus();
+		}
+
+		/// <summary>
+		/// Shows a message and blocks the game thread until the user chooses an answer
+		/// </summary>
+		public MessageBoxResult Ask(string title, string text, (string Text, MessageBoxResult Result)[] choices)
+		{
+			TaskCompletionSource<MessageBoxResult> result = new();
+
+			Dispatcher.UIThread.Post(() => ShowOverlay(title, text, null, VerticalAlignment.Center,
+				choices.Select((choice, index) => (choice.Text, index == 0, (Action)(() =>
+				{
+					HideOverlay();
+					result.TrySetResult(choice.Result);
+				}))).ToArray()));
+
+			return result.Task.GetAwaiter().GetResult();
+		}
+
+		/// <summary>
+		/// Asks for a text and blocks the game thread until the user confirms or cancels
+		/// </summary>
+		public string? AskText(string title, string? placeholderText, string? defaultValue, int maxTextLength, bool allowEmptyText)
+		{
+			TaskCompletionSource<string?> result = new();
+
+			Dispatcher.UIThread.Post(() =>
+			{
+				TextBox input = new() { Text = defaultValue, PlaceholderText = placeholderText, FontSize = 18, MinWidth = 280, MaxLength = Math.Max(0, maxTextLength) };
+
+				void Close(string? value)
+				{
+					HideOverlay();
+					result.TrySetResult(value);
+				}
+
+				void Accept()
+				{
+					string value = input.Text?.Trim() ?? "";
+
+					if (allowEmptyText || value.Length > 0)
+					{
+						Close(value);
+					}
+				}
+
+#if DEBUG
+				this.activeInput = input;
+				this.activeAccept = Accept;
+#endif
+
+				input.KeyDown += (_, e) =>
+				{
+					if (e.Key == Key.Enter)
+					{
+						e.Handled = true;
+						Accept();
+					}
+				};
+
+				// At the top, so the on-screen keyboard doesn't cover it
+				ShowOverlay(title, null, input, VerticalAlignment.Top, ("Cancel", false, () => Close(null)), ("OK", true, Accept));
+
+				input.Focus();
+				input.CaretIndex = input.Text?.Length ?? 0;
+			});
+
+			return result.Task.GetAwaiter().GetResult();
+		}
+		#endregion
+	}
+}

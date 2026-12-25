@@ -1,0 +1,1107 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using OpenCiv1.Editor;
+using OpenCiv1.Graphics;
+using OpenCiv1.Multiplayer;
+using OpenCiv1.Scenarios;
+using OpenCiv1.UI;
+
+namespace OpenCiv1.Tests
+{
+	public class TestApp : Application
+	{
+		public override void Initialize()
+		{
+			this.RequestedThemeVariant = ThemeVariant.Dark;
+			this.Styles.Add(new FluentTheme());
+		}
+	}
+
+	public static class Program
+	{
+		public static readonly string WorkFolder = Path.Combine(Path.GetTempPath(), "OpenCiv1EditorUiTests-" + Guid.NewGuid().ToString("N"));
+
+		private static string? pictureFolder = null;
+		private static int passed = 0;
+		private static int failed = 0;
+		private static int pictureCount = 0;
+
+		private static Window window = null!;
+		private static EditorView view = null!;
+		private static int playedSlot = -1;
+		private static CustomMap? playedMap = null;
+
+		/// <param name="args">Folder with the original game files, folder with saved games, optional folder for the pictures</param>
+		public static int Main(string[] args)
+		{
+			if (args.Length < 2)
+			{
+				Console.WriteLine("Usage: EditorUiTests <folder with the original game files> <folder with CIVIL*.SVE and CIVIL*.MAP> [folder for pictures]");
+				return 2;
+			}
+
+			pictureFolder = args.Length > 2 ? args[2] : null;
+			string civFolder = Path.Combine(WorkFolder, "Civ1");
+			Directory.CreateDirectory(civFolder);
+
+			try
+			{
+				foreach (string path in Directory.GetFiles(args[0]).Concat(Directory.GetFiles(args[1], "CIVIL*")))
+				{
+					File.Copy(path, Path.Combine(civFolder, Path.GetFileName(path).ToUpperInvariant()), true);
+				}
+
+				AppBuilder.Configure<TestApp>().UseSkia().UseHarfBuzz().WithInterFont().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+
+				// The size of the iPad in landscape
+				view = new EditorView(() => { }, slot => playedSlot = slot, map => playedMap = map);
+				window = new Window { Width = 1180, Height = 820, Content = view };
+				window.Show();
+				view.Open();
+
+				Run("files", TestFiles);
+				Run("map tools", TestMapTools);
+				Run("start positions", TestStarts);
+				Run("world", TestWorld);
+				Run("play map", TestPlayMap);
+				Run("save map", TestSaveMap);
+				Run("saved game", TestSavedGame);
+				Run("save and play", TestPlaySave);
+				Run("draft and backup", TestDraft);
+				Run("new maps", TestNewMaps);
+				Run("portrait", TestPortrait);
+				Run("phone", TestPhone);
+				Run("scenarios", TestScenarios);
+				Run("hold button", TestHoldButton);
+				Run("presence", TestPresence);
+				Run("multiplayer setup", TestMultiplayerSetup);
+				Run("multiplayer scenario", TestMultiplayerScenario);
+				Run("no server", TestNoServer);
+				Run("online game", TestOnline);
+				Run("watching a turn", TestOnlineTurn);
+			}
+			finally
+			{
+				Directory.Delete(WorkFolder, true);
+			}
+
+			Console.WriteLine($"{passed} passed, {failed} failed");
+
+			return failed == 0 ? 0 : 1;
+		}
+
+		#region Helpers
+		private static void Run(string name, Action test)
+		{
+			try
+			{
+				test();
+				passed++;
+				Console.WriteLine($"  ok     {name}");
+			}
+			catch (Exception e)
+			{
+				failed++;
+				Console.WriteLine($"  FAILED {name}: {e}");
+				Picture("failed " + name);
+			}
+		}
+
+		private static void Expect(bool condition, string message)
+		{
+			if (!condition)
+				throw new Exception(message);
+		}
+
+		private static void Update()
+		{
+			for (int i = 0; i < 3; i++)
+			{
+				Dispatcher.UIThread.RunJobs();
+				AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+			}
+		}
+
+		private static void Wait(Func<bool> condition, string message)
+		{
+			DateTime end = DateTime.Now.AddSeconds(20);
+
+			while (!condition())
+			{
+				Expect(DateTime.Now < end, message);
+				Thread.Sleep(10);
+
+				// Timers don't run without a real window
+				foreach (OnlineTurn turn in onlineTurns)
+				{
+					typeof(OnlineTurn).GetMethod("Tick", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(turn, null);
+				}
+
+				if (window.Content is MultiplayerView multiplayer)
+				{
+					typeof(MultiplayerView).GetMethod("Poll", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(multiplayer, null);
+				}
+
+				Update();
+			}
+		}
+
+		private static void Picture(string name)
+		{
+			Update();
+
+			if (pictureFolder != null)
+			{
+				using WriteableBitmap? bitmap = window.CaptureRenderedFrame();
+				bitmap?.Save(Path.Combine(pictureFolder, $"ui{++pictureCount:00} {name}.png"), PngBitmapEncoderOptions.Default);
+			}
+		}
+
+		private static MapCanvas Canvas => view.GetVisualDescendants().OfType<MapCanvas>().Single();
+
+		private static EditorDocument Document => (EditorDocument)typeof(EditorView).GetField("document", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(view)!;
+
+		private static T? Find<T>(string name) where T : Control =>
+			window.GetVisualDescendants().OfType<T>().LastOrDefault(control => control.IsEffectivelyVisible && AutomationProperties.GetName(control) == name);
+
+		private static void Click(Point point)
+		{
+			window.MouseMove(point);
+			window.MouseDown(point, MouseButton.Left);
+			window.MouseUp(point, MouseButton.Left);
+			Update();
+		}
+
+		/// <summary>Touches the control where it's shown, so a covered one fails</summary>
+		private static void Click(Control control)
+		{
+			control.BringIntoView();
+			Update();
+
+			Point center = control.TranslatePoint(new Point(Math.Min(control.Bounds.Width / 2, 60), control.Bounds.Height / 2), window)!.Value;
+			Visual? hit = window.InputHitTest(center) as Visual;
+			Expect(hit != null && (hit == control || control.IsVisualAncestorOf(hit)), $"'{AutomationProperties.GetName(control)}' can't be touched at {center}, there is {hit}");
+			Click(center);
+		}
+
+		private static void Click(string name)
+		{
+			Update();
+			Button? button = Find<Button>(name);
+			Expect(button != null, $"There is no button '{name}'");
+			Expect(button!.IsEffectivelyEnabled, $"The button '{name}' is disabled");
+			Click(button);
+		}
+
+		private static void Type(string name, string text)
+		{
+			Update();
+			TextBox? box = Find<TextBox>(name);
+			Expect(box != null, $"There is no text box '{name}'");
+			Click(box!);
+			box!.SelectAll();
+			window.KeyTextInput(text);
+			window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+			Update();
+		}
+
+		private static void Choose(string name, string item)
+		{
+			Update();
+			ComboBox? box = Find<ComboBox>(name);
+			Expect(box != null, $"There is no list '{name}'");
+			int index = box!.Items.Cast<string>().ToList().FindIndex(text => text.StartsWith(item));
+			Expect(index != -1, $"There is no '{item}' in '{name}': {string.Join(", ", box.Items.Cast<string>())}");
+			Click(box);
+			Expect(box.IsDropDownOpen, $"The list '{name}' didn't open");
+			box.SelectedIndex = index;
+			box.IsDropDownOpen = false;
+			Update();
+		}
+
+		private static Point CellPoint(GPoint cell) => Canvas.TranslatePoint(Canvas.GetCellCenter(cell), window)!.Value;
+
+		private static void Tap(GPoint cell) => Click(CellPoint(cell));
+
+		private static void Drag(GPoint from, GPoint to)
+		{
+			Point start = CellPoint(from);
+			Point end = CellPoint(to);
+
+			window.MouseMove(start);
+			window.MouseDown(start, MouseButton.Left);
+
+			for (int i = 1; i <= 10; i++)
+			{
+				window.MouseMove(start + ((end - start) * i / 10));
+				Update();
+			}
+
+			window.MouseUp(end, MouseButton.Left);
+			Update();
+		}
+
+		private static void OpenFile(string name)
+		{
+			Click(name);
+			Wait(() => Find<Button>("‹ Files") != null, $"{name} didn't open");
+			Update();
+		}
+
+		private static void Close()
+		{
+			Click("‹ Files");
+
+			if (Find<Button>("Don't save") != null)
+			{
+				Click("Don't save");
+			}
+		}
+
+		private static GPoint FindCell(Func<GPoint, bool> condition) => EditorDocument.AllCells().First(condition);
+
+		private static bool IsWater(GPoint cell) => Document.GetTerrain(cell) == TerrainTypeEnum.Water;
+		#endregion
+
+		#region Tests
+		private static void TestFiles()
+		{
+			Picture("files");
+			OpenFile("Empty ocean");
+			Expect(Document.IsMap && IsWater(new GPoint(40, 20)), "No empty map");
+		}
+
+		private static void TestMapTools()
+		{
+			Click("Grassland");
+			Drag(new GPoint(20, 10), new GPoint(30, 10));
+			Expect(Enumerable.Range(20, 11).All(x => Document.GetTerrain(new GPoint(x, 10)) == TerrainTypeEnum.Grassland), "The brush left holes");
+
+			Click("Box");
+			Click("Hills");
+			Drag(new GPoint(20, 14), new GPoint(35, 25));
+			Expect(Document.GetTerrain(new GPoint(20, 14)) == TerrainTypeEnum.Hills && Document.GetTerrain(new GPoint(35, 25)) == TerrainTypeEnum.Hills && IsWater(new GPoint(36, 25)), "Wrong box");
+
+			Click("Fill");
+			Click("Desert");
+			Tap(new GPoint(25, 20));
+			Expect(Document.GetTerrain(new GPoint(33, 24)) == TerrainTypeEnum.Desert && Document.GetTerrain(new GPoint(25, 10)) == TerrainTypeEnum.Grassland, "Wrong fill");
+
+			Click("Line");
+			Click("Railroad");
+			Drag(new GPoint(20, 14), new GPoint(30, 24));
+			Expect(Document.GetImprovements(new GPoint(25, 19)).HasFlag(TerrainImprovementFlagsEnum.RailRoad), "No railroad");
+			Picture("map tools");
+
+			Click("↶ Undo");
+			Expect(!Document.GetImprovements(new GPoint(25, 19)).HasFlag(TerrainImprovementFlagsEnum.RailRoad), "Not undone");
+			Click("↷ Redo");
+			Expect(Document.GetImprovements(new GPoint(25, 19)).HasFlag(TerrainImprovementFlagsEnum.RailRoad), "Not redone");
+
+			Click("Pick");
+			Tap(new GPoint(25, 10));
+			Click("Move");
+			Click("Zoom in");
+			Click("Zoom in");
+			Point before = CellPoint(new GPoint(40, 25));
+			Point center = Canvas.TranslatePoint(new Point(400, 300), window)!.Value;
+			window.MouseDown(center, MouseButton.Left);
+			window.MouseMove(center + new Point(-50, -40));
+			window.MouseUp(center + new Point(-50, -40), MouseButton.Left);
+			Update();
+			Point after = CellPoint(new GPoint(40, 25));
+			Expect(Math.Abs(after.X - before.X + 50) < 1 && Math.Abs(after.Y - before.Y + 40) < 1, $"The map moved from {before} to {after}");
+			Picture("zoomed");
+			Click("Show the whole map");
+		}
+
+		private static void TestStarts()
+		{
+			Click("Starts");
+			Tap(new GPoint(22, 16));
+			Tap(new GPoint(30, 22));
+			Expect(Document.StartPositions[1] == new GPoint(22, 16) && Document.StartPositions[2] == new GPoint(30, 22), "Wrong starts");
+			Tap(new GPoint(60, 25));
+			Expect(Document.StartPositions[3].X == -1, "A start in the ocean");
+			Picture("starts");
+			Click("Remove start 2");
+			Expect(Document.StartPositions[2].X == -1, "The start was not removed");
+		}
+
+		private static void TestWorld()
+		{
+			Click("World");
+			Type("Name", "Test world");
+			Expect(Document.Name == "Test world", $"Wrong name {Document.Name}");
+			Click("Large");
+			Click("Generate");
+			Expect(EditorDocument.AllCells().Count(cell => !IsWater(cell)) > 500, "No land was generated");
+			Click("Seed more");
+			Picture("world");
+			Click("View");
+			Click("Continents");
+			Click("Close");
+			Picture("continents");
+			Click("View");
+			Click("City sites");
+			Click("Close");
+			Picture("city sites");
+			Click("View");
+			Click("None");
+			Click("Close");
+		}
+
+		private static void TestPlayMap()
+		{
+			Click("Play");
+			Expect(playedMap != null && playedMap.Name == "Test world", "The map was not started");
+			Expect(EditorFiles.FindDraft() != null, "No draft");
+			view.Open();
+			Expect(Document.Name == "Test world", "The map was closed");
+		}
+
+		private static void TestSaveMap()
+		{
+			Click("Save");
+			Picture("save map");
+			Click("Save as a new map…");
+			Click("Save");
+			Expect(EditorFiles.ListMaps().Any(file => file.Title == "Test world"), "The map was not saved");
+			Click("‹ Files");
+			Expect(Find<Button>("Don't save") == null && Find<Button>("Test world") != null, "The map is not in the list");
+			Click("More for Test world");
+			Click("Rename");
+			Picture("rename");
+			Type("New name of the map", "Second world");
+			Expect(EditorFiles.ListMaps().Single().Title == "Second world", "Not renamed");
+			Click("More for Second world");
+			Click("Duplicate");
+			Click("Duplicate");
+			Expect(EditorFiles.ListMaps().Count == 2, "Not duplicated");
+			Click("More for Second world");
+			Click("Delete");
+			Click("Delete");
+			Expect(EditorFiles.ListMaps().Single().Title == "Second world copy", "Not deleted");
+			OpenFile("Second world copy");
+			Close();
+		}
+
+		private static void TestSavedGame()
+		{
+			EditorFile save = EditorFiles.ListSaves()[0];
+			OpenFile(save.Title);
+			Picture("saved game");
+			int human = Document.HumanPlayerID;
+
+			// Every page of the panel has to open
+			foreach (string tab in new[] { "Map", "Units", "Cities", "Civs", "Fog", "Game" })
+			{
+				Click(tab);
+				Picture(tab);
+			}
+
+			Click("Cities");
+			Click("Add");
+			GPoint place = FindCell(cell => Document.GetSiteValue(cell) > 0 && Document.GetCityID(cell) == -1 && Document.GetUnitsAt(cell).Count == 0 && cell.Y is > 8 and < 40);
+			int count = Document.GetCities().Count();
+			Tap(place);
+			Expect(Document.GetCities().Count() == count + 1, "No city was added");
+			int cityID = Document.GetCityID(place);
+			Type("Name", "Testville");
+			Expect(Document.GetCityName(cityID) == "Testville", "Not renamed");
+			Type("Size", "8");
+			Expect(Document.GetCity(cityID).ActualSize == 8, $"Wrong size {Document.GetCity(cityID).ActualSize}");
+			Click("Temple, off");
+			Expect(Document.GetCity(cityID).HasImprovement(ImprovementEnum.Temple), "No temple");
+			Click("Finish production");
+			Picture("city");
+
+			Click("Units");
+			Click("Add");
+			Choose("Unit", "Armor");
+			GPoint land = FindCell(cell => !IsWater(cell) && Document.GetUnitsAt(cell).Count == 0 && Document.GetCityID(cell) == -1 && cell.Y is > 8 and < 40);
+			int unitCount = Document.GetUnits(human).Count();
+			Tap(land);
+			Tap(land);
+			Expect(Document.GetUnits(human).Count() == unitCount + 2, "Wrong number of units");
+			Click("Select");
+			Click("Veteran, off");
+			Expect(Document.GetUnitsAt(land).Count(item => item.Unit.Status.HasFlag(UnitStatusEnum.Veteran)) == 1, "No veteran");
+			Picture("units");
+			GPoint next = FindCell(cell => !IsWater(cell) && cell != land && Document.GetUnitsAt(cell).Count == 0 && Document.GetCityID(cell) == -1 && cell.Y is > 8 and < 40);
+			Click("Move all…");
+			Tap(next);
+			Expect(Document.GetUnitsAt(next).Count == 2 && Document.GetUnitsAt(land).Count == 0, "The units didn't move");
+			Click("Delete all");
+			Expect(Document.GetUnits(human).Count() == unitCount, "The units were not deleted");
+
+			Click("Civs");
+			Choose("Show", Document.GetPlayerName(human));
+			Type("Money", "12345");
+			Expect(Document.GetPlayer(human).Coins == 12345, "Wrong money");
+			Choose("Government", "Democracy");
+			Expect(Document.GetPlayer(human).GovernmentType == GovernmentTypeEnum.Democracy, "Wrong government");
+			Click("Add all");
+			Expect(Document.HasTechnology(human, TechnologyAdvanceEnum.Railroad), "No technologies");
+			Picture("civilization");
+
+			Click("Fog");
+			Click("Reveal all");
+			Expect(EditorDocument.AllCells().All(cell => Document.IsVisible(human, cell)), "Not visible");
+			Click("Hide");
+			Drag(new GPoint(20, 20), new GPoint(28, 20));
+			Expect(!Document.IsVisible(human, new GPoint(24, 20)), "Visible");
+			Picture("fog");
+
+			Click("Game");
+			Type("Turn", "150");
+			Expect(Document.Game.GameData.TurnCount == 150, "Wrong turn");
+			Choose("Difficulty", "Emperor");
+			Expect(Document.Game.GameData.DifficultyLevel == 4, "Wrong difficulty");
+			Click("Check");
+			Picture("check");
+			Click("Close");
+		}
+
+		private static void TestPlaySave()
+		{
+			Click("Play");
+			Picture("save and play");
+			Click("Save 1 (opened from here)");
+			Expect(playedSlot == 0 && EditorFiles.ListBackups().Count == 1, "The replaced game has no backup");
+			OpenFile("Save 1");
+			Click("Civs");
+			Type("Money", "77");
+			Click("Play");
+			Click("Save 3");
+
+			if (Find<Button>("Save anyway") != null)
+				throw new Exception("The check found serious problems");
+
+			Expect(playedSlot == 2, $"Wrong slot {playedSlot}");
+			EditorDocument saved = EditorDocument.Open(EditorFiles.ListSaves().Single(file => file.Slot == 2));
+			Expect(saved.GetCities().Any(city => saved.GetCityName(city.ID) == "Testville"), "The change was not saved");
+			Expect(Find<Button>("Random") != null, "The files are not shown");
+		}
+
+		private static void TestDraft()
+		{
+			OpenFile("Random");
+			Click("World");
+			Type("Name", "Draft world");
+			view.OnBackground();
+
+			// The app is closed and started again
+			view = new EditorView(() => { }, slot => playedSlot = slot, map => playedMap = map);
+			window.Content = view;
+			view.Open();
+			Update();
+			Picture("draft");
+			OpenFile("Unsaved changes");
+			Expect(Document.Name == "Draft world" && Document.File == null, "The changes were not restored");
+			Click("Save");
+			Expect(Find<Button>("Replace Unsaved changes") == null, "The draft can't be replaced");
+			Click("Save as a new map…");
+			Click("Save");
+			Expect(EditorFiles.FindDraft() == null, "The draft is still there");
+			Close();
+			Expect(Find<Button>("Draft world") != null, "Not saved");
+
+			// Opening a backup must not start a game from it
+			Click($"Show {EditorFiles.ListBackups().Count} backups");
+			playedSlot = -1;
+			OpenFile(EditorFiles.ListBackups()[0].Title);
+			Click("Play");
+			Expect(playedSlot == -1 && Find<Button>("Save 2") != null, "The backup has no slot");
+			Click("Cancel");
+			Close();
+		}
+
+		/// <summary>
+		/// A new map can be painted at once, without choosing a tab or a tool
+		/// </summary>
+		private static void TestNewMaps()
+		{
+			foreach (string name in new[] { "Random", "Earth", "Empty ocean" })
+			{
+				OpenFile(name);
+				Drag(new GPoint(40, 20), new GPoint(46, 20));
+				Tap(new GPoint(50, 24));
+				Expect(Enumerable.Range(40, 7).Select(x => new GPoint(x, 20)).Append(new GPoint(50, 24)).All(cell => Document.GetTerrain(cell) == TerrainTypeEnum.Grassland), $"{name} was not painted");
+				Picture("new " + name);
+
+				// The world tab leads back to the tiles
+				Click("World");
+				Click("Generate");
+				Click("Edit the tiles");
+				Click("Desert");
+				Drag(new GPoint(40, 30), new GPoint(46, 30));
+				Expect(Enumerable.Range(40, 7).All(x => Document.GetTerrain(new GPoint(x, 30)) == TerrainTypeEnum.Desert), $"{name} was not painted after generating");
+				Click("No road");
+				Close();
+			}
+
+			// An existing game is not changed by a touch
+			OpenFile("Save 1");
+			Drag(new GPoint(40, 20), new GPoint(46, 20));
+			Expect(!Document.Modified, "The saved game was changed");
+			Close();
+		}
+
+		private static void TestPortrait()
+		{
+			window.Width = 820;
+			window.Height = 1180;
+			Picture("portrait files");
+			OpenFile("Earth");
+			Picture("portrait map");
+			Click("Forest");
+			Drag(new GPoint(10, 30), new GPoint(16, 30));
+			Expect(Document.GetTerrain(new GPoint(13, 30)) == TerrainTypeEnum.Forest, "Not painted");
+			Close();
+		}
+
+		/// <summary>An iPhone in both directions</summary>
+		private static void TestPhone()
+		{
+			foreach ((int width, int height) in new[] { (402, 780), (832, 400) })
+			{
+				window.Width = width;
+				window.Height = height;
+				Update();
+				OpenFile("Earth");
+				Picture($"phone map {width}");
+				Click("Forest");
+				Drag(new GPoint(10, 30), new GPoint(16, 30));
+				Expect(Document.GetTerrain(new GPoint(13, 30)) == TerrainTypeEnum.Forest, "Not painted");
+				Click("↶ Undo");
+				Expect(Document.GetTerrain(new GPoint(13, 30)) != TerrainTypeEnum.Forest, "Not undone");
+				Click("Check");
+				Click("Close");
+				playedMap = null;
+				Click("Play");
+				Expect(playedMap != null, "The map was not played");
+				view.Open();
+				Close();
+			}
+		}
+
+		private static readonly List<OnlineTurn> onlineTurns = new();
+
+		/// <summary>
+		/// One player watches the turn of the other one, both have the game open
+		/// </summary>
+		private static void TestOnlineTurn()
+		{
+			using OpenCiv1.Tests.TestServer server = new();
+			MultiplayerSetup setup = new() { Name = "Live", CivilizationCount = 2, Players = { new() { NationalityID = 1, Name = "Ann" } } };
+			MultiplayerEntry ann = MultiplayerEntry.CreateOnlineAsync(server.Address, setup, "Random", "").Result;
+			MultiplayerEntry ben = MultiplayerEntry.JoinAsync(server.Address, ann.Code, "Ben", 2).Result;
+
+			ann.RefreshAsync().Wait();
+			session = ann.CreateStartSession();
+			Play();
+			ann.RefreshAsync().Wait();
+			ben.RefreshAsync().Wait();
+
+			MultiplayerSession annSession = ann.CreateTurnSessionAsync().Result;
+			MultiplayerSession benSession = ben.CreateLookSessionAsync().Result;
+			OnlineTurn annTurn = new(annSession, () => false);
+			OnlineTurn benTurn = new(benSession, () => true);
+			onlineTurns.AddRange(new[] { annTurn, benTurn });
+
+			Wait(() => benTurn.Text == "Ann's turn, turn 1 · Ann is playing now", $"Ann isn't there");
+			// The player with the turn asks less often
+			annTurn.Resume();
+			Wait(() => annTurn.Text.StartsWith("Your turn, turn 1") && annTurn.Text.Contains("Ben is here"), "Ben isn't there");
+			Expect(!benTurn.Ready, "Too early");
+
+			MultiplayerMove move = new() { PlayerID = 1, UnitType = UnitTypeEnum.Militia, From = new GPoint(10, 11), To = new GPoint(11, 11) };
+			annSession.OutgoingMoves.Enqueue((2, move));
+			Wait(() => benSession.IncomingMoves.TryPeek(out MultiplayerMove? arrived) && arrived.IsSame(move), "The move isn't shown live");
+
+			// The last moves come together with the end of the turn
+			annTurn.Suspend();
+			session = ann.CreateTurnSessionAsync().Result;
+			Play();
+			annSession.OutgoingMoves.Enqueue((2, move));
+			annTurn = new(annSession, () => true);
+			onlineTurns[0] = annTurn;
+			Wait(() => benTurn.Ready, "Ben doesn't get the turn");
+			Expect(benTurn.Text == "It's your turn!" && benSession.TurnReady, $"Wrong text {benTurn.Text}");
+			Expect(benSession.IncomingMoves.Count == 2, $"{benSession.IncomingMoves.Count} moves instead of 2");
+			Expect(!ann.HasOutbox && annTurn.Text.StartsWith("Ben's turn"), $"Wrong text {annTurn.Text}");
+			benTurn.Begin();
+			Expect(benSession.Next?.File != null && !benTurn.Ready, "The turn doesn't begin");
+
+			annTurn.Suspend();
+			benTurn.Suspend();
+			onlineTurns.Clear();
+			ann.LeaveAsync().Wait();
+			ben.LeaveAsync().Wait();
+		}
+
+		private static void TestPresence()
+		{
+			OnlinePlayer player = new() { Name = "Ben", Actor = true, Activity = "playing" };
+
+			foreach ((long seen, string text) in new[] { (0L, ""), (100000L, "Ben is playing now"), (99990L, "Ben is playing now"), (99800L, "Ben was here 3 minutes ago"), (96000L, "Ben was here 1 hour ago"), (100000L - 86400, "Ben was here 1 day ago") })
+			{
+				player.Seen = seen;
+				Expect(OnlineTurn.DescribePresence(player, 100000) == text, $"{seen}: {OnlineTurn.DescribePresence(player, 100000)}");
+			}
+
+			player.Seen = 100000;
+			player.Activity = "open";
+			Expect(OnlineTurn.DescribePresence(player, 100000) == "Ben is here", "Not here");
+		}
+
+		private static MultiplayerSession? session = null;
+
+		private static MultiplayerView ShowMultiplayer()
+		{
+			MultiplayerView multiplayer = new(() => { }, value => session = value, () => { });
+
+			window.Width = 1180;
+			window.Height = 820;
+			window.Content = multiplayer;
+			multiplayer.Open();
+			Update();
+
+			return multiplayer;
+		}
+
+		private static bool HasText(string text) => window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible && (block.Text ?? "").Contains(text));
+
+		/// <summary>Plays with the space bar until the engine ends</summary>
+		private static void Play()
+		{
+			MultiplayerSession current = session ?? throw new Exception("No game was started");
+			OpenCiv1Game game = new(null!);
+			Exception? error = null;
+
+			session = null;
+			// Otherwise the player waits for the next turn
+			current.StayOpen = false;
+			EditBox.AcceptDefault = true;
+			game.GlobalPreferences.Debug.FastMode = true;
+			game.Multiplayer = new MultiplayerGame(game, current);
+			Thread thread = new(() =>
+			{
+				try
+				{
+					game.Start();
+				}
+				catch (ApplicationExitException) { }
+				catch (Exception e)
+				{
+					error = e;
+				}
+			}, 16 * 1024 * 1024) { IsBackground = true };
+			thread.Start();
+
+			int[] keys = { 0x20, 0xd, 0x1b };
+
+			for (int i = 0; i < 20000 && !thread.Join(1); )
+			{
+				lock (OpenCiv1Game.KeyboardAndMouseLock)
+				{
+					if (game.Keys.Count == 0)
+					{
+						game.Keys.Enqueue(keys[i++ % keys.Length]);
+					}
+				}
+			}
+
+			EditBox.AcceptDefault = false;
+			Expect(thread.Join(0), "The game doesn't end");
+			Expect(error == null, $"{error}");
+		}
+
+		private static void TestMultiplayerSetup()
+		{
+			ShowMultiplayer();
+			Picture("multiplayer");
+			Click("On this device");
+			Type("Name of the game", "Family");
+			Type("Player 1", "Anna");
+			Type("Player 2", "Ben");
+			Click("Add a player");
+			Type("Player 3", "Cleo");
+			Click("Remove player 2");
+			Choose("Player 2 nation", "Zulus");
+			Click("Add a player");
+			Choose("Civilizations", "4");
+			Choose("Difficulty", "King");
+			Choose("Map", "Earth");
+			Picture("multiplayer setup");
+			Click("Start");
+
+			MultiplayerSetup setup = session?.Setup ?? throw new Exception("No game was started");
+			Expect(setup is { Name: "Family", CivilizationCount: 4, DifficultyLevel: 3, EarthMap: true, Players.Count: 3 }, "Wrong setup");
+			Expect(setup.Players[0].Name == "Anna" && setup.Players[1] is { Name: "Cleo", NationalityID: 10 } && setup.Players[2].Name.Length > 0, "Wrong players");
+			session = null;
+		}
+
+		private static void TestMultiplayerScenario()
+		{
+			// The public copy has no server of its own
+			Directory.CreateDirectory(MultiplayerEntry.MainFolder);
+			File.WriteAllText(Path.Combine(MultiplayerEntry.MainFolder, "server.txt"), "https://games.example.org/");
+
+			ShowMultiplayer();
+			Click("On this device");
+			Click("Add a player");
+			Choose("Player 1 nation", "Americans");
+			Choose("Map", "Scenario: Two Islands");
+			Expect(Find<TextBox>("Player 3") == null && Find<Button>("Add a player") == null, "There are too many players for the islands");
+			Expect(Find<ComboBox>("Player 1 nation")!.SelectedItem as string == "Americans", "The nation was changed");
+			Choose("Map", "Scenario: Rome and Carthage");
+			Expect(Find<ComboBox>("Civilizations") == null, "The number of civilizations can be changed");
+			Click("Add a player");
+			Choose("Player 2 nation", "Carthage");
+			Click("Start");
+			Expect(session?.Setup is { Scenario: RomeScenario, CivilizationCount: 6, Players.Count: 3, EarthMap: false }, "Wrong setup");
+			Expect(session!.Setup!.Players[1].NationalityID == 2 && session.Setup.Players.All(player => session.Setup.Scenario!.GetNation(player.NationalityID) != null), "Wrong nations");
+			Expect(session.Setup.Scenario!.CreateMultiplayer(session.Setup).Length > 1000, "The game can't be created");
+			session = null;
+
+			// Two people get opponents, whether they come from the page of the scenario or choose it as the map
+			foreach (Scenario scenario in Scenario.All)
+			{
+				(int first, int second) = scenario.Duel;
+				MultiplayerView view = ShowMultiplayer();
+				Click("On this device");
+				Choose("Map", scenario.MapName);
+				Click("Start");
+				Expect(session?.Setup!.Players.Select(player => player.NationalityID).SequenceEqual(new[] { first, second }) ?? false, $"{scenario.Name}: wrong opponents");
+				session = null;
+
+				view = ShowMultiplayer();
+				view.OpenScenario(scenario, second, false);
+				Update();
+				if (scenario == Scenario.All[2]) Picture("multiplayer scenario");
+				Click("Start");
+				Expect(session?.Setup!.Players.Select(player => player.NationalityID).SequenceEqual(new[] { second, first }) ?? false, $"{scenario.Name}: wrong opponents from the scenario");
+				Expect(session!.Setup!.Scenario == scenario && session.Setup.CivilizationCount == scenario.CivilizationCount, $"{scenario.Name}: wrong scenario");
+				session = null;
+
+				ShowMultiplayer().OpenScenario(scenario, first, true);
+				Update();
+				Expect(Find<Button>("Create the game") != null && Find<ComboBox>("Map")!.SelectedItem as string == scenario.MapName, $"{scenario.Name}: not prepared as online game");
+			}
+		}
+
+		/// <summary>
+		/// The app can be built without the address of a server
+		/// </summary>
+		private static void TestNoServer()
+		{
+			string path = Path.Combine(MultiplayerEntry.MainFolder, "server.txt");
+			string? old = File.Exists(path) ? File.ReadAllText(path) : null;
+
+			Directory.CreateDirectory(MultiplayerEntry.MainFolder);
+			File.WriteAllText(path, "");
+
+			try
+			{
+				ShowMultiplayer();
+				Click("Join with a code");
+				Expect(Find<TextBox>("Address") != null, "The app doesn't ask for the server");
+				Picture("no server");
+				Click("Continue");
+				Expect(File.ReadAllText(path) == "", "An empty address was saved");
+				Click("OK");
+				Type("Address", " games.example.org ");
+				Click("Continue");
+				Expect(File.ReadAllText(path) == "https://games.example.org/" && Find<TextBox>("Address") == null, $"Wrong address {File.ReadAllText(path)}");
+
+				File.WriteAllText(path, "");
+				ShowMultiplayer().OpenScenario(Scenario.All[1], 1, true);
+				Update();
+				Type("Address", "http://192.168.1.5:8080/civ");
+				Click("Continue");
+				Expect(File.ReadAllText(path) == "http://192.168.1.5:8080/civ/" && Find<ComboBox>("Map")!.SelectedItem as string == Scenario.All[1].MapName, "The scenario is forgotten");
+			}
+			finally
+			{
+				if (old == null) File.Delete(path); else File.WriteAllText(path, old);
+			}
+		}
+
+		private static void TestHoldButton()
+		{
+			int count = 0;
+			bool allowed = true;
+			HoldButton button = new("Disband", () => allowed, () => count++) { Height = 44, MinWidth = 90 };
+			StackPanel panel = new() { Width = 300, Children = { button } };
+			window.Content = panel;
+			Update();
+			Point center = button.TranslatePoint(new Point(40, 20), window)!.Value;
+
+			void Hold(double seconds)
+			{
+				for (double time = 0; time < seconds; time += 0.05) button.Step(TimeSpan.FromSeconds(0.05));
+				Update();
+			}
+
+			void Press() { window.MouseMove(center); window.MouseDown(center, MouseButton.Left); Update(); }
+			void Release() { window.MouseUp(center, MouseButton.Left); Update(); }
+
+			// A tap only explains what to do
+			Press();
+			Release();
+			Expect(count == 0 && button.Content as string == "Hold…", "A tap is enough, or isn't explained");
+			Hold(1.8);
+			Expect(count == 0 && button.Content as string == "Disband", "The hint stays");
+
+			// Too short
+			Press();
+			Hold(1.1);
+			Picture("hold button");
+			Release();
+			Hold(2);
+			Expect(count == 0, "It wasn't held long enough");
+
+			// The finger moves away
+			Press();
+			Hold(1);
+			window.MouseMove(center + new Point(0, 200));
+			Update();
+			Hold(1);
+			window.MouseUp(center + new Point(0, 200), MouseButton.Left);
+			Expect(count == 0, "Moving away doesn't cancel");
+
+			// The app was stopped while the button was held
+			Press();
+			button.Step(TimeSpan.FromMinutes(1));
+			Expect(count == 0, "The time in the background counts");
+			Release();
+
+			// Long enough, but only once until the finger is lifted
+			Press();
+			Hold(5);
+			Expect(count == 1, $"It has acted {count} times");
+			Release();
+			Expect(count == 1, "It has acted again");
+
+			allowed = false;
+			Press();
+			Hold(2);
+			Release();
+			Expect(count == 1, "It wasn't allowed");
+
+			// The row of buttons is replaced while it's held
+			allowed = true;
+			Press();
+			Hold(1);
+			panel.Children.Clear();
+			Update();
+			Hold(1);
+			Release();
+			Expect(count == 1, "The removed button still acts");
+		}
+
+		private static void TestScenarios()
+		{
+			(byte[] Save, GBitmap Map)? game = null;
+			int slot = -1;
+			bool closed = false;
+			(Scenario Scenario, int NationalityID, bool Online)? others = null;
+			ScenarioView scenarios = new(() => closed = true, value => slot = value, value => game = value, (scenario, nation, online) => others = (scenario, nation, online));
+			window.Content = scenarios;
+
+			OpenCiv1Game Load()
+			{
+				Expect(game != null, "No game was started");
+				OpenCiv1Game result = new(null!);
+				for (int i = 1; i < 3; i++) result.Graphics.AllocateScreen(i);
+				result.LoadAndSave.LoadGame(game!.Value.Save, game.Value.Map);
+				game = null;
+
+				return result;
+			}
+
+			foreach ((int width, int height) in new[] { (1180, 820), (402, 780), (832, 400) })
+			{
+				window.Width = width;
+				window.Height = height;
+				scenarios.Open();
+				Picture($"scenarios {width}");
+				Click("Rome and Carthage");
+				Expect(HasText("The strongest army"), "The nation isn't described");
+				Choose("Nation", "Carthage");
+				Expect(HasText("Rich, with a large fleet"), "The description doesn't change");
+				Type("Your name", "Hannibal");
+				Choose("Difficulty", "Prince");
+				Picture($"scenario {width}");
+				Click("Together on this device");
+				Expect(others is { Scenario: RomeScenario, NationalityID: 2, Online: false }, "The wrong game with others");
+				Click("Online, each on an own device");
+				Expect(others is { Scenario: RomeScenario, NationalityID: 2, Online: true }, "The wrong online game");
+				Click("Start");
+
+				GameData data = Load().GameData;
+				Expect(data is { HumanPlayerID: 2, DifficultyLevel: 2, TurnCount: 187 } && data.Players[2] is { Name: "Hannibal", Nation: "Carthage" }, "The wrong game was started");
+
+				// The same page after the game, and a new game from it
+				scenarios.Open();
+				Click("Start");
+				Expect(Load().GameData.HumanPlayerID == 2, "The scenario can't be started again");
+				Click("‹ Back");
+			}
+
+			EditorFile save = EditorFiles.ListSaves()[0];
+			EditorDocument.Open(save).Save(new EditorFile { Kind = EditorFileKind.Scenario, Path = EditorFiles.GetScenarioPath("My world") });
+			scenarios.Open();
+			Click("My world");
+			Picture("own scenario");
+			Click("Start");
+			Expect(Load().GameData.TurnCount == EditorDocument.Open(save).Game.GameData.TurnCount, "The own scenario wasn't started");
+			Click("‹ Back");
+			Click(save.Title);
+			Expect(slot == save.Slot, "The saved game wasn't started");
+			Click("‹ Start");
+			Expect(closed, "Not closed");
+		}
+
+		private static void TestOnline()
+		{
+			using TestServer server = new();
+			Directory.CreateDirectory(MultiplayerEntry.MainFolder);
+			File.WriteAllText(Path.Combine(MultiplayerEntry.MainFolder, "server.txt"), server.Address);
+
+			MultiplayerView multiplayer = ShowMultiplayer();
+			Click("Online");
+			Expect(Find<TextBox>("Your name")?.Text == "Anna", "The name was not kept");
+			Type("Name of the game", "Far away");
+			Expect(Find<TextBox>("Password")?.Text?.Length > 8, "No password is suggested");
+			Type("Password", "abc");
+			Click("Create the game");
+			Expect(HasText("The password is too short"), "The password was accepted");
+			Click("OK");
+			Type("Password", "tiger");
+			Picture("online setup");
+			Click("Create the game");
+			Wait(() => HasText("Code for the other players"), "The game was not created");
+			Picture("online lobby");
+			Expect(Find<Button>("Start the game") == null, "A game with one player can be started");
+
+			// Another device joins
+			string code = MultiplayerEntry.List().Single(entry => entry.IsOnline).Code;
+			(OnlineState state, string key) = new OnlineClient(server.Address).JoinAsync(code, "Ben", 3, "tiger").Result;
+			Wait(() => Find<Button>("Start the game") != null, "The other player isn't shown");
+			Click("Start the game");
+			Picture("online start");
+			Click("Start");
+			Play();
+			multiplayer.Open();
+			Wait(() => session != null, "The first turn doesn't start");
+			session = null;
+			multiplayer.Open();
+			Wait(() => HasText("It's your turn"), "The page doesn't show the turn");
+			Picture("online turn");
+			Click("Continue your turn");
+			Wait(() => session != null, "The turn doesn't start");
+			Play();
+			multiplayer.Open();
+			Wait(() => HasText("Waiting for Ben"), "The turn was not sent");
+			Picture("online waiting");
+			Click("Open the game");
+			Wait(() => session is { LookOnly: true, StayOpen: true }, "Can't look around");
+			session = null;
+			multiplayer.Open();
+
+			// Messages in both directions
+			OnlineClient ben = new(server.Address);
+			ben.SendMessageAsync(code, key, 0, "Your settlers are lost, my friend", "b1", 0).Wait();
+			Wait(() => HasText("1 new message"), "The new message isn't shown");
+			Click("Messages");
+			Expect(HasText("Your settlers are lost, my friend"), "The message isn't shown");
+			Type("Message", "We will see");
+			Wait(() => ben.GetMessagesAsync(code, key, 1).Result.SingleOrDefault()?.Text == "We will see" && string.IsNullOrEmpty(Find<TextBox>("Message")?.Text), "The answer wasn't sent");
+			server.Offline = true;
+			Type("Message", "Lost words");
+			Wait(() => HasText("Not sent"), "The error isn't shown");
+			Expect(Find<TextBox>("Message")?.Text == "Lost words", "The text is lost");
+			server.Offline = false;
+			Click("Send");
+			Wait(() => ben.GetMessagesAsync(code, key, 2).Result.Count == 1, "The message wasn't sent again");
+			ben.SendMessageAsync(code, key, 1, "Psst", "b2", 0).Wait();
+			Wait(() => HasText("Psst") && HasText("only to you"), "The live message isn't shown");
+			Picture("messages");
+			Click("‹ Far away");
+			Expect(!HasText("new message"), "The messages are still new");
+
+			// The list shows who is there
+			ben.GetStateAsync(code, key, "open").Wait();
+			Click("‹ Games");
+			Wait(() => HasText("Active now") && HasText("Ben is here"), "Ben isn't shown in the list");
+			Picture("online list");
+			Click("Remove Far away");
+			Expect(HasText("The computer continues for you") && Find<Button>("Delete for everybody") != null, "Wrong question");
+			Picture("remove");
+			Click("Stay");
+			Click("Far away");
+
+			Click("Replace Ben");
+			Click("Replace");
+			Wait(() => HasText("It's your turn"), "The other player was not replaced");
+			Click("‹ Games");
+			Expect(Find<Button>("Far away") != null && HasText("Your turn"), "The game isn't in the list");
+			Picture("multiplayer list");
+			Click("Far away");
+			Click("Leave the game");
+			Click("Leave");
+			Wait(() => HasText("Multiplayer") && Find<Button>("Far away") == null, "The game is still in the list");
+
+			// Joining with the code of another game
+			(state, key) = new OnlineClient(server.Address).CreateAsync("Second", 2, 5, "Random", "Dan", 1, "secret").Result;
+			Click("Join with a code");
+			Type("Code", "wrong");
+			Wait(() => HasText("That didn't work"), "A wrong code was accepted");
+			Click("OK");
+			Expect(Find<TextBox>("Password")?.Text == "tiger", "The password isn't remembered");
+			Type("Code", state.Code.ToLowerInvariant());
+			Wait(() => HasText("That didn't work"), "A wrong password was accepted");
+			Click("OK");
+			Type("Password", "Secret");
+			Wait(() => HasText("Second"), "The game was not found");
+			Type("Your name", "Eve");
+			Choose("Nation", "Aztecs");
+			Picture("join");
+			Click("Join");
+			Wait(() => HasText("Waiting for Dan to start"), "Not joined");
+			Expect(new OnlineClient(server.Address).GetStateAsync(state.Code, key).Result.Players.Any(player => player.Name == "Eve"), "The server doesn't know the player");
+
+			// Deleted by the player who created it
+			new OnlineClient(server.Address).DeleteAsync(state.Code, key).Wait();
+			Wait(() => HasText("The game doesn't exist any more"), "The deleted game isn't noticed");
+			Click("Keep");
+			Expect(HasText("This game doesn't exist any more"), "The list doesn't show it");
+			Click("Remove Second");
+			Expect(!HasText("Second"), "The game is still in the list");
+			(state, key) = new OnlineClient(server.Address).CreateAsync("Third", 2, 5, "Random", "Dan", 1).Result;
+			Click("Join with a code");
+			Type("Code", state.Code);
+			Wait(() => HasText("Third"), "A game without a password was not found");
+			Click("Join");
+			Wait(() => HasText("Waiting for Dan to start"), "Not joined");
+
+			// No connection
+			server.Offline = true;
+			Wait(() => HasText("can't be reached") || HasText("unexpected answer"), "The error isn't shown");
+			Picture("offline");
+			multiplayer.Suspend();
+		}
+		#endregion
+	}
+}

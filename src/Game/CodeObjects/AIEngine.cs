@@ -1,0 +1,2464 @@
+using OpenCiv1.Graphics;
+using System.Diagnostics;
+
+namespace OpenCiv1
+{
+	public class AIEngine
+	{
+		private OpenCiv1Game parent;
+
+		private int[,] MapUnitRoles = new int[20, 13];
+
+		/// <summary>
+		/// Reads MapUnitRoles at a map position divided by 4. The original read outside the table near the map
+		/// edges; here the X coordinate wraps around the map and rows outside the map count as fully occupied.
+		/// </summary>
+		private int GetMapUnitRoles(int x, int y)
+		{
+			x = this.parent.MapManagement.AdjustXPosition(x);
+
+			if (!this.parent.MapManagement.ValidateMapCoordinates(x, y))
+				return 0;
+
+			return MapUnitRoles[x / 4, y / 4];
+		}
+
+		public int AIPlayerFlags = 0;
+		public bool MakeContactWithPlayer = false;
+
+		public AIEngine(OpenCiv1Game parent)
+		{
+			this.parent = parent;
+		}
+
+		/// <summary>
+		/// Recalculate statistics and policies for an AI player
+		/// </summary>
+		/// <param name="playerID"></param>
+		public void RecalculateStatsAndPolicies(int playerID)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_0004({playerID})");
+
+			int[] unitThresholds = new int[32];
+
+			for (int i = 0; i < 16; i++)
+			{
+				this.parent.GameData.Players[playerID].Continents[i].CityCount = 0;
+				this.parent.GameData.Players[playerID].Continents[i].Defense = 0;
+				this.parent.GameData.Players[playerID].Continents[i].Attack = 0;
+			}
+
+			for (int i = 0; i < MapUnitRoles.GetLength(0); i++)
+			{
+				for (int j = 0; j < MapUnitRoles.GetLength(1); j++)
+				{
+					MapUnitRoles[i, j] = 0;
+				}
+			}
+
+			this.parent.GameData.Players[playerID].MilitaryPower = 0;
+			this.parent.GameData.Players[playerID].SettlerCount = 0;
+			this.parent.GameData.Players[playerID].UnitCount = 0;
+
+			for (int i = 0; i < 128; i++)
+			{
+				Unit unit = this.parent.GameData.Players[playerID].Units[i];
+
+				if (unit.UnitType != UnitTypeEnum.None && unit.UnitType != UnitTypeEnum.Nuclear)
+				{
+					if (unit.UnitType == UnitTypeEnum.Settler)
+					{
+						this.parent.GameData.Players[playerID].SettlerCount++;
+					}
+					else
+					{
+						this.parent.GameData.Players[playerID].UnitCount++;
+					}
+
+					this.parent.GameData.Players[playerID].MilitaryPower += this.parent.GameData.Units[(int)unit.UnitType].AttackStrength;
+					this.parent.GameData.Players[playerID].MilitaryPower += this.parent.GameData.Units[(int)unit.UnitType].DefenseStrength;
+
+					unit.ClearStatusFlags(UnitStatusEnum.AIUnknownFlag);
+
+					if (this.parent.UnitManagement.F0_1866_1750_IsUnitOrCityNear(playerID, unit.Position.X, unit.Position.Y))
+					{
+						unit.Status |= UnitStatusEnum.AIUnknownFlag;
+					}
+
+					if (this.parent.MapManagement.GetTerrainType(unit.Position.X, unit.Position.Y) != TerrainTypeEnum.Water)
+					{
+						int groupID = this.parent.MapManagement.GetGroupID(unit.Position.X, unit.Position.Y);
+
+						this.parent.GameData.Players[playerID].Continents[groupID].Attack += this.parent.GameData.Units[(int)unit.UnitType].DefenseStrength;
+						this.parent.GameData.Players[playerID].Continents[groupID].Defense += this.parent.GameData.Units[(int)unit.UnitType].AttackStrength;
+					}
+					else
+					{
+						if (this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land)
+						{
+							unit.Status |= UnitStatusEnum.AIUnknownFlag;
+						}
+					}
+
+					MapUnitRoles[unit.Position.X / 4, unit.Position.Y / 4] |= 0x2 << (int)this.parent.GameData.Units[(int)unit.UnitType].UnitRoleType;
+				}
+			}
+
+			int unitThreshold = this.parent.CommonTools.CheckValueRange(this.parent.GameData.Players[playerID].UnitCount / 8, 3, 99);
+			this.parent.GameData.Players[playerID].TotalCitySize = 0;
+			this.parent.GameData.Players[playerID].CityCount = 0;
+
+			for (int i = 0; i < 28; i++)
+			{
+				this.parent.GameData.Players[playerID].UnitsInProduction[i] = 0;
+			}
+
+			for (int i = 0; i < 128; i++)
+			{
+				City city = this.parent.GameData.Cities[i];
+
+				if (city.Status != CityStatusEnum.Invalid)
+				{
+					if (playerID != city.PlayerID)
+					{
+						if ((this.parent.GameData.TurnCount * this.parent.GameData.DifficultyLevel) > 200 ||
+							(this.parent.GameData.MapVisibility[city.Position.X, city.Position.Y] & (0x1 << playerID)) != 0 ||
+							city.PlayerID != this.parent.GameData.HumanPlayerID)
+						{
+							if ((this.parent.GameData.Players[playerID].Diplomacy[city.PlayerID] & (DiplomacyFlagsEnum.Peace | DiplomacyFlagsEnum.PeaceTreaty)) != DiplomacyFlagsEnum.Peace)
+							{
+								if (((i + this.parent.GameData.TurnCount) & 0x3) != 0)
+								{
+									if (city.HasImprovement(ImprovementEnum.CityWalls))
+									{
+										PlayerAddUnitPolicy(playerID, city.Position.X, city.Position.Y, UnitStrategyTypeEnum.LandAttack, 3);
+									}
+									else
+									{
+										PlayerAddUnitPolicy(playerID, city.Position.X, city.Position.Y, UnitStrategyTypeEnum.LandAttack, 5);
+									}
+								}
+							}
+						}
+					}
+					else
+					{
+						this.parent.GameData.Players[playerID].CityCount++;
+						this.parent.GameData.Players[playerID].Continents[this.parent.MapManagement.GetGroupID(city.Position.X, city.Position.Y)].CityCount++;
+						this.parent.GameData.Players[playerID].TotalCitySize += city.ActualSize;
+
+						if (city.CurrentProductionID >= 0)
+						{
+							this.parent.GameData.Players[playerID].UnitsInProduction[city.CurrentProductionID]++;
+						}
+
+						MapUnitRoles[city.Position.X / 4, city.Position.Y / 4] |= 0x1;
+
+						for (int j = 0; j < 2; j++)
+						{
+							if (city.FirstFortifiedCityUnits[j] != -1)
+							{
+								int fortifiedUnitTypeID = city.FirstFortifiedCityUnits[j] & 0x3f;
+
+								this.parent.GameData.Players[playerID].MilitaryPower += this.parent.GameData.Units[fortifiedUnitTypeID].AttackStrength;
+								this.parent.GameData.Players[playerID].MilitaryPower += this.parent.GameData.Units[fortifiedUnitTypeID].DefenseStrength;
+
+								int groupID = this.parent.MapManagement.GetGroupID(city.Position.X, city.Position.Y);
+
+								this.parent.GameData.Players[playerID].Continents[groupID].Attack += this.parent.GameData.Units[fortifiedUnitTypeID].DefenseStrength;
+								this.parent.GameData.Players[playerID].Continents[groupID].Defense += this.parent.GameData.Units[fortifiedUnitTypeID].AttackStrength;
+
+								MapUnitRoles[city.Position.X / 4, city.Position.Y / 4] |= (0x2 << (int)this.parent.GameData.Units[fortifiedUnitTypeID].UnitRoleType);
+							}
+						}
+					}
+
+					if (this.parent.MapManagement.GetCellActiveUnitID(city.Position.X, city.Position.Y) == -1 && city.FirstFortifiedCityUnits[0] == -1)
+					{
+						if (city.PlayerID == playerID)
+						{
+							PlayerAddUnitPolicy(playerID, city.Position.X, city.Position.Y, UnitStrategyTypeEnum.Defense, 4);
+						}
+						else
+						{
+							PlayerAddUnitPolicy(playerID, city.Position.X, city.Position.Y, UnitStrategyTypeEnum.Defense, 2);
+						}
+					}
+				}
+			}
+
+			this.parent.GameData.Players[playerID].MapCellCount = 0;
+
+			for (int i = 0; i < MapUnitRoles.GetLength(0); i++)
+			{
+				for (int j = 0; j < MapUnitRoles.GetLength(1); j++)
+				{
+					if (MapUnitRoles[i, j] != 0)
+					{
+						this.parent.GameData.Players[playerID].MapCellCount++;
+					}
+				}
+			}
+
+			// !!! Should polar caps have strategy? They should be unsuitable for settling
+			this.parent.GameData.Players[playerID].Continents[0].Strategy = UnitStrategyTypeEnum.Settle;
+			this.parent.GameData.Players[playerID].Continents[15].Strategy = UnitStrategyTypeEnum.Settle;
+
+			this.AIPlayerFlags |= 0x1 << playerID;
+			this.AIPlayerFlags ^= 0x1 << playerID;
+			this.MakeContactWithPlayer = false;
+
+			for (int i = 1; i < 8; i++)
+			{
+				if ((this.parent.GameData.Players[playerID].Diplomacy[i] & (DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.Peace)) == DiplomacyFlagsEnum.Contact)
+				{
+					this.MakeContactWithPlayer = true;
+				}
+			}
+
+			for (int i = 1; i < 15; i++)
+			{
+				int totalStrongContinents = 0;
+				int totalWeakContinents = 0;
+				int diplomacyFlags = 0;
+				int playerCityCount = 0;
+				int playerAttackStrength = 0;
+				UnitStrategyTypeEnum oldStrategy = this.parent.GameData.Players[playerID].Continents[i].Strategy;
+
+				for (int j = 1; j < 8; j++)
+				{
+					if (this.parent.GameData.Players[j].Continents[i].Attack != 0)
+					{
+						if (this.parent.GameData.Players[playerID].Continents[i].Defense / 4 < this.parent.GameData.Players[j].Continents[i].Defense ||
+							this.parent.GameData.Players[j].Continents[i].CityCount != 0)
+						{
+							if ((this.parent.GameData.Players[playerID].Diplomacy[j] & (DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.Peace)) == DiplomacyFlagsEnum.Contact || 
+								this.parent.GameData.Players[playerID].Diplomacy[j].HasFlag(DiplomacyFlagsEnum.PeaceTreaty))
+							{
+								if (this.parent.GameData.Players[j].Continents[i].Attack >= this.parent.GameData.Players[playerID].Continents[i].Defense &&
+									this.parent.GameData.Players[j].Continents[i].Defense >= this.parent.GameData.Players[playerID].Continents[i].Attack &&
+									this.parent.GameData.Players[playerID].Continents[i].CityCount != 0)
+								{
+									totalWeakContinents++;
+								}
+								else
+								{
+									totalStrongContinents++;
+								}
+							}
+						}
+					}
+
+					if (this.parent.GameData.Players[j].Continents[i].Attack != 0 && j == this.parent.GameData.HumanPlayerID)
+					{
+						if (this.parent.GameData.Players[playerID].Diplomacy[j].HasFlag(DiplomacyFlagsEnum.Peace))
+						{
+							if ((this.parent.GameData.Players[playerID].Continents[i].Defense / 2) + this.parent.GameData.Players[playerID].Continents[i].Attack <
+								this.parent.GameData.Players[j].Continents[i].Defense)
+							{
+								totalWeakContinents++;
+							}
+						}
+					}
+
+					playerAttackStrength += this.parent.GameData.Players[j].Continents[i].Attack;
+					playerCityCount += this.parent.GameData.Players[j].Continents[i].CityCount;
+
+					if (this.parent.GameData.Players[j].Continents[i].Attack != 0)
+					{
+						if (this.parent.GameData.Players[playerID].Diplomacy[j].HasFlag(DiplomacyFlagsEnum.Peace))
+						{
+							diplomacyFlags |= 0x1;
+						}
+						else
+						{
+							diplomacyFlags |= 0x2;
+						}
+					}
+				}
+
+				if (this.parent.GameData.Players[0].Continents[i].CityCount != 0)
+				{
+					totalStrongContinents++;
+				}
+
+				if (((this.parent.GameData.Players[playerID].Continents[i].Attack + playerAttackStrength) * 2 > this.parent.GameData.Continents[i].Size ||
+						(this.parent.GameData.Players[playerID].Continents[i].CityCount + playerCityCount) * 64 + 2 > this.parent.GameData.Continents[i].BuildSiteCount) &&
+					this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Mapmaking))
+				{
+					this.parent.GameData.Players[playerID].Continents[i].Strategy = UnitStrategyTypeEnum.SeaTransport;
+				}
+				else
+				{
+					this.parent.GameData.Players[playerID].Continents[i].Strategy = UnitStrategyTypeEnum.Settle;
+				}
+
+				if (totalStrongContinents != 0)
+				{
+					this.parent.GameData.Players[playerID].Continents[i].Strategy = UnitStrategyTypeEnum.LandAttack;
+				}
+
+				if (totalWeakContinents != 0)
+				{
+					this.parent.GameData.Players[playerID].Continents[i].Strategy = UnitStrategyTypeEnum.Defense;
+				}
+
+				if (this.parent.GameData.Players[playerID].Continents[i].Attack == 0 &&
+					this.parent.GameData.Players[playerID].Continents[i].CityCount == 0 &&
+					diplomacyFlags != 1)
+				{
+					this.parent.GameData.Players[playerID].Continents[i].Strategy = UnitStrategyTypeEnum.LandAttack;
+				}
+
+				if (this.parent.GameData.Players[playerID].Continents[i].Strategy != oldStrategy)
+				{
+					if ((this.parent.GameData.PlayerFlags & (0x1 << playerID)) == 0)
+					{
+						playerChangeCityProductionForSameContinent(playerID, i);
+					}
+				}
+
+				if (this.parent.GameData.Players[playerID].Continents[i].Attack != 0 &&
+					this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Continents[i].CityCount > 1)
+				{
+					this.AIPlayerFlags |= 0x1 << playerID;
+				}
+			}
+
+			if (playerID != 0 && (this.parent.GameData.PlayerFlags & (0x1 << playerID)) == 0)
+			{
+				if (playerID != this.parent.GameData.HumanPlayerID &&
+					this.parent.GameData.Players[playerID].SettlerCount == 0 && this.parent.GameData.Players[playerID].CityCount == 0)
+				{
+					this.parent.StartGameMenu.TestIfAIPlayerIsDestroyed(playerID, -1);
+				}
+
+				if (((playerID + this.parent.GameData.TurnCount) & 0x7) == 0)
+				{
+					if (this.parent.Var_e3c2 > 0)
+					{
+						this.parent.Diplomacy.F0_2517_04a1_ChangeCurrentGovernment(playerID, GovernmentTypeEnum.Despotism);
+					}
+					else if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.TheRepublic) && this.parent.Var_db42 >= 0)
+					{
+						this.parent.Diplomacy.F0_2517_04a1_ChangeCurrentGovernment(playerID, GovernmentTypeEnum.Republic);
+					}
+					else if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Communism) && 
+						this.parent.GameData.Players[playerID].CityCount > 10)
+					{
+						this.parent.Diplomacy.F0_2517_04a1_ChangeCurrentGovernment(playerID, GovernmentTypeEnum.Communist);
+					}
+					else if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Monarchy))
+					{
+						this.parent.Diplomacy.F0_2517_04a1_ChangeCurrentGovernment(playerID, GovernmentTypeEnum.Monarchy);
+					}
+				}
+
+				for (int i = 0; i < 32; i++)
+				{
+					unitThresholds[i] = unitThreshold;
+				}
+
+				for(int i = 0; i < 128; i++)
+				{
+					if (this.parent.GameData.Players[playerID].Units[i].UnitType != UnitTypeEnum.None &&
+						this.parent.GameData.Players[playerID].Units[i].UnitType != UnitTypeEnum.Nuclear &&
+						(this.parent.GameData.Players[playerID].Units[i].Status & UnitStatusEnum.AIUnknownFlag) == UnitStatusEnum.None)
+					{
+						int minimumDistance = int.MaxValue;
+						int unitPolicyID = -1;
+
+						int x = this.parent.GameData.Players[playerID].Units[i].Position.X;
+						int y = this.parent.GameData.Players[playerID].Units[i].Position.Y;
+						int groupID = this.parent.MapManagement.GetGroupID(x, y);
+
+						if (((i + this.parent.GameData.TurnCount) & 0xf) != 0 ||
+
+							(!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID,
+							this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[i].UnitType].CancelTechnology) &&
+							(((this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Anarchy ||
+								this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Despotism) &&
+							this.parent.GameData.Players[playerID].Continents[groupID].Strategy != UnitStrategyTypeEnum.SeaTransport) ||
+							this.parent.GameData.Players[playerID].Units[i].UnitType != UnitTypeEnum.Militia)) ||
+
+							(this.parent.UnitManagement.F0_1866_1750_IsUnitOrCityNear(playerID, x, y) ||
+							(this.parent.MapManagement.GetVisibleTerrainImprovements(x, y).HasFlag(TerrainImprovementFlagsEnum.City) &&
+							this.parent.GameData.Players[playerID].Units[i].NextUnitID == -1) ||
+							this.parent.MapManagement.GetTerrainType(x, y) == TerrainTypeEnum.Water ||
+							this.parent.GameData.Players[playerID].Continents[groupID].Strategy == UnitStrategyTypeEnum.Defense))
+						{
+							for (int j = 0; j < 32; j++)
+							{
+								UnitStrategyTypeEnum unitRoleType = this.parent.GameData.Players[playerID].UnitPolicies[j].UnitRoleType;
+								UnitTypeEnum unitType = this.parent.GameData.Players[playerID].Units[i].UnitType;
+
+								if (unitRoleType == UnitStrategyTypeEnum.None ||
+									((this.parent.GameData.Units[(int)unitType].UnitRoleType != unitRoleType ||
+									this.parent.MapManagement.GetGroupID(this.parent.GameData.Players[playerID].UnitPolicies[j].Position.X,
+										this.parent.GameData.Players[playerID].UnitPolicies[j].Position.Y) != groupID) &&
+									(unitType != UnitTypeEnum.Bomber || (unitRoleType != UnitStrategyTypeEnum.SeaAttack && this.parent.GameData.Units[(int)unitType].UnitRoleType != unitRoleType)))) continue;
+
+								int distance = this.parent.MapManagement.GetDistance(x, y, this.parent.GameData.Players[playerID].UnitPolicies[j].Position);
+
+								if (this.parent.GameData.Players[playerID].Units[i].UnitType != UnitTypeEnum.Bomber)
+								{
+									distance = (unitThresholds[j] * distance) / (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy + 1);
+
+									if ((this.parent.GameData.Players[playerID].Units[i].Status & (UnitStatusEnum.Sentry | UnitStatusEnum.SettlerBuildRoadOrRail)) == UnitStatusEnum.None)
+									{
+										if (distance < minimumDistance)
+										{
+											if (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy * 4 >= distance / unitThreshold)
+											{
+												minimumDistance = distance;
+												unitPolicyID = j;
+											}
+										}
+
+										continue;
+									}
+
+									int policy = this.parent.GameData.Players[playerID].UnitPolicies[j].Policy;
+
+									if (policy < 2 || ((policy * unitThreshold) < distance && unitThresholds[j] != unitThreshold)) continue;
+								}
+								else
+								{
+									if ((this.parent.GameData.Players[playerID].UnitPolicies[j].Policy & 0x1) == 0 ||
+										((j + (this.parent.GameData.TurnCount / 2)) & 0x1) == 0) continue;
+
+									if (this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[i].UnitType].MoveCount < distance)
+									{
+										distance = (distance * 4) / (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy + 1);
+									}
+									else
+									{
+										distance = (distance * 2) / (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy + 1);
+									}
+
+									if ((this.parent.GameData.Players[playerID].Units[i].Status & (UnitStatusEnum.Sentry | UnitStatusEnum.SettlerBuildRoadOrRail)) == UnitStatusEnum.None)
+									{
+										if (distance < minimumDistance)
+										{
+											if (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy * 4 >= distance / unitThreshold)
+											{
+												minimumDistance = distance;
+												unitPolicyID = j;
+											}
+										}
+
+										continue;
+									}
+
+									int policy = this.parent.GameData.Players[playerID].UnitPolicies[j].Policy;
+
+									if (policy < 2 || ((policy * unitThreshold) < distance && unitThresholds[j] != unitThreshold)) continue;
+								}
+
+								if (!this.parent.MapManagement.GetVisibleTerrainImprovements(this.parent.GameData.Players[playerID].Units[i].Position.X,
+									this.parent.GameData.Players[playerID].Units[i].Position.Y).HasFlag(TerrainImprovementFlagsEnum.City))
+								{
+									if (distance < minimumDistance)
+									{
+										if (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy * 4 >= distance / unitThreshold)
+										{
+											minimumDistance = distance;
+											unitPolicyID = j;
+										}
+									}
+								}
+							}
+
+							if (unitPolicyID != -1)
+							{
+								this.parent.GameData.Players[playerID].Units[i].GoToDestination = this.parent.GameData.Players[playerID].UnitPolicies[unitPolicyID].Position;
+								this.parent.GameData.Players[playerID].Units[i].Status |= UnitStatusEnum.AIUnknownFlag;
+								this.parent.GameData.Players[playerID].Units[i].ClearStatusFlags(UnitStatusEnum.Sentry |
+									UnitStatusEnum.SettlerBuildRoadOrRail | UnitStatusEnum.Fortifying | UnitStatusEnum.Fortified);
+
+								unitThresholds[unitPolicyID]++;
+							}
+						}
+						else
+						{
+							this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, i);
+						}
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Determines the next move for AI unit
+		/// </summary>
+		/// <param name="playerID"></param>
+		/// <param name="unitID"></param>
+		/// <returns></returns>
+		public int F0_25fb_0c9d_MoveUnit(int playerID, int unitID)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_0c9d({playerID}, {unitID})");
+
+			int playerIDBit = (0x1 << playerID);
+
+			if (playerID == 0)
+			{
+				return MoveBarbarianUnit(playerID, unitID);
+			}
+			else
+			{
+				Unit unit = this.parent.GameData.Players[playerID].Units[unitID];
+
+				if (unit.UnitType == UnitTypeEnum.Bomber && unit.SpecialMoves <= 0)
+				{
+					return 'h';
+				}
+
+				if (unit.UnitType != UnitTypeEnum.Fighter || unit.GoToDestination.X == -1)
+				{
+					if ((this.parent.GameData.Units[(int)unit.UnitType].MoveCount / 2) * 3 >= unit.RemainingMoves)
+					{
+						return 'h';
+					}
+
+					int minimumDistance = int.MaxValue;
+					int selectedUnitID = -1;
+
+					for (int i = 0; i < 128; i++)
+					{
+						if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Units[i].UnitType == UnitTypeEnum.Bomber &&
+							(this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Units[i].VisibleByPlayer & playerIDBit) != 0)
+						{
+							int distance = this.parent.MapManagement.GetDistance(
+								unit.Position, this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Units[i].Position);
+
+							if (distance < minimumDistance)
+							{
+								minimumDistance = distance;
+								selectedUnitID = i;
+							}
+						}
+					}
+
+					if (selectedUnitID != -1 && minimumDistance > 1)
+					{
+						if (this.parent.GameData.Units[(int)unit.UnitType].MoveCount > minimumDistance)
+						{
+							unit.GoToDestination = this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Units[selectedUnitID].Position;
+						}
+						else
+						{
+							minimumDistance = int.MaxValue;
+							int selectedCityID = -1;
+
+							for (int i = 0; i < 128; i++)
+							{
+								if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
+								{
+									if (this.parent.GameData.Cities[i].PlayerID == playerID)
+									{
+										if (this.parent.GameData.Units[(int)unit.UnitType].MoveCount >=
+											this.parent.MapManagement.GetDistance(unit.Position, this.parent.GameData.Cities[i].Position))
+										{
+											int distance = this.parent.MapManagement.GetDistance(
+												this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Units[selectedUnitID].Position,
+												this.parent.GameData.Cities[i].Position);
+
+											if (distance < minimumDistance)
+											{
+												minimumDistance = distance;
+												selectedCityID = i;
+											}
+										}
+									}
+								}
+							}
+
+							if (selectedCityID == -1)
+							{
+								return ' ';
+							}
+						
+							unit.GoToDestination = this.parent.GameData.Cities[selectedCityID].Position;
+						}
+					}
+				}
+				
+				int unitX = unit.Position.X;
+				int unitY = unit.Position.Y;
+				UnitTypeEnum unitType = unit.UnitType;
+				UnitStrategyTypeEnum unitRoleType = this.parent.GameData.Units[(int)unit.UnitType].UnitRoleType;
+
+				bool isUnitNear = this.parent.UnitManagement.F0_1866_1725_IsUnitNear(playerID, unit.Position.X, unit.Position.Y);
+
+				int nearestCityID = this.parent.MapManagement.FindNearestCity(unitX, unitY);
+				int nearestCityDistance = (nearestCityID != -1) ? 
+					this.parent.MapManagement.GetDistance(unitX, unitY, this.parent.GameData.Cities[nearestCityID].Position) : int.MaxValue;
+
+				int nearestUnitID = this.parent.UnitManagement.FindNearestPlayerUnit(playerID, unitID, unitX, unitY);
+				int nearestUnitDistance = (nearestUnitID == -1) ? int.MaxValue : this.parent.MapManagement.GetDistance(unitX, unitY, this.parent.GameData.Players[playerID].Units[nearestUnitID].Position);
+
+				TerrainTypeEnum terrainType = this.parent.MapManagement.GetTerrainType(unitX, unitY);
+				int groupID = this.parent.MapManagement.GetGroupID(unitX, unitY);
+				UnitStrategyTypeEnum continentStrategy = this.parent.GameData.Players[playerID].Continents[groupID].Strategy;
+				GPoint direction;
+
+				if (unitType == UnitTypeEnum.Nuclear)
+				{
+					int maximumAttackScore = -1;
+
+					for(int i = 0; i < 128; i++)
+					{
+						int attackScore = -1;
+
+						if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
+							!this.parent.GameData.Cities[i].HasImprovement(ImprovementEnum.SDIDefense))
+						{
+							int militaryPower = this.parent.GameData.Players[playerID].MilitaryPower;
+							int playerID1 = this.parent.GameData.Cities[i].PlayerID;
+
+							if (militaryPower * 3 < this.parent.GameData.Players[playerID1].MilitaryPower * 2 ||
+								this.parent.GameData.Players[playerID].Diplomacy[playerID1].HasFlag(DiplomacyFlagsEnum.Vendetta) ||
+								(this.parent.GameData.Players[playerID1].ActiveUnits[(int)UnitTypeEnum.Nuclear] == 0 &&
+								militaryPower < this.parent.GameData.Players[playerID1].MilitaryPower * 2))
+							{
+								if ((this.parent.GameData.Players[playerID].Diplomacy[playerID1] & (DiplomacyFlagsEnum.Peace | DiplomacyFlagsEnum.TributeDemanded)) == DiplomacyFlagsEnum.TributeDemanded &&
+									this.parent.GameData.Cities[i].ActualSize > 4)
+								{
+									attackScore = 0;
+
+									for (int j = 0; j < 9; j++)
+									{
+										direction = this.parent.MoveDirections[j];
+
+										int newX = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Cities[i].Position.X + direction.X);
+										int newY = this.parent.GameData.Cities[i].Position.Y + direction.Y;
+
+										if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
+										{
+											int cellActiveUnitPlayerID = this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY);
+
+											if (cellActiveUnitPlayerID != -1)
+											{
+												if ((this.parent.GameData.Players[playerID].Diplomacy[cellActiveUnitPlayerID] & (DiplomacyFlagsEnum.Peace | DiplomacyFlagsEnum.TributeDemanded)) != DiplomacyFlagsEnum.TributeDemanded)
+												{
+													if (cellActiveUnitPlayerID == playerID)
+													{
+														attackScore -= 2;
+													}
+													else
+													{
+														attackScore -= 99;
+													}
+												}
+												else
+												{
+													attackScore++;
+												}
+											}
+										}
+									}
+
+									attackScore += this.parent.GameData.Cities[i].ActualSize / 2;
+								}
+							}
+						}
+
+						if (attackScore > maximumAttackScore)
+						{
+							bool playerCityNearby = false;
+
+							for (int j = 0; j < 128; j++)
+							{
+								if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[j].PlayerID == playerID ||
+									this.parent.MapManagement.GetDistance(this.parent.GameData.Cities[i].Position,
+										this.parent.GameData.Cities[j].Position) < 17)
+								{
+									playerCityNearby = true;
+									break;
+								}
+							}
+
+							if (playerCityNearby)
+							{
+								maximumAttackScore = attackScore;
+								nearestCityID = i;
+							}
+						}
+					}
+
+					if (maximumAttackScore < 10)
+					{
+						return ' ';
+					}
+
+					if (this.parent.GameData.Players[playerID].ActiveUnits[(int)UnitTypeEnum.Nuclear] < 2)
+					{
+						return ' ';
+					}
+
+					unit.GoToDestination = this.parent.GameData.Cities[nearestCityID].Position;
+
+					for (int i = 1; i < 9; i++)
+					{
+						direction = this.parent.MoveDirections[i];
+
+						int newX = this.parent.MapManagement.AdjustXPosition(unit.GoToDestination.X + direction.X);
+						int newY = unit.GoToDestination.Y + direction.Y;
+
+						if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
+							this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY) == -1)
+						{
+							this.parent.MapManagement.SetCellActivePlayerID(unitX, unitY, playerID, unitID);
+
+							unit.Position =new(newX, newY);
+
+							this.parent.MapManagement.SetCellPlayerID(newX, newY, playerID, unitID);
+
+							if (this.parent.GameData.Cities[nearestCityID].PlayerID == this.parent.GameData.HumanPlayerID)
+							{
+								this.parent.GameData.Players[playerID].ContactPlayerCount = -2;
+							}
+
+							return (i ^ 0x4);
+						}
+					}
+
+					return ' ';
+				}
+
+				if (unitType == UnitTypeEnum.Diplomat)
+				{
+					if (unit.GoToDestination.X == -1)
+					{
+						if (this.parent.GameData.Cities[nearestCityID].PlayerID != playerID)
+						{
+							unit.GoToDestination = this.parent.GameData.Cities[nearestCityID].Position;
+
+							return '\x0';
+						}
+
+						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+
+						return ' ';
+					}
+
+					return '\x0';
+				}
+
+				if (unitRoleType == UnitStrategyTypeEnum.Settle)
+				{
+					PlayerClearContinentPolicies(playerID, UnitStrategyTypeEnum.Settle, unitX, unitY, 0);
+				}
+			
+				int cityBuildScore = this.parent.MapManagement.GetPlayerLandOwnership(unitX, unitY);
+
+				if (cityBuildScore != 0)
+				{
+					if (unitRoleType == UnitStrategyTypeEnum.None || unitRoleType == UnitStrategyTypeEnum.Settle ||
+						unitRoleType == UnitStrategyTypeEnum.LandAttack || unitRoleType == UnitStrategyTypeEnum.Defense)
+					{
+						int newUnitDirection = 0;
+
+						for (int i = 1; i < 9; i++)
+						{
+							direction = this.parent.MoveDirections[i];
+
+							int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
+							int newY = unitY + direction.Y;
+
+							if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
+							{
+								int newCityBuildScore = this.parent.MapManagement.GetPlayerLandOwnership(newX, newY);
+
+								if (newCityBuildScore > cityBuildScore)
+								{
+									cityBuildScore = newCityBuildScore;
+									newUnitDirection = i;
+								}
+
+								if (this.parent.MapManagement.CellHasMinorTribeHut(newX, newY, this.parent.MapManagement.GetTerrainType(newX, newY)) &&
+									unitRoleType != UnitStrategyTypeEnum.Settle)
+								{
+									return i;
+								}
+							}
+						}
+
+						if (this.parent.GameData.TurnCount == 0 && this.parent.Var_d76a_EarthMap)
+						{
+							cityBuildScore = 15;
+							newUnitDirection = 0;
+						}
+
+						if (cityBuildScore > 9 && (15 - nearestCityDistance) <= cityBuildScore && !isUnitNear)
+						{
+							if (unitRoleType == UnitStrategyTypeEnum.Settle)
+							{
+								if (newUnitDirection != 0)
+								{
+									return newUnitDirection;
+								}
+
+								return 'b';
+							}
+
+							AddPlayerContinentPolicy(playerID, unitX, unitY, UnitStrategyTypeEnum.Settle, 2);
+						}
+					}
+				}
+
+				int buildScore = this.parent.MapManagement.GetBuildLocationScore(unitX, unitY);
+
+				if (unitRoleType == UnitStrategyTypeEnum.Settle &&
+					this.parent.GameData.DifficultyLevel != 0 &&
+					this.parent.GameData.HumanPlayerID == ((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
+					!isUnitNear &&
+					nearestCityDistance > 1 &&
+					playerID != ((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
+					this.parent.GameData.Players[playerID].DiscoveredTechnologyCount < this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyCount &&
+					buildScore > 8 &&
+					(14 - nearestCityDistance) <= buildScore)
+				{
+					return 'b';
+				}
+
+				if (this.parent.MapManagement.GetVisibleTerrainImprovements(unitX, unitY).HasFlag(TerrainImprovementFlagsEnum.City))
+				{
+					if (unitRoleType == UnitStrategyTypeEnum.Defense)
+					{
+						if (unit.NextUnitID != -1)
+						{
+							UnitTypeEnum unitType1 = unit.UnitType;
+
+							unit.UnitType = UnitTypeEnum.Diplomat;
+
+							int selectedUnitID = this.parent.UnitManagement.F0_1866_1089_GetBestDefenseUnitInStack(playerID, unitID);
+
+							unit.UnitType = unitType1;
+
+							if (selectedUnitID != -1)
+							{
+								if (this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[selectedUnitID].UnitType].DefenseStrength <
+									this.parent.GameData.Units[(int)unit.UnitType].DefenseStrength)
+								{
+									return 'f';
+								}
+							}
+
+							int settleCoefficient = this.parent.UnitManagement.F0_1866_1750_IsUnitOrCityNear(playerID, unitX, unitY) ? 3 : 4;
+
+							if (this.parent.GameData.Cities[nearestCityID].HasImprovement(ImprovementEnum.Palace))
+							{
+								settleCoefficient--;
+							}
+							else
+							{
+								if (continentStrategy == UnitStrategyTypeEnum.Settle)
+								{
+									settleCoefficient++;
+								}
+							}
+
+							int sameUnitRoleCount = this.parent.UnitManagement.F0_1866_1380_GetStackUnitCount(playerID, unitID, UnitStrategyTypeEnum.Defense);
+
+							if ((this.parent.GameData.Cities[nearestCityID].ActualSize / settleCoefficient) + 1 > sameUnitRoleCount)
+							{
+								PlayerAddUnitPolicy(playerID, unitX, unitY, UnitStrategyTypeEnum.Defense, 2);
+							}
+
+							if ((this.parent.GameData.Cities[nearestCityID].ActualSize / settleCoefficient) + 1 >= sameUnitRoleCount)
+							{
+								return 'f';
+							}
+
+							UnitStatusEnum tempUnitStatus = unit.Status;
+
+							unit.Status |= UnitStatusEnum.Fortified;
+
+							if (this.parent.UnitManagement.F0_1866_1089_GetBestDefenseUnitInStack(playerID, unitID) == unitID &&
+								(this.parent.GameData.Cities[nearestCityID].ActualSize / settleCoefficient) + 1 > this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, unitID, UnitStackValueTypeEnum.DefenseUnitCount))
+							{
+								unit.Status = tempUnitStatus;
+
+								return 'f';
+							}
+
+							unit.Status = tempUnitStatus;
+
+							if (((unitID + this.parent.GameData.TurnCount) & 0x7) == 0)
+							{
+								unit.ClearStatusFlags(UnitStatusEnum.Sentry | UnitStatusEnum.Fortifying | UnitStatusEnum.Fortified);
+							}
+						}
+						else
+						{
+							return 'f';
+						}
+					}
+					else if (nearestUnitDistance > 0 && unitRoleType != UnitStrategyTypeEnum.Settle)
+					{
+						PlayerAddUnitPolicy(playerID, unitX, unitY, UnitStrategyTypeEnum.Defense, 4);
+
+						return ' ';
+					}
+				}
+
+				if (unitRoleType == UnitStrategyTypeEnum.SeaTransport || unitRoleType == UnitStrategyTypeEnum.SeaAttack)
+				{
+					int newUnitDirection = 0;
+					int unitRoleBits = 0;
+					int unitCount = 0;
+
+					int nextUnitID = unit.NextUnitID;
+
+					while (nextUnitID != -1 && nextUnitID != unitID)
+					{
+						if ((this.parent.GameData.Players[playerID].Units[nextUnitID].Status & UnitStatusEnum.Fortified) == UnitStatusEnum.None)
+						{
+							unitRoleBits |= (0x1 << (int)this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[nextUnitID].UnitType].UnitRoleType);
+
+							if (this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[nextUnitID].UnitType].MovementType == UnitMovementTypeEnum.Land)
+							{
+								unitCount++;
+							}
+						}
+						else
+						{
+							if (continentStrategy == UnitStrategyTypeEnum.SeaTransport &&
+								(nearestCityID >= 0 && nearestCityID < 128 && this.parent.GameData.Cities[nearestCityID].ActualSize / 5 < (newUnitDirection++)))
+							{
+								this.parent.GameData.Players[playerID].Units[nextUnitID].ClearStatusFlags(UnitStatusEnum.Fortified);
+
+								unitCount++;
+							}
+						}
+
+						nextUnitID = this.parent.GameData.Players[playerID].Units[nextUnitID].NextUnitID;
+					}
+
+					if ((((nearestCityDistance != 0) ? 1 : 3) > unitCount || unitRoleBits == 1) && unitRoleType == UnitStrategyTypeEnum.SeaTransport)
+					{
+						int minimumDistance = 999;
+						UnitStrategyTypeEnum currentContinentStrategy = UnitStrategyTypeEnum.Settle;
+
+						for (int i = 0; i < 128; i++)
+						{
+							if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID &&
+								(this.parent.GameData.Cities[i].Status & CityStatusEnum.WaterAccess) != CityStatusEnum.None)
+							{
+								int distance = this.parent.MapManagement.GetDistance(unitX, unitY, this.parent.GameData.Cities[i].Position);
+								int cityGroupID = this.parent.MapManagement.GetGroupID(this.parent.GameData.Cities[i].Position);
+
+								if (this.parent.GameData.Players[playerID].Continents[cityGroupID].Attack >= 16)
+								{
+									int activeUnitID = this.parent.MapManagement.GetCellActiveUnitID(
+										this.parent.GameData.Cities[i].Position.X, this.parent.GameData.Cities[i].Position.Y);
+
+									if (activeUnitID != -1 &&
+										((distance < 1) ? 1 : 0) < this.parent.UnitManagement.F0_1866_1380_GetStackUnitCount(playerID, activeUnitID, UnitStrategyTypeEnum.SeaTransport))
+									{
+										distance += 16;
+									}
+
+									if (this.parent.GameData.Players[playerID].Continents[cityGroupID].Strategy != UnitStrategyTypeEnum.SeaTransport)
+									{
+										distance += 16;
+									}
+									else
+									{
+										distance -= (this.parent.GameData.Players[playerID].Continents[cityGroupID].Defense / 4);
+									}
+
+									if (distance < minimumDistance)
+									{
+										minimumDistance = distance;
+
+										unit.GoToDestination = this.parent.GameData.Cities[i].Position;
+
+										currentContinentStrategy = this.parent.GameData.Players[playerID].Continents[cityGroupID].Strategy;
+									}
+								}
+							}
+						}
+
+						int newContinentPolicy = ((currentContinentStrategy == UnitStrategyTypeEnum.SeaTransport) ? 4 : 2);
+
+						if (newContinentPolicy * 3 >= minimumDistance)
+						{
+							if (currentContinentStrategy != UnitStrategyTypeEnum.Settle)
+							{
+								PlayerAddUnitPolicy(playerID, unit.GoToDestination.X, unit.GoToDestination.Y, UnitStrategyTypeEnum.Settle, (short)newContinentPolicy);
+							}
+
+							if (currentContinentStrategy != UnitStrategyTypeEnum.Defense)
+							{
+								PlayerAddUnitPolicy(playerID, unit.GoToDestination.X, unit.GoToDestination.Y, UnitStrategyTypeEnum.Defense, (short)newContinentPolicy);
+							}
+
+							if (currentContinentStrategy != UnitStrategyTypeEnum.LandAttack)
+							{
+								PlayerAddUnitPolicy(playerID, unit.GoToDestination.X, unit.GoToDestination.Y, UnitStrategyTypeEnum.LandAttack, (short)newContinentPolicy);
+							}
+						}
+					}
+					else
+					{
+						if (unitRoleType == UnitStrategyTypeEnum.SeaTransport)
+						{
+							for (int i = 1; i < 9; i++)
+							{
+								direction = this.parent.MoveDirections[i];
+
+								int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
+								int newY = unitY + direction.Y;
+
+								if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
+									this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Water)
+								{
+									int unitPlayerID = this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY);
+
+									if ((unitPlayerID == -1 || unitPlayerID == playerID) &&
+										(unitPlayerID != playerID ||
+										this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, this.parent.MapManagement.GetCellActiveUnitID(newX, newY), UnitStackValueTypeEnum.UnitCount) < 2))
+									{
+										if (!this.parent.GameData.Players[playerID].Diplomacy[this.parent.GameData.HumanPlayerID].HasFlag(DiplomacyFlagsEnum.Peace) ||
+											this.parent.MapManagement.GetCityOwner(newX, newY) != this.parent.GameData.HumanPlayerID ||
+											(this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) &
+											(TerrainImprovementFlagsEnum.City | TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Mines | TerrainImprovementFlagsEnum.Road)) == TerrainImprovementFlagsEnum.None)
+										{
+											int newGroupID = this.parent.MapManagement.GetGroupID(newX, newY);
+											bool chooseNewDirection = false;
+
+											if ((this.parent.GameData.Players[playerID].Continents[newGroupID].Attack < 16 &&
+												this.parent.GameData.Players[playerID].Continents[newGroupID].Strategy != UnitStrategyTypeEnum.SeaTransport) ||
+												(((0x1 << (int)this.parent.GameData.Players[playerID].Continents[newGroupID].Strategy) & unitRoleBits) & 0x6) != 0)
+											{
+												chooseNewDirection = true;
+											}
+
+											if (unit.GoToDestination.X != -1 && this.parent.MapManagement.GetGroupID(unit.GoToDestination.X, unit.GoToDestination.Y) == newGroupID)
+											{
+												chooseNewDirection = true;
+											}
+
+											if (chooseNewDirection && this.parent.GameData.Continents[newGroupID].BuildSiteCount > 4 && newY > 1 && newY < 48)
+											{
+												if (unit.RemainingMoves > 3)
+												{
+													int newDirection = UnitChooseNewDirection(playerID, unitX, unitY);
+
+													if (newDirection > 0)
+													{
+														return newDirection;
+													}
+												}
+
+												if (this.parent.GameData.Players[playerID].Continents[newGroupID].Strategy == UnitStrategyTypeEnum.LandAttack)
+												{
+													PlayerAddUnitPolicy(playerID, unitX, unitY, UnitStrategyTypeEnum.SeaAttack, 5);
+												}
+
+												unit.RemainingMoves = 0;
+												unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+
+												return 'u';
+											}
+
+											if ((this.parent.GameData.TurnCount & 0x3) == 0)
+											{
+												unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+											}
+											break;
+										}
+									}
+								}
+							}
+
+							if (unit.RemainingMoves < 4)
+							{
+								int newX = (unit.Position.X + unit.GoToDestination.X) / 2;
+								int newY = (unit.Position.Y + unit.GoToDestination.Y) / 2;
+
+								if (unit.GoToDestination.X != -1 && this.parent.MapManagement.GetTerrainType(newX, newY) == TerrainTypeEnum.Water)
+								{
+									PlayerAddUnitPolicy(playerID, newX, newY, UnitStrategyTypeEnum.SeaAttack, 3);
+								}
+							}
+						}
+
+						if (!isUnitNear || unitRoleType == UnitStrategyTypeEnum.SeaTransport)
+						{
+							if (unit.GoToDestination.X == -1 && ((unitRoleBits & 0x2) != 0 || (unitRoleBits & 0x1) == 0) && unit.UnitType != UnitTypeEnum.Trireme)
+							{
+								int minimumDistance = 999;
+
+								for (int i = (this.parent.GameData.TurnCount & 0x7); i < 128; i += 8)
+								{
+									int cityPlayerID = this.parent.GameData.Cities[i].PlayerID;
+
+									if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && cityPlayerID != playerID &&
+										(this.parent.GameData.Players[playerID].Diplomacy[cityPlayerID] & (DiplomacyFlagsEnum.Peace | DiplomacyFlagsEnum.PeaceTreaty)) != DiplomacyFlagsEnum.Peace)
+									{
+										if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Ranking < 7 || cityPlayerID == this.parent.GameData.HumanPlayerID)
+										{
+											int currentDistance = this.parent.MapManagement.GetDistance(unitX, unitY, this.parent.GameData.Cities[i].Position);
+
+											if (currentDistance < minimumDistance)
+											{
+												minimumDistance = currentDistance;
+												unit.GoToDestination = this.parent.GameData.Cities[i].Position;
+											}
+										}
+									}
+								}
+							}
+
+							if (unit.GoToDestination.X == -1 && unit.UnitType != UnitTypeEnum.Trireme)
+							{
+								int minimumDistance = 999;
+								int selectedGroupID = -1;
+
+								if (this.parent.MapManagement.GetTerrainType(unitX, unitY) != TerrainTypeEnum.Water)
+								{
+									selectedGroupID = groupID;
+								}
+
+								for (int i = 0; i < 128; i++)
+								{
+									if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
+									{
+										int currentDistance = this.parent.MapManagement.GetDistance(unitX, unitY, this.parent.GameData.Cities[i].Position);
+
+										if (currentDistance >= 8)
+										{
+											int newGroupID = this.parent.MapManagement.GetGroupID(this.parent.GameData.Cities[i].Position);
+
+											if (newGroupID != selectedGroupID && this.parent.GameData.Players[playerID].Continents[newGroupID].Strategy != UnitStrategyTypeEnum.SeaTransport)
+											{
+												if ((((0x1 << (int)this.parent.GameData.Players[playerID].Continents[newGroupID].Strategy) & unitRoleBits) & 0x7) == 0)
+												{
+													currentDistance *= 2;
+												}
+
+												if (currentDistance < minimumDistance)
+												{
+													minimumDistance = currentDistance;
+													unit.GoToDestination = this.parent.GameData.Cities[i].Position;
+												}
+											}
+										}
+									}
+								}
+							}
+
+							if (unit.GoToDestination.X == -1)
+							{
+								for (int i = 2; i < 24; i++)
+								{
+									direction = this.parent.MoveDirections[this.parent.GameRNG.Next(8) + 1];
+
+									int newX = this.parent.MapManagement.AdjustXPosition((direction.X * i) + unit.Position.X);
+									int newY = (direction.Y * i) + unit.Position.Y;
+
+									if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) && 
+										this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Water &&
+										this.parent.GameData.Players[playerID].Continents[this.parent.MapManagement.GetGroupID(newX, newY)].CityCount == 0)
+									{
+										unit.GoToDestination = new(newX, newY);
+										break;
+									}
+								}
+							}
+						}
+					}
+				}
+
+				if (this.parent.GameData.Units[(int)unit.UnitType].MoveCount < 2 && nearestCityDistance < 4 &&
+					this.parent.GameData.Cities[nearestCityID].PlayerID == this.parent.GameData.HumanPlayerID &&
+					!this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Diplomacy[playerID].HasFlag(DiplomacyFlagsEnum.Peace) &&
+					(this.parent.MapManagement.GetVisibleTerrainImprovements(unitX, unitY) & (TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Mines)) != TerrainImprovementFlagsEnum.None &&
+					this.parent.GameData.Cities[nearestCityID].PlayerID != playerID)
+				{
+					return 'P';
+				}
+
+				if (unitRoleType == UnitStrategyTypeEnum.Settle)
+				{
+					if (terrainType != TerrainTypeEnum.Water)
+					{
+						if (nearestUnitDistance > 1)
+						{
+							PlayerAddUnitPolicy(playerID, unitX, unitY, UnitStrategyTypeEnum.Defense, 2);
+						}
+
+						if ((!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Monarchy) ?
+							this.parent.GameData.TerrainModifications[(int)terrainType].AICanImproveBeforeMonarchy :
+							this.parent.GameData.TerrainModifications[(int)terrainType].AICanImproveAfterMonarchy) ||
+							continentStrategy == UnitStrategyTypeEnum.SeaTransport)
+						{
+							if (nearestCityDistance > 0 && nearestCityDistance <= 2 && this.parent.GameData.Cities[nearestCityID].PlayerID == playerID)
+							{
+								if (this.parent.GameData.Cities[nearestCityID].ActualSize >= 3 || terrainType != TerrainTypeEnum.Hills ||
+									this.parent.MapManagement.CellHasSpecialResource(unitX, unitY))
+								{
+									if ((this.parent.GameData.RuleDebugFlags & RuleDebugFlagEnum.Bit1) != RuleDebugFlagEnum.None)
+									{
+										TerrainImprovementFlagsEnum preferredImprovement = this.parent.PlayerTurn.F0_1403_3f68_GetPreferredImprovement(unitX, unitY);
+
+										if (preferredImprovement == TerrainImprovementFlagsEnum.Irrigation)
+										{
+											unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+
+											return 'i';
+										}
+
+										if (preferredImprovement == TerrainImprovementFlagsEnum.Mines)
+										{
+											unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+
+											return 'm';
+										}
+
+										TerrainImprovementFlagsEnum terrainImprovements = this.parent.MapManagement.GetVisibleTerrainImprovements(unitX, unitY);
+
+										// Build a road on a cell that does not have one yet, when the cell is
+										// either already improved or is terrain that is cheap to build on
+										if ((terrainImprovements & TerrainImprovementFlagsEnum.Road) != TerrainImprovementFlagsEnum.Road &&
+											((terrainImprovements & (TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Mines)) != TerrainImprovementFlagsEnum.None ||
+											terrainType == TerrainTypeEnum.Invalid || terrainType == TerrainTypeEnum.Desert ||
+												terrainType == TerrainTypeEnum.Plains || terrainType == TerrainTypeEnum.Grassland))
+										{
+											unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+
+											return 'r';
+										}
+
+										// !!! F0_1d12_6abc_GetCityResourceCount was using uninitialized playerID and cityID from CityWorker class, it now makes sense to use referenced player and unit ID
+										if ((terrainImprovements & (TerrainImprovementFlagsEnum.Road | TerrainImprovementFlagsEnum.RailRoad)) != (TerrainImprovementFlagsEnum.Road | TerrainImprovementFlagsEnum.RailRoad) &&
+											this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Railroad) &&
+											(((terrainImprovements & TerrainImprovementFlagsEnum.Road) == TerrainImprovementFlagsEnum.Road) ? 1 : 2) <=
+											this.parent.CityWorker.F0_1d12_6abc_GetCityResourceCount(playerID, unit.HomeCityID, unitX, unitY, CityResourceTypeEnum.Production))
+										{
+											unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+
+											return 'r';
+										}
+									}
+								}
+							}
+						}
+
+						if ((this.parent.MapManagement.GetVisibleTerrainImprovements(unitX, unitY) & TerrainImprovementFlagsEnum.Pollution) == TerrainImprovementFlagsEnum.Pollution)
+						{
+							return 'p';
+						}
+
+						if (unit.GoToDestination.X != -1 &&
+							((this.parent.GameData.Nations[this.parent.GameData.Players[playerID].NationalityID].Policy + 1) * this.parent.GameData.Continents[groupID].BuildSiteCount) >
+							(this.parent.GameData.Players[playerID].Continents[groupID].CityCount * 16))
+						{
+							return '\x0';
+						}
+
+						if (nearestCityDistance <= 1 && this.parent.GameData.Cities[nearestCityID].PlayerID == playerID &&
+							(this.parent.GameData.RuleDebugFlags & RuleDebugFlagEnum.Bit1) != RuleDebugFlagEnum.None)
+						{
+							for (int i = 1; i < 9; i++)
+							{
+								direction = this.parent.MoveDirections[((i + this.parent.GameData.TurnCount) & 0x7) + 1];
+
+								int newX = this.parent.MapManagement.AdjustXPosition(direction.X + unitX);
+								int newY = direction.Y + unitY;
+
+								if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
+								{
+									int activeUnitID = this.parent.MapManagement.GetCellActiveUnitID(newX, newY);
+									int activePlayerID = this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY);
+
+									if (activeUnitID == -1 || (playerID == activePlayerID && this.parent.UnitManagement.F0_1866_1331_CountUnitTypesInStack(playerID, activeUnitID, UnitTypeEnum.Settler) == 0))
+									{
+										if ((this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Monarchy) ?
+											this.parent.GameData.TerrainModifications[(int)this.parent.MapManagement.GetTerrainType(newX, newY)].AICanImproveAfterMonarchy :
+												this.parent.GameData.TerrainModifications[(int)this.parent.MapManagement.GetTerrainType(newX, newY)].AICanImproveBeforeMonarchy) &&
+											this.parent.PlayerTurn.F0_1403_3f68_GetPreferredImprovement(newX, newY) != 0)
+										{
+											if (this.parent.GameData.Cities[nearestCityID].ActualSize >= 3 ||
+												this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Hills ||
+												this.parent.MapManagement.CellHasSpecialResource(newX, newY))
+											{
+												if (this.parent.MapManagement.GetDistance(newX - this.parent.GameData.Cities[nearestCityID].Position.X,
+													newY - this.parent.GameData.Cities[nearestCityID].Position.Y) < 3)
+												{
+													unit.GoToDestination = new(newX, newY);
+
+													return '\x0';
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+
+						if ((this.parent.MapManagement.GetVisibleTerrainImprovements(unitX, unitY) & TerrainImprovementFlagsEnum.Road) != TerrainImprovementFlagsEnum.Road &&
+							terrainType != TerrainTypeEnum.River || this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.BridgeBuilding))
+						{
+							if (((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) == playerID)
+							{
+								if (nearestCityDistance > 2 || (terrainType != TerrainTypeEnum.Plains && terrainType != TerrainTypeEnum.Grassland))
+								{
+									bool neighbourCellHasRoad = false;
+									int roadCellCount = 0;
+									int roadCellBits = 0;
+
+									for (int i = 1; i < 9; i++)
+									{
+										direction = this.parent.MoveDirections[i];
+
+										int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
+										int newY = unitY + direction.Y;
+
+										if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
+											(this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) & TerrainImprovementFlagsEnum.Road) == TerrainImprovementFlagsEnum.Road)
+										{
+											roadCellBits |= (0x1 << (i - 1));
+
+											roadCellCount++;
+
+											if ((this.parent.MapManagement.GetVisibleTerrainImprovements(newX + direction.X, newY + direction.Y) & TerrainImprovementFlagsEnum.Road) == TerrainImprovementFlagsEnum.Road)
+											{
+												neighbourCellHasRoad = true;
+											}
+										}
+									}
+
+									roadCellBits &= roadCellBits >> 4;
+
+									if (roadCellCount < 4)
+									{
+										if (roadCellBits == 0)
+										{
+											if (nearestCityDistance == 1 && (terrainType == TerrainTypeEnum.Invalid || terrainType == TerrainTypeEnum.Desert ||
+												terrainType == TerrainTypeEnum.Plains || terrainType == TerrainTypeEnum.Grassland))
+											{
+												return 'r';
+											}
+										}
+										else
+										{
+											return 'r';
+										}
+									}
+
+									if (roadCellCount == 1 && neighbourCellHasRoad && this.parent.GameData.Terrains[(int)terrainType].MovementCost == 1)
+									{
+										return 'r';
+									}
+								}
+								else
+								{
+									return 'r';
+								}
+							}
+						}
+					}
+					else
+					{
+						if (unit.GoToDestination.X != -1)
+						{
+							return '\x0';
+						}
+
+						direction = this.parent.MoveDirections[this.parent.GameRNG.Next(24) + 1];
+
+						int newX = this.parent.MapManagement.AdjustXPosition(unit.Position.X + direction.X);
+						int newY = unit.Position.Y + direction.Y;
+
+						if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) && (GetMapUnitRoles(newX, newY) & 0x3) == 0)
+						{
+							unit.GoToDestination = new(newX, newY);
+
+							if (this.parent.GameData.Terrains[(int)this.parent.MapManagement.GetTerrainType(newX, newY)].Production != 0 &&
+								this.parent.MapManagement.GetGroupID(newX, newY) == groupID)
+							{
+								return '\x0';
+							}
+
+							unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+						}
+					}
+				}
+
+				if (unit.GoToDestination.X != -1)
+				{
+					if (unitRoleType != UnitStrategyTypeEnum.SeaAttack || !this.parent.UnitManagement.F0_1866_18d0_IsEnemyUnitNear(playerID, unitX, unitY))
+					{
+						return '\x0';
+					}
+				}
+
+				if (unitRoleType == UnitStrategyTypeEnum.Defense && terrainType != TerrainTypeEnum.Water)
+				{
+					if (nearestUnitDistance > 1 && nearestCityDistance < 4 && this.parent.GameData.Cities[nearestCityID].PlayerID == playerID)
+					{
+						return 'f';
+					}
+				
+					if (isUnitNear && nearestUnitDistance != 0)
+					{
+						return 'f';
+					}
+				}
+
+				if (unitRoleType == UnitStrategyTypeEnum.Settle &&
+					this.parent.GameData.Players[playerID].Continents[groupID].CityCount > this.parent.GameData.Continents[groupID].BuildSiteCount / 8)
+				{
+					if (nearestCityDistance == 0 && this.parent.GameData.Cities[nearestCityID].ActualSize < 10)
+					{
+						return 'b';
+					}
+				
+					if (this.parent.GameData.Cities[nearestCityID].PlayerID == playerID && this.parent.GameData.Cities[nearestCityID].ActualSize < 10)
+					{
+						unit.GoToDestination = this.parent.GameData.Cities[nearestCityID].Position;
+
+						return '\x0';
+					}
+				}
+
+				int maximumScore = -999;
+				int newUnitDirection1 = 0;
+				bool unitOrCityNotNear = false;
+
+				if (this.parent.UnitManagement.F0_1866_1750_IsUnitOrCityNear(playerID, unitX, unitY))
+				{
+					unit.GoToNextDirection = -1;
+				}
+				else
+				{
+					unitOrCityNotNear = true;
+				}
+
+				if (unitType == UnitTypeEnum.Militia && continentStrategy == UnitStrategyTypeEnum.LandAttack)
+				{
+					unitRoleType = UnitStrategyTypeEnum.LandAttack;
+				}
+
+				bool moveToOtherPlayerCity = false;
+
+				for (int i = 1; i < 9; i++)
+				{
+					direction = this.parent.MoveDirections[i];
+
+					int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
+					int newY = unitY + direction.Y;
+
+					if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
+					{
+						int newCityPlayerID = this.parent.MapManagement.GetCityOwner(newX, newY);
+						TerrainTypeEnum newTerrainType = this.parent.MapManagement.GetTerrainType(newX, newY);
+
+						if (newTerrainType != TerrainTypeEnum.Water || this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Land)
+						{
+							int selectedActiveUnitID = this.parent.MapManagement.GetCellActiveUnitID(newX, newY);
+							int selectedActivePlayerID = this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY);
+
+							if (selectedActiveUnitID != -1 && this.parent.GameData.Players[selectedActivePlayerID].Units[selectedActiveUnitID].UnitType == UnitTypeEnum.Diplomat)
+							{
+								int activeUnitID = selectedActiveUnitID;
+
+								do
+								{
+									activeUnitID = this.parent.GameData.Players[selectedActivePlayerID].Units[activeUnitID].NextUnitID;
+								}
+								while ((activeUnitID != -1 && activeUnitID != selectedActiveUnitID) && this.parent.GameData.Players[selectedActivePlayerID].Units[activeUnitID].UnitType == UnitTypeEnum.Diplomat);
+
+								if (activeUnitID != -1)
+								{
+									selectedActiveUnitID = activeUnitID;
+								}
+							}
+
+							if ((!isUnitNear || this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Land ||
+								selectedActiveUnitID != -1 || !this.parent.UnitManagement.F0_1866_1725_IsUnitNear(playerID, newX, newY) ||
+								unit.UnitType == UnitTypeEnum.Diplomat || unit.UnitType == UnitTypeEnum.Caravan || terrainType == TerrainTypeEnum.Water) &&
+								(terrainType != TerrainTypeEnum.Water || this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Land ||
+								selectedActiveUnitID == -1 || newCityPlayerID == playerID))
+							{
+								bool flag = false;
+
+								if (this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Water)
+								{
+									if (selectedActiveUnitID == -1 || newCityPlayerID != playerID || this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, selectedActiveUnitID, UnitStackValueTypeEnum.UnitCount) < 2)
+									{
+										flag = true;
+									}
+								}
+								else if (newTerrainType != TerrainTypeEnum.Water)
+								{
+									if (selectedActiveUnitID != -1 && newCityPlayerID != playerID && unitType != UnitTypeEnum.Submarine && terrainType == TerrainTypeEnum.Water)
+									{
+										flag = true;
+									}
+								}
+								else if (selectedActiveUnitID == -1 || newCityPlayerID != playerID || this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, selectedActiveUnitID, UnitStackValueTypeEnum.UnitCount) < 2)
+								{
+									flag = true;
+								}
+
+								if (flag)
+								{
+									int actionScore = 0;
+
+									if (unitRoleType != UnitStrategyTypeEnum.Settle)
+									{
+										if (unit.VisibleByPlayer != 0 || terrainType == TerrainTypeEnum.Water)
+										{
+											actionScore = this.parent.GameRNG.Next(5);
+
+											if (selectedActiveUnitID != -1 && newCityPlayerID == playerID)
+											{
+												if (unitRoleType == UnitStrategyTypeEnum.LandAttack)
+												{
+													actionScore += (this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, selectedActiveUnitID, UnitStackValueTypeEnum.DefenseStrength) * 4) / (this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, selectedActiveUnitID, UnitStackValueTypeEnum.UnitCount) + 1);
+												}
+
+												if (unitRoleType == UnitStrategyTypeEnum.Settle)
+												{
+													actionScore += (this.parent.GameData.Terrains[(int)newTerrainType].DefenseBonus + this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, selectedActiveUnitID, UnitStackValueTypeEnum.DefenseStrength)) * 2;
+												}
+
+												if (unitRoleType == UnitStrategyTypeEnum.Defense)
+												{
+													actionScore += (this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, selectedActiveUnitID, UnitStackValueTypeEnum.AttackStrength) * 2) / (this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, selectedActiveUnitID, UnitStackValueTypeEnum.DefenseStrength) + 1);
+												}
+											}
+											else
+											{
+												actionScore += this.parent.GameData.Terrains[(int)newTerrainType].DefenseBonus * 4;
+											}
+										}
+										else
+										{
+											if (unitRoleType != UnitStrategyTypeEnum.LandAttack)
+											{
+												actionScore = this.parent.GameRNG.Next(3) - this.parent.GameData.Terrains[(int)newTerrainType].DefenseBonus;
+											}
+											else
+											{
+												actionScore = this.parent.GameRNG.Next(3) - (this.parent.GameData.Terrains[(int)newTerrainType].MovementCost * 2);
+											}
+										}
+
+										if (this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Air)
+										{
+											actionScore = this.parent.GameRNG.Next(3);
+										}
+									}
+									else
+									{
+										actionScore = 0;
+
+										if (terrainType == TerrainTypeEnum.Water && this.parent.UnitManagement.F0_1866_1750_IsUnitOrCityNear(playerID, newX, newY))
+											continue;
+									}
+
+									// !!! Should actionScore be affected by the GoToNextDirection at all?
+									if (unit.GoToNextDirection != -1)
+									{
+										int directionIndex = Math.Abs(unit.GoToNextDirection - i);
+
+										if (directionIndex > 4)
+										{
+											directionIndex = 8 - directionIndex;
+										}
+
+										actionScore -= (directionIndex * directionIndex) * 2;
+									}
+
+									bool otherPlayerCityIsNear = false;
+									bool checkMovementFlag = false;
+
+									if (selectedActiveUnitID == -1)
+									{
+										// An empty cell is always a candidate for the movement test below
+										checkMovementFlag = true;
+
+										if ((this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) & TerrainImprovementFlagsEnum.City) != TerrainImprovementFlagsEnum.None &&
+											newCityPlayerID != playerID)
+										{
+											actionScore = 999;
+										}
+
+										if (this.parent.MapManagement.CellHasMinorTribeHut(newX, newY, newTerrainType))
+										{
+											actionScore += 20;
+										}
+									}
+									else if (newCityPlayerID != playerID)
+									{
+										otherPlayerCityIsNear = true;
+
+										if (unitRoleType != UnitStrategyTypeEnum.Settle)
+										{
+											if (this.parent.GameData.Players[playerID].Diplomacy[newCityPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
+											{
+												if (unitRoleType == UnitStrategyTypeEnum.LandAttack)
+												{
+													if (continentStrategy == UnitStrategyTypeEnum.LandAttack)
+													{
+														if (this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land &&
+															(this.parent.GameData.Players[newCityPlayerID].Units[selectedActiveUnitID].Status & UnitStatusEnum.Fortified) != UnitStatusEnum.None &&
+															(this.parent.GameData.Players[playerID].Diplomacy[this.parent.GameData.HumanPlayerID] & (DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.Peace)) == DiplomacyFlagsEnum.Contact &&
+															(this.parent.GameData.Players[newCityPlayerID].Diplomacy[this.parent.GameData.HumanPlayerID] & (DiplomacyFlagsEnum.Contact | DiplomacyFlagsEnum.Peace)) != DiplomacyFlagsEnum.Contact &&
+															this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Continents[groupID].CityCount != 0)
+														{
+															if (this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(newCityPlayerID, selectedActiveUnitID, UnitStackValueTypeEnum.UnitCount) < 2)
+															{
+																if (this.parent.GameRNG.Next(8) == 0 || this.parent.GameData.Cities[nearestCityID].PlayerID == this.parent.GameData.HumanPlayerID)
+																{
+																	if ((this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) & TerrainImprovementFlagsEnum.City) == TerrainImprovementFlagsEnum.None)
+																	{
+																		this.parent.DiplomatActions.F22_0000_0639_DiplomatInteractionWithUnit(playerID, unitID, newCityPlayerID, selectedActiveUnitID);
+																	}
+																}
+															}
+														}
+													}
+												}
+											}
+											else
+											{
+												selectedActiveUnitID = this.parent.UnitManagement.F0_1866_1122_GetBestDefenseUnitInStack(newCityPlayerID, selectedActiveUnitID);
+
+												if (this.parent.GameData.Units[(int)this.parent.GameData.Players[newCityPlayerID].Units[selectedActiveUnitID].UnitType].MovementType != UnitMovementTypeEnum.Air ||
+													unit.UnitType == UnitTypeEnum.Fighter ||
+													(this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) & TerrainImprovementFlagsEnum.City) == TerrainImprovementFlagsEnum.City)
+												{
+													int attackScore = this.parent.AttackActions.AttackUnit(playerID, unitID, newCityPlayerID, selectedActiveUnitID, false);
+
+													attackScore = (this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(newCityPlayerID, selectedActiveUnitID, UnitStackValueTypeEnum.Cost) + 1) * attackScore;
+													attackScore /= this.parent.GameData.Units[(int)unit.UnitType].Cost;
+
+													if ((this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) & TerrainImprovementFlagsEnum.City) == TerrainImprovementFlagsEnum.City)
+													{
+														attackScore *= 3;
+													}
+
+													if (unitRoleType == UnitStrategyTypeEnum.LandAttack && continentStrategy == UnitStrategyTypeEnum.LandAttack)
+													{
+														attackScore = attackScore * 3;
+													}
+
+													if (unitRoleType == UnitStrategyTypeEnum.LandAttack &&
+														(this.parent.GameData.Units[(int)unit.UnitType].AttackStrength * 2) < this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, unitID, UnitStackValueTypeEnum.AttackStrength))
+													{
+														attackScore *= 2;
+													}
+
+													if (((playerID != 0) ? 6 : 12) > attackScore)
+													{
+														actionScore -= 999;
+
+														if (unitRoleType == UnitStrategyTypeEnum.LandAttack)
+														{
+															if (continentStrategy == UnitStrategyTypeEnum.LandAttack)
+															{
+																if (this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land &&
+																	(this.parent.GameData.Players[newCityPlayerID].Units[selectedActiveUnitID].Status & (UnitStatusEnum.Veteran | UnitStatusEnum.Fortified)) != UnitStatusEnum.None &&
+																	this.parent.GameData.Terrains[(int)newTerrainType].DefenseBonus >= 4)
+																{
+																	if (this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(newCityPlayerID, selectedActiveUnitID, UnitStackValueTypeEnum.UnitCount) < 2)
+																	{
+																		if (this.parent.GameRNG.Next(4) == 0)
+																		{
+																			if ((this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) & TerrainImprovementFlagsEnum.City) == TerrainImprovementFlagsEnum.None)
+																			{
+																				this.parent.DiplomatActions.F22_0000_0639_DiplomatInteractionWithUnit(playerID, unitID, newCityPlayerID, selectedActiveUnitID);
+																			}
+																		}
+																	}
+																}
+															}
+														}
+													}
+													else
+													{
+														actionScore += attackScore * 4;
+													}
+													checkMovementFlag = true;
+												}
+											}
+										}
+									}
+									else
+									{
+										actionScore -= this.parent.GameData.Units[(int)unit.UnitType].DefenseStrength;
+										checkMovementFlag = true;
+									}
+
+									if (!checkMovementFlag)
+										continue;
+
+									if (unitOrCityNotNear)
+									{
+										direction = this.parent.MoveDirections[i];
+
+										newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
+										newY = unitY + direction.Y;
+
+										if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
+											this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Water && GetMapUnitRoles(newX, newY) == 0)
+										{
+											actionScore += 8;
+										}
+
+										for (int j = 1; j < 9; j++)
+										{
+											direction = this.parent.MoveDirections[j];
+
+											int neighbourX = this.parent.MapManagement.AdjustXPosition(newX + direction.X);
+											int neighbourY = direction.Y + newY;
+
+											if (this.parent.MapManagement.ValidateMapCoordinates(neighbourX, neighbourY))
+											{
+												if ((this.parent.GameData.MapVisibility[neighbourX, neighbourY] & playerIDBit) == 0)
+												{
+													if (this.parent.MapManagement.GetTerrainType(neighbourX, neighbourY) != TerrainTypeEnum.Water ||
+														this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Water)
+													{
+														actionScore += 2;
+													}
+												}
+
+												if (this.parent.MapManagement.GetCellActiveUnitID(neighbourX, neighbourY) != -1)
+												{
+													actionScore -= 2;
+												}
+
+												if (unitRoleType == UnitStrategyTypeEnum.Settle)
+												{
+													actionScore += this.parent.GameData.Terrains[(int)this.parent.MapManagement.GetTerrainType(neighbourX, neighbourY)].Food;
+												}
+											}
+										}
+									}
+
+									if (otherPlayerCityIsNear)
+									{
+										if (unit.RemainingMoves < 3)
+										{
+											actionScore = (this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, unitID, UnitStackValueTypeEnum.DefenseStrength) * actionScore) /
+												this.parent.CommonTools.CheckValueRange(this.parent.UnitManagement.F0_1866_1251_GetStackUnitValueSum(playerID, unitID, UnitStackValueTypeEnum.AttackStrength), 1, 99);
+										}
+									}
+
+									if (actionScore > maximumScore)
+									{
+										maximumScore = actionScore;
+										newUnitDirection1 = i;
+										moveToOtherPlayerCity = otherPlayerCityIsNear;
+									}
+								}
+							}
+						}
+					}
+				}
+
+				if (moveToOtherPlayerCity)
+				{
+					if (unit.RemainingMoves < 3)
+					{
+						newUnitDirection1 = 0;
+					}
+				}
+
+				unit.GoToNextDirection = (short)newUnitDirection1;
+
+				return newUnitDirection1;
+			}
+		}
+
+		/// <summary>
+		/// For a selected player clear all unit policies and reassign them according to continent policy
+		/// </summary>
+		/// <param name="playerID"></param>
+		public void ClearUnitPoliciesAndReassignThem(int playerID)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_2fd7({playerID})");
+
+			for (int i = 0; i < 32; i++)
+			{
+				this.parent.GameData.Players[playerID].UnitPolicies[i].UnitRoleType = UnitStrategyTypeEnum.None;
+				this.parent.GameData.Players[playerID].UnitPolicies[i].Policy = 0;
+			}
+
+			for (int i = 0; i < 16; i++)
+			{
+				if (this.parent.GameData.Players[playerID].ContinentPolicies[i].UnitRoleType != UnitStrategyTypeEnum.None &&
+					(int)this.parent.GameData.Players[playerID].ContinentPolicies[i].UnitRoleType <= (int)UnitStrategyTypeEnum.Defense)
+				{
+					PlayerAddUnitPolicy(playerID,
+						this.parent.GameData.Players[playerID].ContinentPolicies[i].Position.X,
+						this.parent.GameData.Players[playerID].ContinentPolicies[i].Position.Y,
+						this.parent.GameData.Players[playerID].ContinentPolicies[i].UnitRoleType,
+						(short)this.parent.GameData.Players[playerID].ContinentPolicies[i].Policy);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Add new player unit policy
+		/// </summary>
+		/// <param name="playerID"></param>
+		/// <param name="x"></param>
+		/// <param name="y"></param>
+		/// <param name="unitRoleType"></param>
+		/// <param name="policy"></param>
+		public void PlayerAddUnitPolicy(int playerID, int x, int y, UnitStrategyTypeEnum unitRoleType, short policy)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_304d({playerID}, {x}, {y}, {active}, {policy})");
+
+			for (int i = 0; i < 32; i++)
+			{
+				if (this.parent.GameData.Players[playerID].UnitPolicies[i].Position.X == x &&
+					this.parent.GameData.Players[playerID].UnitPolicies[i].Position.Y == y &&
+					this.parent.GameData.Players[playerID].UnitPolicies[i].UnitRoleType == unitRoleType &&
+					this.parent.GameData.Players[playerID].UnitPolicies[i].Policy <= policy)
+				{
+					return;
+				}
+			}
+
+			if (playerID == this.parent.Var_6b90_CurrentPlayer && playerID != this.parent.GameData.HumanPlayerID && 
+				(unitRoleType == UnitStrategyTypeEnum.SeaAttack || unitRoleType == UnitStrategyTypeEnum.AirAttack))
+			{
+				for (int i = 0; i < 128; i++)
+				{
+					if (this.parent.GameData.Players[playerID].Units[i].UnitType != UnitTypeEnum.None && this.parent.GameData.Players[playerID].Units[i].RemainingMoves != 0 &&
+						this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[i].UnitType].UnitRoleType == unitRoleType &&
+						this.parent.MapManagement.GetGroupID(this.parent.GameData.Players[playerID].Units[i].Position.X,
+							this.parent.GameData.Players[playerID].Units[i].Position.Y) == this.parent.MapManagement.GetGroupID(x, y))
+					{
+						int distance = this.parent.MapManagement.GetDistance(this.parent.GameData.Players[playerID].Units[i].Position, x, y);
+
+						if (this.parent.GameData.Players[playerID].Units[i].RemainingMoves >= distance * 2)
+						{
+							this.parent.GameData.Players[playerID].Units[i].GoToDestination = new(x, y);
+							this.parent.GameData.Players[playerID].Units[i].Status |= UnitStatusEnum.AIUnknownFlag;
+							this.parent.GameData.Players[playerID].Units[i].ClearStatusFlags(UnitStatusEnum.Sentry | UnitStatusEnum.SettlerBuildRoadOrRail | UnitStatusEnum.Fortifying | UnitStatusEnum.Fortified);
+							break;
+						}
+					}
+				}
+			}
+
+			for (int i = 0; i < 32; i++)
+			{
+				if (this.parent.GameData.Players[playerID].UnitPolicies[i].UnitRoleType == UnitStrategyTypeEnum.None ||
+					this.parent.GameData.Players[playerID].UnitPolicies[i].Policy < policy)
+				{
+					for (int j = 30; j >= i; j--)
+					{
+						if (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy != 0)
+						{
+							this.parent.GameData.Players[playerID].UnitPolicies[j + 1].Position =
+								this.parent.GameData.Players[playerID].UnitPolicies[j].Position;
+
+							this.parent.GameData.Players[playerID].UnitPolicies[j + 1].UnitRoleType =
+								this.parent.GameData.Players[playerID].UnitPolicies[j].UnitRoleType;
+
+							this.parent.GameData.Players[playerID].UnitPolicies[j + 1].Policy =
+								this.parent.GameData.Players[playerID].UnitPolicies[j].Policy;
+						}
+					}
+
+					this.parent.GameData.Players[playerID].UnitPolicies[i].Position = new(x, y);
+					this.parent.GameData.Players[playerID].UnitPolicies[i].UnitRoleType = unitRoleType;
+					this.parent.GameData.Players[playerID].UnitPolicies[i].Policy = policy;
+
+					break;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Clear all continent policies for a player
+		/// </summary>
+		/// <param name="playerID"></param>
+		public void ClearPlayerContinentPolicies(int playerID)
+		{
+			for (int i = 0; i < 16; i++)
+			{
+				this.parent.GameData.Players[playerID].ContinentPolicies[i].UnitRoleType = UnitStrategyTypeEnum.None;
+				this.parent.GameData.Players[playerID].ContinentPolicies[i].Policy = 0;
+			}
+		}
+
+		/// <summary>
+		/// Adds new player continent policy
+		/// </summary>
+		/// <param name="playerID"></param>
+		/// <param name="x"></param>
+		/// <param name="y"></param>
+		/// <param name="unitRoleType"></param>
+		/// <param name="policy"></param>
+		public void AddPlayerContinentPolicy(int playerID, int x, int y, UnitStrategyTypeEnum unitRoleType, sbyte policy)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_3251_AddStrategicLocation({playerID}, {x}, {y}, {unitRoleType}, {policy})");
+
+			for (int i = 0; i < 16; i++)
+			{
+				if (this.parent.GameData.Players[playerID].ContinentPolicies[i].Position.X == x &&
+					this.parent.GameData.Players[playerID].ContinentPolicies[i].Position.Y == y &&
+					this.parent.GameData.Players[playerID].ContinentPolicies[i].UnitRoleType == unitRoleType &&
+					this.parent.GameData.Players[playerID].ContinentPolicies[i].Policy <= policy)
+				{
+					return;
+				}
+			}
+
+			for (int i = 0; i < 16; i++)
+			{
+				if (this.parent.GameData.Players[playerID].ContinentPolicies[i].UnitRoleType == UnitStrategyTypeEnum.None ||
+					this.parent.GameData.Players[playerID].ContinentPolicies[i].Policy < policy)
+				{
+					for (int j = 14; j >= i; j--)
+					{
+						if (this.parent.GameData.Players[playerID].ContinentPolicies[j].Policy != 0)
+						{
+							this.parent.GameData.Players[playerID].ContinentPolicies[j + 1].Position =
+								this.parent.GameData.Players[playerID].ContinentPolicies[j].Position;
+
+							this.parent.GameData.Players[playerID].ContinentPolicies[j + 1].UnitRoleType =
+								this.parent.GameData.Players[playerID].ContinentPolicies[j].UnitRoleType;
+
+							this.parent.GameData.Players[playerID].ContinentPolicies[j + 1].Policy =
+								this.parent.GameData.Players[playerID].ContinentPolicies[j].Policy;
+						}
+					}
+
+					this.parent.GameData.Players[playerID].ContinentPolicies[i].Position = new GPoint(x, y);
+					this.parent.GameData.Players[playerID].ContinentPolicies[i].UnitRoleType = unitRoleType;
+					this.parent.GameData.Players[playerID].ContinentPolicies[i].Policy = policy;
+					break;
+				}
+			}
+		}
+
+		/// <summary>
+		/// Clear player continent policy where unitRoleType matches and distance is greater than given maximum
+		/// </summary>
+		/// <param name="playerID"></param>
+		/// <param name="unitRoleType"></param>
+		/// <param name="x"></param>
+		/// <param name="y"></param>
+		/// <param name="maximumDistance"></param>
+		public void PlayerClearContinentPolicies(int playerID, UnitStrategyTypeEnum unitRoleType, int x, int y, int maximumDistance)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_3401({playerID}, {unitRoleType}, {x}, {y}, {maximumDistance})");
+
+			for (int i = 0; i < 16; i++)
+			{
+				if (this.parent.GameData.Players[playerID].ContinentPolicies[i].UnitRoleType == unitRoleType)
+				{
+					if (this.parent.MapManagement.GetDistance(x, y, this.parent.GameData.Players[playerID].ContinentPolicies[i].Position) <= maximumDistance)
+					{
+						this.parent.GameData.Players[playerID].ContinentPolicies[i].UnitRoleType = UnitStrategyTypeEnum.None;
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Change player city production if the continent (groupID) matches
+		/// </summary>
+		/// <param name="playerID"></param>
+		/// <param name="groupID"></param>
+		public void playerChangeCityProductionForSameContinent(int playerID, int groupID)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_3459({playerID}, {groupID})");
+
+			for (int i = 0; i < 128; i++)
+			{
+				if (this.parent.GameData.Cities[i].PlayerID == playerID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
+				{
+					if (groupID == -1 ||
+						this.parent.MapManagement.GetGroupID(this.parent.GameData.Cities[i].Position.X, this.parent.GameData.Cities[i].Position.Y) == groupID)
+					{
+						ChangeCityProduction(i);
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// Change unit production in a city
+		/// </summary>
+		/// <param name="cityID"></param>
+		public void ChangeCityProduction(int cityID)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_34b6({cityID})");
+
+			int playerID = this.parent.GameData.Cities[cityID].PlayerID;
+
+			if (this.parent.GameData.Cities[cityID].CurrentProductionID >= 0)
+			{
+				this.parent.GameData.Players[playerID].UnitsInProduction[this.parent.GameData.Cities[cityID].CurrentProductionID]--;
+			}
+		
+			int productionID = this.parent.CityWorker.F0_1ade_0421_SelectCityProduction(playerID, cityID);
+			
+			this.parent.GameData.Cities[cityID].CurrentProductionID = (sbyte)productionID;
+
+			if (productionID >= 0)
+			{
+				this.parent.GameData.Players[playerID].UnitsInProduction[this.parent.GameData.Cities[cityID].CurrentProductionID]++;
+			}
+		}
+
+		/// <summary>
+		/// Choose a new unit direction with most available moves for this and next move
+		/// </summary>
+		/// <param name="playerID"></param>
+		/// <param name="x"></param>
+		/// <param name="y"></param>
+		/// <returns></returns>
+		public int UnitChooseNewDirection(int playerID, int x, int y)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_3521({playerID}, {x}, {y})");
+
+			int directionIndex = -1;
+			int directionCount = -1;
+			GPoint direction;
+
+			for (int i = 0; i < 9; i++)
+			{
+				int newDirectionCount = 0;
+
+				direction = this.parent.MoveDirections[i];
+
+				int newX = this.parent.MapManagement.AdjustXPosition(x + direction.X);
+				int newY = y + direction.Y;
+
+				if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) && 
+					this.parent.MapManagement.GetTerrainType(newX, newY) == TerrainTypeEnum.Water &&
+					(i == 0 || this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY) == -1))
+				{
+					for (int j = 1; j < 9; j++)
+					{
+						direction = this.parent.MoveDirections[j];
+
+						int newX1 = this.parent.MapManagement.AdjustXPosition(newX + direction.X);
+						int newY1 = newY + direction.Y;
+
+						if (this.parent.MapManagement.ValidateMapCoordinates(newX1, newY1) &&
+							this.parent.MapManagement.GetTerrainType(newX1, newY1) != TerrainTypeEnum.Water &&
+							this.parent.MapManagement.GetCellActiveUnitPlayerID(newX1, newY1) == -1)
+						{
+							newDirectionCount++;
+
+							int ownerPlayerID = this.parent.MapManagement.GetPlayerLandOwnership(newX1, newY1);
+
+							ownerPlayerID = (ownerPlayerID > 7) ? 0 : ownerPlayerID;
+
+							// Check if the owner of this cell is the player with which we have a peace treaty
+							if (ownerPlayerID != 0 && ownerPlayerID != playerID &&
+								this.parent.GameData.Players[playerID].Diplomacy[ownerPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
+							{
+								newDirectionCount--;
+							}
+						}
+					}
+
+					if (newDirectionCount > directionCount)
+					{
+						directionCount = newDirectionCount;
+						directionIndex = i;
+					}
+				}
+			}
+
+			return directionIndex;
+		}
+
+		/// <summary>
+		/// Determines next move for barbarian unit
+		/// </summary>
+		/// <param name="playerID"></param>
+		/// <param name="unitID"></param>
+		/// <returns></returns>
+		public int MoveBarbarianUnit(int playerID, int unitID)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_362d({playerID}, {unitID})");
+
+			Unit unit = this.parent.GameData.Players[playerID].Units[unitID];
+			int unitX = unit.Position.X;
+			int unitY = unit.Position.Y;
+			int nearestCityID;
+			int nearestCityDistance;
+
+			if (unitY < 2 || unitY >= 48)
+			{
+				this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+
+				return ' ';
+			}
+
+			if (this.parent.GameData.Units[(int)unit.UnitType].UnitRoleType == UnitStrategyTypeEnum.SeaTransport)
+			{
+				if (unit.NextUnitID == -1)
+				{
+					this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+
+					return ' ';
+				}
+
+				nearestCityID = this.parent.MapManagement.FindNearestCity(unitX, unitY);
+				nearestCityDistance = this.parent.MapManagement.GetDistance(unit.Position, this.parent.GameData.Cities[nearestCityID].Position);
+
+				for (int i = 1; i < 9; i++)
+				{
+					GPoint direction = this.parent.MoveDirections[i];
+
+					int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
+					int newY = unitY + direction.Y;
+
+					if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
+					{
+						if (nearestCityDistance < 9 && this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Water &&
+							!this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY).HasFlag(TerrainImprovementFlagsEnum.City) &&
+							this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY) == -1 && newY > 1 && newY < 48)
+						{
+							if ((this.parent.GameData.MapVisibility[newX, newY] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0 &&
+								this.parent.GameData.Cities[nearestCityID].PlayerID == this.parent.GameData.HumanPlayerID &&
+								this.parent.MapManagement.GetGroupID(newX, newY) == this.parent.MapManagement.GetGroupID(
+									this.parent.GameData.Cities[nearestCityID].Position.X, this.parent.GameData.Cities[nearestCityID].Position.Y))
+							{
+								unit.VisibleByPlayer |= (ushort)(1 << this.parent.GameData.HumanPlayerID);
+
+								this.parent.MapManagement.CenterMap(this.parent.GameData.HumanPlayerID, newX, newY);
+
+								this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.DefenseMinisterReport;
+
+								this.parent.MenuBoxDialog.ShowDialog("Barbarian raiding party\nlands near " +
+									$"{this.parent.Actions.F0_2459_08c6_GetCityName(this.parent.MapManagement.FindNearestCity(newX, newY))}!\nCitizens are alarmed.\n", 100, 32);
+							}
+
+							unit.VisibleByPlayer |= this.parent.GameData.MapVisibility[newX, newY];
+
+							unit.RemainingMoves = 0;
+
+							return 'u';
+						}
+
+						if (this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY) > 0)
+						{
+							return i;
+						}
+					}
+				}
+
+				if (unit.GoToDestination.X == -1)
+				{
+					int maximumCityProfit = 0;
+					int cityID = -1;
+
+					for (int i = 0; i < 128; i++)
+					{
+						if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
+						{
+							int currentCityProfit = (this.parent.Actions.F0_2459_0687_GetCityTreasury(i) + 50) / 
+								(this.parent.MapManagement.GetDistance(unitX, unitY, this.parent.GameData.Cities[i].Position) + 1);
+
+							if (currentCityProfit > maximumCityProfit)
+							{
+								maximumCityProfit = currentCityProfit;
+								cityID = i;
+							}
+						}
+					}
+
+					if (maximumCityProfit == 0)
+					{
+						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+
+						return ' ';
+					}
+
+					unit.GoToDestination = this.parent.GameData.Cities[cityID].Position;
+
+					return '\x0';
+				}
+			}
+
+			nearestCityID = this.parent.MapManagement.FindNearestCity(unitX, unitY);
+			nearestCityDistance = this.parent.MapManagement.GetDistance(unit.Position, this.parent.GameData.Cities[nearestCityID].Position);
+			// The algorithm for distance has been contained within FindNearestCity and FindNearestPlayerUnit, so there was a confusion
+			// Perhaps we don't need this at all
+			int nearestDistance = nearestCityDistance;
+			int nearestPlayerID = this.parent.GameData.Cities[nearestCityID].PlayerID;
+
+			// For a case where barbarians capture a City
+			if (nearestCityDistance == 0 && (unit.NextUnitID == -1 || this.parent.GameData.Units[(int)unit.UnitType].UnitRoleType == UnitStrategyTypeEnum.Defense))
+			{
+				return 'f';
+			}
+
+			int xStep = -2;
+			int yStep = -2;
+
+			if (((unitID + this.parent.GameData.TurnCount) & 0x3) == 0)
+			{
+				if (this.parent.MapManagement.GetGroupID(unitX, unitY) != this.parent.MapManagement.GetGroupID(
+					this.parent.GameData.Cities[nearestCityID].Position.X, this.parent.GameData.Cities[nearestCityID].Position.Y))
+				{
+					this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+
+					return ' ';
+				}
+
+				if (nearestCityDistance > 8)
+				{
+					this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+
+					return ' ';
+				}
+			}
+
+			if (nearestCityID != -1 &&
+				this.parent.MapManagement.GetGroupID(unitX, unitY) == this.parent.MapManagement.GetGroupID(
+					this.parent.GameData.Cities[nearestCityID].Position.X, this.parent.GameData.Cities[nearestCityID].Position.Y) &&
+				(this.parent.GameData.PlayerFlags & (0x1 << this.parent.GameData.Cities[nearestCityID].PlayerID)) != 0)
+			{
+				yStep = Math.Sign(this.parent.GameData.Cities[nearestCityID].Position.X - unitX);
+				xStep = Math.Sign(this.parent.GameData.Cities[nearestCityID].Position.Y - unitY);
+			}
+
+			if (playerID == nearestPlayerID ||
+				(this.parent.GameData.Players[nearestPlayerID].CityCount < 2 && this.parent.GameData.Players[nearestPlayerID].Coins < 100))
+			{
+				xStep = -2;
+				yStep = -2;
+			}
+
+			if (yStep != -2)
+			{
+				unit.GoToDestination = this.parent.GameData.Cities[nearestCityID].Position;
+				unit.GoToNextDirection = (short)this.parent.UnitGoTo.GetNextGoToMove(playerID, unitID);
+			}
+		
+			unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+
+			if (unit.UnitType == UnitTypeEnum.Diplomat)
+			{
+				TerrainTypeEnum terrainType = this.parent.MapManagement.GetTerrainType(unitX, unitY);
+
+				if (unit.NextUnitID != -1 && terrainType != TerrainTypeEnum.Water &&
+					this.parent.GameData.Players[playerID].Units[unit.NextUnitID].UnitType != UnitTypeEnum.Diplomat)
+				{
+					return ' ';
+				}
+
+				if (terrainType == TerrainTypeEnum.Water)
+				{
+					if (nearestCityDistance < 3)
+					{
+						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+
+						return ' ';
+					}
+				}
+				else
+				{
+					int playerUnitID = this.parent.UnitManagement.FindNearestPlayerUnit(playerID, unitID, unitX, unitY);
+
+					if (playerUnitID != -1)
+					{
+						int nearestUnitDistance = this.parent.MapManagement.GetDistance(unit.Position,
+							this.parent.GameData.Players[playerID].Units[playerUnitID].Position);
+						nearestDistance = nearestUnitDistance;
+
+						if (nearestUnitDistance < 4 && this.parent.GameData.Players[playerID].Units[playerUnitID].UnitType != UnitTypeEnum.Diplomat)
+						{
+							unit.GoToDestination = this.parent.GameData.Players[playerID].Units[playerUnitID].Position;
+
+							return '\x0';
+						}
+					}
+
+					if ((this.parent.GameData.TurnCount & 0x7) + 4 <= nearestCityDistance)
+					{
+						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+
+						return ' ';
+					}
+				}
+			}
+
+			int newDirection = 0;
+			int bestScore = -999;
+
+			for(int i = 1; i < 9; i++)
+			{
+				GPoint direction = this.parent.MoveDirections[i];
+
+				int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
+				int newY = unitY + direction.Y;
+
+				if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
+				{
+					TerrainTypeEnum terrainType = this.parent.MapManagement.GetTerrainType(newX, newY);
+
+					if (((this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Water) ? 1 : 0) ==
+						((terrainType == TerrainTypeEnum.Water) ? 1 : 0))
+					{
+						if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
+						{
+							int activeUnitID = this.parent.MapManagement.GetCellActiveUnitID(newX, newY);
+							int activeUnitPlayerID = this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY);
+
+							if (unit.UnitType != UnitTypeEnum.Diplomat)
+							{
+								if (!this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY).HasFlag(TerrainImprovementFlagsEnum.City) ||
+									this.parent.MapManagement.GetCityOwner(newX, newY) == playerID)
+								{
+									int attackScore = this.parent.GameRNG.Next(6);
+
+									if ((this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) & (TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Mines)) != TerrainImprovementFlagsEnum.None)
+									{
+										attackScore += 6;
+									}
+
+									if (this.parent.MapManagement.GetCityOwner(newX, newY) != playerID)
+									{
+										attackScore += 4;
+									}
+
+									bool flag = false;
+
+									if (activeUnitID == -1)
+									{
+										flag = true;
+									}
+									else if (playerID != activeUnitPlayerID)
+									{
+										if (this.parent.MapManagement.GetTerrainType(unitX, unitY) != TerrainTypeEnum.Water)
+										{
+											if (this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].UnitType != UnitTypeEnum.Diplomat)
+											{
+												attackScore += 99;
+											}
+											flag = true;
+										}
+									}
+									else if (this.parent.MapManagement.GetTerrainType(unitX, unitY) == TerrainTypeEnum.Water)
+									{
+										attackScore -= 20;
+										flag = true;
+									}
+
+									if (flag)
+									{
+										if (!this.parent.UnitManagement.F0_1866_1725_IsUnitNear(playerID, unitX, unitY) ||
+											this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Land ||
+											activeUnitID != -1 || !this.parent.UnitManagement.F0_1866_1725_IsUnitNear(playerID, newX, newY))
+										{
+											if (unit.GoToNextDirection == i)
+											{
+												attackScore += 6;
+											}
+
+											if (direction.X == yStep)
+											{
+												attackScore += 2;
+											}
+
+											if (direction.Y == xStep)
+											{
+												attackScore += 2;
+											}
+
+											if (attackScore > bestScore)
+											{
+												bestScore = attackScore;
+												newDirection = i;
+											}
+										}
+									}
+								}
+								else if (this.parent.MapManagement.GetTerrainType(unitX, unitY) != TerrainTypeEnum.Water)
+								{
+									return i;
+								}
+							}
+							else
+							{
+								int attackScore = 0;
+
+								if (activeUnitID != -1)
+								{
+									attackScore += ((playerID == activeUnitPlayerID) ? 99 : -99);
+								}
+
+								attackScore += this.parent.GameData.Terrains[(int)terrainType].MovementCost + this.parent.GameRNG.Next(4) + (nearestDistance * 4);
+
+								if (attackScore > bestScore)
+								{
+									bestScore = attackScore;
+									newDirection = i;
+								}
+							}
+						}
+					}
+				}
+			}
+
+			if (this.parent.MapManagement.GetVisibleTerrainImprovements(unitX, unitY).HasFlag(TerrainImprovementFlagsEnum.City) &&
+				unit.NextUnitID == -1 && bestScore < 99)
+			{
+				return ' ';
+			}
+		
+			unit.GoToNextDirection = (short)newDirection;
+
+			return newDirection;
+		}
+
+		/// <summary>
+		/// Move transport near enemy city
+		/// </summary>
+		/// <param name="cityID"></param>
+		public void MoveTransportNearEnemyCity(int cityID)
+		{
+			//this.oCPU.Log.EnterBlock($"F0_25fb_3e9c({cityID})");
+
+			int cityX = this.parent.GameData.Cities[cityID].Position.X;
+			int cityY = this.parent.GameData.Cities[cityID].Position.Y;
+
+			for (int i = 1; i < 8; i++)
+			{
+				if (!this.parent.IsHumanPlayer(i) && !this.parent.GameData.Players[i].Diplomacy[this.parent.GameData.HumanPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
+				{
+					for (int j = 0; j < 128; j++)
+					{
+						if (this.parent.GameData.Players[i].Units[j].UnitType != UnitTypeEnum.None &&
+							this.parent.GameData.Units[(int)this.parent.GameData.Players[i].Units[j].UnitType].TransportCapacity != 0 &&
+							this.parent.GameData.Players[i].Units[j].NextUnitID != -1)
+						{
+							if (this.parent.MapManagement.GetTerrainType(this.parent.GameData.Players[i].Units[j].Position.X,
+								this.parent.GameData.Players[i].Units[j].Position.Y) == TerrainTypeEnum.Water)
+							{
+								if (this.parent.GameData.Units[(int)this.parent.GameData.Players[i].Units[j].UnitType].MoveCount * 3 >
+									this.parent.MapManagement.GetDistance(this.parent.GameData.Players[i].Units[j].Position, cityX, cityY))
+								{
+									this.parent.GameData.Players[i].Units[j].GoToDestination = new(cityX, cityY);
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Shows the editor of the iPad app without a window and touches it like a user. See ../README.md -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>OpenCiv1.Tests</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningsAsErrors>nullable</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Skia" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Headless" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.6" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Editor\Host.cs" Link="Host.cs" />
+    <Compile Include="..\Multiplayer\TestServer.cs" Link="TestServer.cs" />
+    <Compile Include="..\..\ios\Editor\**\*.cs" LinkBase="App" />
+    <Compile Include="..\..\ios\Multiplayer\**\*.cs" LinkBase="App" />
+    <Compile Include="..\..\src\API\**\*.cs" LinkBase="Shared\API" />
+    <Compile Include="..\..\src\Game\**\*.cs" LinkBase="Shared\Game" />
+    <Compile Include="..\..\src\Audio\**\*.cs" LinkBase="Shared\Audio" />
+    <Compile Include="..\..\src\Graphics\**\*.cs" LinkBase="Shared\Graphics" />
+    <Compile Include="..\..\src\IRB\**\*.cs" LinkBase="Shared\IRB" />
+    <Compile Include="..\..\src\Resources\CommonResources.Designer.cs" Link="Shared\Resources\CommonResources.Designer.cs" />
+    <Compile Include="..\..\src\UI\MouseEvent.cs" Link="Shared\UI\MouseEvent.cs" />
+    <Compile Include="..\..\src\UI\MessageBox\MessageBoxButtons.cs;..\..\src\UI\MessageBox\MessageBoxDefaultButton.cs;..\..\src\UI\MessageBox\MessageBoxIcon.cs;..\..\src\UI\MessageBox\MessageBoxResult.cs" LinkBase="Shared\UI" />
+    <EmbeddedResource Include="..\..\src\Resources\CommonResources.resx" Link="Shared\Resources\CommonResources.resx" LogicalName="OpenCiv1.Resources.CommonResources.resources" />
+  </ItemGroup>
+
+</Project>

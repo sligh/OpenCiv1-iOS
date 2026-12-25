@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- An own assembly, because it has to be compiled to machine code also in Debug. The interpreter is too slow for it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>OpenCiv1.Audio</AssemblyName>
+    <RootNamespace>OpenCiv1.Audio</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\src\Audio\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
+</Project>

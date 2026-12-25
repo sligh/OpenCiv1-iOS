@@ -1,0 +1,76 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
+    <RootNamespace>OpenCiv1</RootNamespace>
+    <AssemblyName>OpenCiv1.iOS</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningsAsErrors>nullable</WarningsAsErrors>
+    <NeutralLanguage>en</NeutralLanguage>
+
+    <!-- Override with -p:ApplicationId=... if signing needs another identifier -->
+    <ApplicationId Condition="'$(ApplicationId)' == ''">local.openciv1.ipad</ApplicationId>
+    <ApplicationTitle>OpenCiv1</ApplicationTitle>
+    <ApplicationDisplayVersion>1.6.2</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+
+    <!-- The game uses reflection based XmlSerializer (fonts, maps) and JsonSerializer (preferences) -->
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Debug: interpret everything except the sound, which skips the slow AOT compilation -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <MtouchInterpreter Condition="!$(RuntimeIdentifier.Contains('simulator'))">all,-OpenCiv1.Audio</MtouchInterpreter>
+    <UseInterpreter Condition="$(RuntimeIdentifier.Contains('simulator'))">true</UseInterpreter>
+    <!-- Nothing to share between assemblies if only one is compiled -->
+    <_IsDedupEnabled>false</_IsDedupEnabled>
+  </PropertyGroup>
+
+  <!-- Release: AOT compile everything, use the interpreter only for the code generated at run time -->
+  <PropertyGroup Condition="'$(Configuration)' != 'Debug'">
+    <MtouchInterpreter>-all</MtouchInterpreter>
+    <AotCompileMaxDegreeOfParallelism>4</AotCompileMaxDegreeOfParallelism>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="Avalonia.iOS" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.6" />
+  </ItemGroup>
+
+  <!-- Maps and scenarios made with the editor become a part of the app -->
+  <ItemGroup>
+    <BundleResource Include="Maps\**\*.MAP;Maps\**\*.json;Scenarios\**\*.MAP;Scenarios\**\*.SVE;Scenarios\**\*.json" />
+  </ItemGroup>
+
+  <!-- Implicit iOS usings clash with the game types -->
+  <ItemGroup>
+    <Using Remove="CoreGraphics" />
+    <Using Remove="Foundation" />
+    <Using Remove="UIKit" />
+  </ItemGroup>
+
+  <!-- The sound is an own assembly -->
+  <ItemGroup>
+    <Compile Remove="Audio\**" />
+    <ProjectReference Include="Audio\OpenCiv1.Audio.csproj" />
+  </ItemGroup>
+
+  <!-- Shared game code is compiled in place, only the UI is specific to this platform -->
+  <ItemGroup>
+    <Compile Include="..\src\API\**\*.cs" LinkBase="Shared\API" />
+    <Compile Include="..\src\Game\**\*.cs" LinkBase="Shared\Game" />
+    <Compile Include="..\src\Graphics\**\*.cs" LinkBase="Shared\Graphics" />
+    <Compile Include="..\src\IRB\**\*.cs" LinkBase="Shared\IRB" />
+    <Compile Include="..\src\Resources\CommonResources.Designer.cs" Link="Shared\Resources\CommonResources.Designer.cs" />
+    <Compile Include="..\src\UI\MouseEvent.cs" Link="Shared\UI\MouseEvent.cs" />
+    <Compile Include="..\src\UI\MessageBox\MessageBoxButtons.cs;..\src\UI\MessageBox\MessageBoxDefaultButton.cs;..\src\UI\MessageBox\MessageBoxIcon.cs;..\src\UI\MessageBox\MessageBoxResult.cs" LinkBase="Shared\UI" />
+    <EmbeddedResource Include="..\src\Resources\CommonResources.resx" Link="Shared\Resources\CommonResources.resx" LogicalName="OpenCiv1.Resources.CommonResources.resources" />
+  </ItemGroup>
+
+</Project>
