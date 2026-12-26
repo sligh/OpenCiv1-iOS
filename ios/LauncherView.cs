@@ -23,15 +23,16 @@ namespace OpenCiv1.UI
 		private readonly List<(Image Image, string FileName, PixelRect Area)> pictures = new();
 		private readonly Button soundButton = new() { HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 44, MinWidth = 130, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(10), FontSize = 16 };
 
-		public LauncherView(Action startGame, Action openMultiplayer, Action openEditor, Action openScenarios)
+		public LauncherView(Action startGame, Action openMultiplayer, Action openEditor, Action openScenarios, Action openResearch)
 		{
 			this.Background = new SolidColorBrush(Color.FromRgb(14, 14, 18));
 
-			UniformGrid cards = new() { Columns = 4 };
+			UniformGrid cards = new() { Columns = 5 };
 			cards.Children.Add(CreateCard("OpenCiv1", "Start a new game, resume or load a saved game.", "LOGO.PIC", new PixelRect(0, 0, 320, 200), "Play", startGame));
 			cards.Children.Add(CreateCard("Multiplayer", "Play with others on this device or online.", "KING05.PIC", new PixelRect(182, 104, 136, 85), "Open", openMultiplayer));
 			cards.Children.Add(CreateCard("Map & Save Editor", "Edit maps and saved games.", "MAP.PIC", new PixelRect(0, 0, 80, 50), "Open", openEditor));
 			cards.Children.Add(CreateCard("Scenarios & Saves", "Play a scenario or continue a saved game.", "CUSTOM.PIC", new PixelRect(0, 0, 160, 100), "Open", openScenarios));
+			cards.Children.Add(CreateCard("Advances", "Find the quickest way to an advance and save plans.", "DISCOVR1.PIC", new PixelRect(0, 0, 320, 200), "Open", openResearch));
 
 			StackPanel content = new()
 			{
@@ -52,8 +53,8 @@ namespace OpenCiv1.UI
 			// Side by side on iPad, below each other where the screen is narrow
 			this.SizeChanged += (_, e) =>
 			{
-				cards.Columns = (e.NewSize.Width >= 1000 || (e.NewSize.Width >= 700 && e.NewSize.Height < 600)) ? 4 : (e.NewSize.Width >= 600) ? 2 : 1;
-				content.MaxWidth = (cards.Columns == 4) ? 1280 : (e.NewSize.Width >= 600) ? 720 : 420;
+				cards.Columns = (e.NewSize.Width >= 1000) ? 5 : (e.NewSize.Width >= 700) ? 3 : (e.NewSize.Width >= 600) ? 2 : 1;
+				content.MaxWidth = (cards.Columns == 5) ? 1400 : (cards.Columns == 3) ? 960 : (cards.Columns == 2) ? 720 : 420;
 			};
 
 			this.soundButton.Click += (_, _) => { SoundOutput.Enabled = !SoundOutput.Enabled; ShowSoundSetting(); };

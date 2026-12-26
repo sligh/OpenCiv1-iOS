@@ -9,6 +9,7 @@ A touch version of [OpenCivOne](https://codeberg.org/rhorvat/OpenCivOne), the op
 - Touch controls, for portrait and landscape
 - Sound and music, from the AdLib driver in your game files
 - A map and saved game editor
+- A map of all advances, which finds the quickest way to the ones you want and saves it as a plan
 - Eight scenarios, from 4000 BC to 1962
 - Multiplayer for 2 to 7 people, on one device or online with your own small server
 - Saved games that also work in the original game and in the desktop version
@@ -60,7 +61,7 @@ The app comes without a server and asks for its address when you start or join a
 ## More
 
 - [ios/README.md](ios/README.md): how the app works, all controls
-- [ios/EDITOR.md](ios/EDITOR.md), [ios/MULTIPLAYER.md](ios/MULTIPLAYER.md), [ios/Scenarios/README.md](ios/Scenarios/README.md)
+- [ios/EDITOR.md](ios/EDITOR.md), [ios/RESEARCH.md](ios/RESEARCH.md), [ios/MULTIPLAYER.md](ios/MULTIPLAYER.md), [ios/Scenarios/README.md](ios/Scenarios/README.md)
 - [tests/README.md](tests/README.md): the tests, they need the game files too
 
 ## License and thanks

@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using OpenCiv1.Editor;
 using OpenCiv1.Graphics;
 using OpenCiv1.Multiplayer;
+using OpenCiv1.Research;
 using OpenCiv1.Scenarios;
 using System.Runtime.InteropServices;
 
@@ -51,6 +52,10 @@ namespace OpenCiv1.UI
 		private readonly EditorView editor;
 		private readonly ScenarioView scenarios;
 		private readonly MultiplayerView multiplayer;
+		// The advances, over the start screen or the running game
+		private readonly ResearchView research;
+		private int[]? researchChoices = null;
+		private int nextResearch = -1;
 
 		// Where the current game was started
 		private bool startedFromEditor = false;
@@ -145,12 +150,13 @@ namespace OpenCiv1.UI
 			layout.SizeChanged += (_, e) => ArrangeControls(layout, controlBar, e.NewSize);
 			ArrangeControls(layout, controlBar, new Size(1000, 700));
 
-			this.launcher = new LauncherView(StartOrShowSetup, () => CheckFiles(ShowMultiplayer), () => CheckFiles(ShowEditor), () => CheckFiles(ShowScenarios));
+			this.launcher = new LauncherView(StartOrShowSetup, () => CheckFiles(ShowMultiplayer), () => CheckFiles(ShowEditor), () => CheckFiles(ShowScenarios), () => CheckFiles(ShowResearch));
 			this.editor = new EditorView(ShowLauncher, slot => StartGameFromEditor(null, slot), map => StartGameFromEditor(map, -1)) { IsVisible = false };
 			this.scenarios = new ScenarioView(ShowLauncher, slot => StartGameFromScenarios(null, slot), game => StartGameFromScenarios(game, -1), PlayScenarioWithOthers) { IsVisible = false };
 			this.multiplayer = new MultiplayerView(ShowLauncher, StartMultiplayerGame, TurnNotifications.Ask) { IsVisible = false };
+			this.research = new ResearchView(HideResearch) { IsVisible = false };
 
-			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.chatPanel, this.overlay } };
+			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.research, this.chatPanel, this.overlay } };
 
 			this.longPressTimer = new DispatcherTimer { Interval = LongPressTime };
 			this.longPressTimer.Tick += this.LongPressTimer_Tick;
@@ -330,6 +336,72 @@ namespace OpenCiv1.UI
 			this.multiplayer.Open();
 		}
 
+		private void ShowResearch()
+		{
+			HideOverlay();
+			this.launcher.IsVisible = false;
+			this.research.IsVisible = true;
+			this.research.Open();
+		}
+
+		private void HideResearch()
+		{
+			this.research.IsVisible = false;
+			// The plan could have changed
+			this.researchChoices = null;
+			this.ordersKey = "";
+
+			if (this.started)
+			{
+				Focus();
+			}
+			else
+			{
+				ShowLauncher();
+			}
+		}
+
+		/// <summary>
+		/// Each player of a game follows an own plan. A game with one player is recognized by the leader, also after it's loaded
+		/// </summary>
+		private string GetResearchKey(OpenCiv1Game game)
+		{
+			int playerID = game.GameData.HumanPlayerID;
+			Player player = game.GameData.Players[playerID];
+
+			return (this.multiplayerSession?.Entry is MultiplayerEntry entry) ? $"{Path.GetFileName(entry.Folder)}/{playerID}" : $"{player.Name}/{player.Nation}";
+		}
+
+		private void ShowGameResearch()
+		{
+			OpenCiv1Game? game = this.game;
+
+			// Only while the game waits, so it doesn't change anything at the same time
+			if (game == null || (game.OrdersUnitID < 0 && game.ResearchChoices == null))
+				return;
+
+			CancelTouch();
+
+			int playerID = game.GameData.HumanPlayerID;
+
+			this.research.OpenGame(GetResearchKey(game), $"{game.GameData.Players[playerID].Nation}, {EditorFiles.FormatYear(game.GameData.Year)}",
+				ResearchState.FromGame(game, playerID), game.ResearchChoices, technology =>
+				{
+					HideResearch();
+					ChooseResearch(technology);
+				});
+			this.research.IsVisible = true;
+		}
+
+		private void ChooseResearch(int technology)
+		{
+			if (this.game?.ResearchChoices?.Contains(technology) == true)
+			{
+				this.game.ResearchSelection = technology;
+				SendKey(KeyMap.Enter);
+			}
+		}
+
 		private void PlayScenarioWithOthers(Scenario scenario, int nationalityID, bool online)
 		{
 			this.scenarios.IsVisible = false;
@@ -470,6 +542,8 @@ namespace OpenCiv1.UI
 			this.onlineTurn = null;
 			this.turnBar.IsVisible = false;
 			this.newsBar.IsVisible = false;
+			this.research.IsVisible = false;
+			this.researchChoices = null;
 			HideChat();
 
 			if (showMultiplayer)
@@ -496,6 +570,7 @@ namespace OpenCiv1.UI
 			this.editor.IsVisible = false;
 			this.scenarios.IsVisible = false;
 			this.multiplayer.IsVisible = false;
+			this.research.IsVisible = false;
 			this.launcher.LoadPictures();
 			this.launcher.ShowSoundSetting();
 			this.launcher.IsVisible = true;
@@ -720,7 +795,7 @@ namespace OpenCiv1.UI
 
 		private void GameView_KeyDown(object? sender, KeyEventArgs e)
 		{
-			if (this.started && !this.overlay.IsVisible && !this.chatPanel.IsVisible && KeyMap.Translate(e) is int code)
+			if (this.started && !this.overlay.IsVisible && !this.chatPanel.IsVisible && !this.research.IsVisible && KeyMap.Translate(e) is int code)
 			{
 				SendKey(code);
 				e.Handled = true;
@@ -906,6 +981,19 @@ namespace OpenCiv1.UI
 				key = "look";
 			}
 
+			int[]? choices = game?.ResearchChoices;
+
+			if (choices != this.researchChoices)
+			{
+				this.researchChoices = choices;
+				this.nextResearch = (choices == null) ? -1 : ResearchPlans.Load().GetNext(GetResearchKey(game!), ResearchState.FromGame(game!, game!.GameData.HumanPlayerID));
+			}
+
+			if (choices != null)
+			{
+				key = $"research {this.nextResearch}";
+			}
+
 			// The moves of the others can be repeated during the turn
 			bool moves = unitID >= 0 && (multiplayer?.HasMoves ?? false);
 
@@ -945,6 +1033,7 @@ namespace OpenCiv1.UI
 				AddOrder("Military", 0x3c00);
 				AddOrder("Science", 0x4000);
 				AddOrder("World", 0x4400);
+				this.orderButtons.Children.Add(CreateButton("Plan", buttonBrush, ShowGameResearch));
 				// Ends the game, the map continues later
 				AddOrder("Close", 0x1000);
 			}
@@ -988,10 +1077,17 @@ namespace OpenCiv1.UI
 				}
 
 				this.orderButtons.Children.Add(CreateHoldOrder("Disband", 'D'));
+
+				// Five rows fit beside the picture, the button is always there at the end of the turn
+				if (!this.sideControls || this.orderButtons.Children.Count + (offers ? 1 : 0) + (moves ? 1 : 0) < 15)
+				{
+					this.orderButtons.Children.Add(CreateButton("Plan", buttonBrush, ShowGameResearch));
+				}
 			}
 			else if (unitID >= 128)
 			{
 				this.orderButtons.Children.Add(CreateButton("End turn", accentBrush, () => SendKey(KeyMap.Space)));
+				this.orderButtons.Children.Add(CreateButton("Plan", buttonBrush, ShowGameResearch));
 			}
 			else
 			{
@@ -999,6 +1095,20 @@ namespace OpenCiv1.UI
 				AddOrder("▲", 0x4800);
 				AddOrder("▼", 0x5000);
 				AddOrder("OK", KeyMap.Enter);
+
+				if (choices != null)
+				{
+					if (this.nextResearch != -1)
+					{
+						int next = this.nextResearch;
+						string name = ResearchTree.Instance.GetName(next);
+
+						// The columns beside the picture are narrow
+						this.orderButtons.Children.Add(CreateButton(this.sideControls ? "★ Next" : $"★ {name}", accentBrush, () => ChooseResearch(next)));
+					}
+
+					this.orderButtons.Children.Add(CreateButton("Plan", buttonBrush, ShowGameResearch));
+				}
 			}
 
 			if (offers)

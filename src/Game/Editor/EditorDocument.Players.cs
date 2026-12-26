@@ -336,6 +336,26 @@ namespace OpenCiv1.Editor
 
 		public void SetResearchProgress(int playerID, int progress) => this.Data.Players[playerID].ResearchProgress = (short)Math.Clamp(progress, 0, short.MaxValue);
 
+		/// <summary>
+		/// The science of all cities without disorder, like in the trade report. The game calculates the cities again
+		/// </summary>
+		public int CalculateScience(int playerID)
+		{
+			int science = 0;
+
+			foreach (City city in GetCities().Where(city => city.PlayerID == playerID).ToArray())
+			{
+				this.Game.CityWorker.F0_1d12_0045_ProcessCityState(city.ID, -1);
+
+				if ((city.Status & CityStatusEnum.CivilDisorder) == CityStatusEnum.None)
+				{
+					science += this.Game.Var_70e6 + (this.Game.CityWorker.F0_1d12_6c97_PlayerHasWonder(playerID, WonderEnum.SETIProgram) ? this.Game.Var_70e6 / 2 : 0);
+				}
+			}
+
+			return Math.Max(0, science);
+		}
+
 		public void SetFutureTechnologies(int playerID, int count) => this.Data.Players[playerID].FutureTechnologyCount = (short)Math.Clamp(count, 0, 255);
 		#endregion
 

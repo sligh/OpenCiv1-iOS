@@ -11,6 +11,7 @@ using Avalonia.VisualTree;
 using OpenCiv1.Editor;
 using OpenCiv1.Graphics;
 using OpenCiv1.Multiplayer;
+using OpenCiv1.Research;
 using OpenCiv1.Scenarios;
 using OpenCiv1.UI;
 
@@ -81,6 +82,8 @@ namespace OpenCiv1.Tests
 				Run("phone", TestPhone);
 				Run("scenarios", TestScenarios);
 				Run("hold button", TestHoldButton);
+				Run("advances", TestResearch);
+				Run("advances in the game", TestResearchInGame);
 				Run("presence", TestPresence);
 				Run("multiplayer setup", TestMultiplayerSetup);
 				Run("multiplayer scenario", TestMultiplayerScenario);
@@ -835,6 +838,127 @@ namespace OpenCiv1.Tests
 			{
 				if (old == null) File.Delete(path); else File.WriteAllText(path, old);
 			}
+		}
+
+		private static ResearchCanvas Advances => window.GetVisualDescendants().OfType<ResearchCanvas>().Single();
+
+		private static void TapAdvance(TechnologyAdvanceEnum technology)
+		{
+			Advances.CenterOn((int)technology);
+			Update();
+			Click(Advances.TranslatePoint(Advances.GetPosition((int)technology), window)!.Value);
+		}
+
+		private static bool Shows(string text) => window.GetVisualDescendants().OfType<TextBlock>().Any(block => block.IsEffectivelyVisible && block.Text?.Contains(text) == true);
+
+		private static void TestResearch()
+		{
+			string path = Path.Combine(WorkFolder, "Plans.json");
+			bool closed = false;
+			ResearchView research = new(() => closed = true);
+			File.Delete(path);
+			window.Width = 1180;
+			window.Height = 820;
+			window.Content = research;
+			research.Open();
+			Picture("advances");
+
+			// A goal from the map
+			TapAdvance(TechnologyAdvanceEnum.Monarchy);
+			Expect(Shows("4 advances away"), "The advance isn't selected");
+			Picture("advance");
+			Click("★ Make this a goal");
+			Expect(Advances.Path.Count == 4 && Advances.Goals.Count == 1, "There is no way to the goal");
+			Click("‹ Plan");
+
+			// A goal by its name
+			Click("Wonder");
+			Choose("Add a goal", "Great Library");
+			Expect(Advances.Goals.SequenceEqual(new[] { (int)TechnologyAdvanceEnum.Monarchy, (int)TechnologyAdvanceEnum.Literacy }), "The Great Library needs Literacy");
+			Click("Literacy earlier");
+			Expect(Advances.Goals[0] == (int)TechnologyAdvanceEnum.Literacy, "The order isn't changed");
+			Expect(!File.Exists(path), "The plan was saved too early");
+			Type("Science per turn", "12");
+			Expect(Shows("about") && Shows("BC"), "There is no estimate");
+
+			// Saved, and changed afterwards
+			Type("Name", "Books");
+			Expect(ResearchPlans.Load().Plans.Single() is { Name: "Books" } saved && saved.GetGoals().Count == 2, "The plan isn't saved");
+			Click("Government");
+			Choose("Add a goal", "Democracy");
+			Expect(ResearchPlans.Load().Plans.Single().GetGoals().Count == 3, "The change isn't saved");
+			Picture("plan");
+
+			// What if
+			int count = Advances.Path.Count;
+			TapAdvance(TechnologyAdvanceEnum.Writing);
+			Click("What if I had it?, off");
+			Expect(Advances.Path.Count == count - 2 && ResearchTree.Contains(Advances.Known, (int)TechnologyAdvanceEnum.Alphabet), "The assumption has no effect");
+			Click("‹ Plan");
+			Click("Only what I really know");
+			Expect(Advances.Path.Count == count && Advances.Known == 0, "The assumption stays");
+
+			// Another plan, a copy, and the first one again
+			Choose("Plan", "New plan");
+			Expect(Advances.Goals.Count == 0, "The new plan has goals");
+			Choose("Plan", "Books");
+			Expect(Advances.Goals.Count == 3, "The plan isn't opened");
+			Click("Copy");
+			Expect(ResearchPlans.Load().Plans.Select(plan => plan.Name).SequenceEqual(new[] { "Books", "Books 2" }), "There is no copy");
+
+			// From a saved game
+			ComboBox starts = Find<ComboBox>("Start from")!;
+			Choose("Start from", ((string)starts.Items[1]!)[..6]);
+			Picture("plan for a saved game");
+			Expect(Shows("Advances: "), "The saved game isn't shown");
+
+			foreach ((int width, int height, string name) in new[] { (820, 1180, "portrait"), (402, 780, "phone"), (832, 402, "phone landscape") })
+			{
+				window.Width = width;
+				window.Height = height;
+				Update();
+				Advances.ShowAll();
+				Picture($"advances {name}");
+				TapAdvance(TechnologyAdvanceEnum.Railroad);
+				Expect(Find<Button>("★ Make this a goal") != null || Find<Button>("★ Remove this goal") != null || Shows("You know this"), $"Nothing is selected, {name}");
+				Click("‹ Plan");
+			}
+
+			Click("‹ Start");
+			Expect(closed, "The page isn't closed");
+			window.Width = 1180;
+			window.Height = 820;
+			File.Delete(path);
+		}
+
+		private static void TestResearchInGame()
+		{
+			string path = Path.Combine(WorkFolder, "Plans.json");
+			int chosen = -1;
+			ResearchView research = new(() => { });
+			ResearchState state = new() { Difficulty = 2, Science = 5, Turn = 40 };
+			int[] choices = ResearchPlanner.GetChoices(state.Known, state.Count, state.Difficulty).ToArray();
+			File.Delete(path);
+			window.Content = research;
+			research.OpenGame("Caesar/Romans", "Romans, 3200 BC", state, choices, technology => chosen = technology);
+			Update();
+			Expect(Find<ComboBox>("Start from") == null, "The game can't be changed here");
+
+			TapAdvance(TechnologyAdvanceEnum.Currency);
+			Click("★ Make this a goal");
+			Expect(Find<Button>("Research this now") == null, "It isn't offered yet");
+			Click("‹ Plan");
+			Click("Follow in this game, off");
+			ResearchPlans plans = ResearchPlans.Load();
+			Expect(plans.GetFollowed("Caesar/Romans")?.Name == "Currency", "The plan isn't followed");
+			int next = plans.GetNext("Caesar/Romans", state);
+			Expect(next == (int)TechnologyAdvanceEnum.BronzeWorking, $"Wrong next advance {next}");
+			Picture("advances in the game");
+
+			TapAdvance(TechnologyAdvanceEnum.BronzeWorking);
+			Click("Research this now");
+			Expect(chosen == next, "Nothing was chosen");
+			File.Delete(path);
 		}
 
 		private static void TestHoldButton()

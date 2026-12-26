@@ -3440,7 +3440,10 @@ namespace OpenCiv1
 					if (F0_1d12_6c97_PlayerHasWonder(this.Var_6548_PlayerID, WonderEnum.SETIProgram))
 					{
 						this.parent.GameData.Players[this.Var_6548_PlayerID].ResearchProgress += (short)(newResearchPoints / 2);
+						this.parent.AddScience(this.Var_6548_PlayerID, newResearchPoints / 2);
 					}
+
+					this.parent.AddScience(this.Var_6548_PlayerID, newResearchPoints);
 
 					int technologyDifficultyRatio;
 

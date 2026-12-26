@@ -108,6 +108,11 @@ namespace OpenCiv1.Tests
 				Run("pillage", TestPillage);
 				Run("barbarians at the edge", TestBarbariansAtEdge);
 				Run("silence after the start", TestSilentStart);
+				Run("quickest way", TestResearchPath);
+				Run("offered advances", () => TestResearchChoices(save));
+				Run("plans", TestResearchPlans);
+				Run("science", () => TestScience(save));
+				Run("following a plan", TestFollowPlan);
 			}
 			finally
 			{

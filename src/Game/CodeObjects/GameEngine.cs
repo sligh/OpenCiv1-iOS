@@ -1047,7 +1047,9 @@ namespace OpenCiv1
 		/// </summary>
 		/// <param name="turnCount"></param>
 		/// <returns></returns>
-		public int TurnCountToYear(int turnCount)
+		public int TurnCountToYear(int turnCount) => GetYear(turnCount);
+
+		public static int GetYear(int turnCount)
 		{
 			//this.oCPU.Log.EnterBlock($"F9_0000_097c({turnCount})");
 			int year;
@@ -1891,7 +1893,19 @@ namespace OpenCiv1
 					}
 
 					// Instruction address 0x1ade:0x1c70, size: 5
+					this.parent.ResearchSelection = -1;
+					this.parent.ResearchChoices = researchIDList[..researchFieldCount];
+
 					int newResearchSelection = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(researchList.ToString(), 80, 64, true, true, true);
+
+					this.parent.ResearchChoices = null;
+
+					// The host can choose directly
+					if (Array.IndexOf(researchIDList, this.parent.ResearchSelection, 0, researchFieldCount) is int hostSelection && hostSelection >= 0)
+					{
+						newResearchSelection = hostSelection;
+						this.parent.Var_2f9c_MenuBoxHelpRequested = false;
+					}
 
 					this.parent.Graphics.DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);
 

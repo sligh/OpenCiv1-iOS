@@ -122,6 +122,45 @@ namespace OpenCiv1
 		public volatile int OrdersUnitID = -1;
 
 		/// <summary>
+		/// The advances in the menu while the player chooses the next one, otherwise null
+		/// </summary>
+		public volatile int[]? ResearchChoices = null;
+
+		/// <summary>
+		/// One of the choices, set by the platform host before it sends the Enter key. It's used instead of the selected line of the menu
+		/// </summary>
+		public volatile int ResearchSelection = -1;
+
+		// Science of all cities in the last two turns
+		private readonly (int Turn, int Points)[] science = new (int, int)[8];
+		private readonly int[] previousScience = new int[8];
+
+		public void AddScience(int playerID, int points)
+		{
+			if (this.science[playerID].Turn != this.GameData.TurnCount)
+			{
+				this.previousScience[playerID] = this.science[playerID].Points;
+				this.science[playerID] = (this.GameData.TurnCount, 0);
+			}
+
+			this.science[playerID].Points += points;
+		}
+
+		/// <summary>
+		/// The science of the last complete turn, 0 if no turn was played yet
+		/// </summary>
+		public int GetSciencePerTurn(int playerID)
+		{
+			// The menu appears between the cities, so the sum of this turn isn't complete
+			if (this.ResearchChoices != null)
+			{
+				return Math.Max(0, this.previousScience[playerID]);
+			}
+
+			return Math.Max(0, (this.science[playerID].Points > 0) ? this.science[playerID].Points : this.previousScience[playerID]);
+		}
+
+		/// <summary>
 		/// Write a recovery save each turn, for platforms that can terminate the application at any time
 		/// </summary>
 		public volatile bool RecoverySaves = false;

@@ -23,8 +23,8 @@ Saved games (`CIVIL*.SVE` and `CIVIL*.MAP`) are in the same folder and are compa
 
 ## Start screen
 
-`LauncherView.cs` shows one card for each part of the app: the game, multiplayer ([MULTIPLAYER.md](MULTIPLAYER.md)), the map and saved game editor ([EDITOR.md](EDITOR.md)), and a
-card for playing scenarios and continuing saved games. The pictures come from the player's own game files.
+`LauncherView.cs` shows one card for each part of the app: the game, multiplayer ([MULTIPLAYER.md](MULTIPLAYER.md)), the map and saved game editor ([EDITOR.md](EDITOR.md)), a
+card for playing scenarios and continuing saved games, and the map of the advances ([RESEARCH.md](RESEARCH.md)). The pictures come from the player's own game files.
 Quitting the game returns to the screen where it was started.
 
 Maps and scenarios from `ios/Maps` and `ios/Scenarios` are compiled into the app, see [Scenarios/README.md](Scenarios/README.md).
@@ -42,6 +42,7 @@ The app also runs on iPhone. In landscape the orders and the direction pad are b
 | Direction pad | Move the active unit, the center button shows the active unit |
 | Order buttons | The same as the keyboard shortcuts, depends on the unit |
 | Hold *Disband* | The button fills with red for 1.5 seconds, then the unit is disbanded. Letting go earlier cancels it |
+| *Plan* | Opens the map of the advances, see [RESEARCH.md](RESEARCH.md) |
 | Hold *Pillage* | The same. The button is only there if the unit stands on irrigation, a mine, a road or a railroad outside of a city |
 
 ## Sound
