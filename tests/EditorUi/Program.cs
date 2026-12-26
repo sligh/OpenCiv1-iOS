@@ -90,6 +90,7 @@ namespace OpenCiv1.Tests
 				Run("build queue", TestQueue);
 				Run("map to zoom", TestZoomMap);
 				Run("backup page", TestBackupPage);
+				Run("campaign page", TestCampaignPage);
 				Run("house rules", TestRules);
 				Run("sharing", TestSharing);
 				Run("presence", TestPresence);
@@ -1119,6 +1120,49 @@ namespace OpenCiv1.Tests
 			public Task<(string Name, string Reference)?> ChooseAsync() => Task.FromResult<(string, string)?>(("iCloud Drive", "x"));
 
 			public void Access(string reference, Action<string> action) => action(this.Path);
+		}
+
+		private static void TestCampaignPage()
+		{
+			(byte[] Save, GBitmap Map)? started = null;
+			string path = Path.Combine(WorkFolder, "Medals.json");
+
+			ScenarioView page = new(() => { }, _ => { }, game => started = game, (_, _, _) => { }, () => { });
+			window.Content = page;
+			page.Open();
+			Update();
+			Expect(!page.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text?.Contains("Campaign") == true), "The campaign is there although it's off");
+			EnhancementSettings.Set(Enhancement.Campaign, true);
+
+			try
+			{
+				page.Open();
+				Update();
+				Picture("campaign");
+				Click("1. Dawn of Civilization");
+				Expect(!HasButton("Together on this device"), "A campaign is for one player");
+				Picture("campaign scenario");
+				page.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Start").BringIntoView();
+				Click("Start");
+				Expect(started != null && started.Value.Save.Length > EditorFiles.SaveLength && System.Text.Encoding.ASCII.GetString(started.Value.Save).Contains("Dawn of Civilization"), "The game has no goal");
+
+				File.WriteAllText(path, "{\"Dawn of Civilization\":{\"Medal\":2,\"Value\":5}}");
+				Click("‹ Back");
+				Picture("campaign medal");
+				Expect(HasButton("2. Two Islands") && !HasButton("3. Alexander and Persia"), "The next scenario isn't open");
+				started = null;
+				WeeklyChallenge week = WeeklyChallenge.Get(DateTime.Now);
+				Click($"{week.Scenario.Name}, {week.Nation.Nation}");
+				Picture("campaign week");
+				page.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Start").BringIntoView();
+				Click("Start");
+				Expect(started != null && System.Text.Encoding.ASCII.GetString(started.Value.Save).Contains(week.ID), "The challenge has no goal");
+			}
+			finally
+			{
+				EnhancementSettings.Set(Enhancement.Campaign, false);
+				File.Delete(path);
+			}
 		}
 
 		private static void TestBackupPage()

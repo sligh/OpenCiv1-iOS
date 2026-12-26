@@ -372,6 +372,92 @@ namespace OpenCiv1.Tests
 			Expect(original.AutoSettlers.GetAll().Count == 0, "It works although it's off");
 		}
 
+		private static void TestCampaign()
+		{
+			string path = Path.Combine(WorkFolder, "Medals.json");
+
+			File.Delete(path);
+
+			for (int i = 0; i < Scenario.All.Count; i++)
+			{
+				Scenario scenario = Scenario.All[i];
+
+				foreach (ScenarioNation nation in scenario.Nations)
+				{
+					GameData data = scenario.Create(GetPlayers(nation.NationalityID), 1).Game.GameData;
+					Mission mission = Campaign.Create(scenario, data);
+					int start = Mission.GetValue(data, data.HumanPlayerID, mission.Measure);
+					int total = Enumerable.Range(1, 7).Sum(id => Mission.GetValue(data, id, mission.Measure));
+					mission.Validate();
+
+					if (nation == scenario.Nations[0] || nation == scenario.Nations[1])
+					{
+						Console.WriteLine($"         {scenario.Name}, {nation.Nation}: {start} of {total}, {mission.DescribeGoal()}, turn {data.TurnCount} to {mission.EndTurn}, {Mission.GetValue(data, data.HumanPlayerID, MissionMeasure.Points)} points");
+					}
+
+					Expect(mission.Levels[0] > start && mission.Check(data) == null, "The goal is reached at the start");
+				}
+
+				Expect(Campaign.IsOpen(i, MissionResults.Load()) == (i == 0), "The wrong scenario is open");
+			}
+
+			// The challenge depends only on the week
+			HashSet<string> weeks = new();
+
+			for (DateTime day = new(2026, 12, 21); day < new DateTime(2028, 2, 1); day = day.AddDays(1))
+			{
+				WeeklyChallenge challenge = WeeklyChallenge.Get(day), next = WeeklyChallenge.Get(day.AddDays(7));
+				Expect(challenge == WeeklyChallenge.Get(day.AddHours(23)) && challenge.ID != next.ID && challenge.Scenario != next.Scenario && challenge.Difficulty is >= 1 and <= 3, $"The challenge of {day:d} is wrong");
+				Expect(day.DayOfWeek == DayOfWeek.Sunday || challenge == WeeklyChallenge.Get(day.AddDays(1)), "It changes in the middle of the week");
+				weeks.Add(challenge.ID);
+			}
+
+			Expect(weeks.Count == 59, $"{weeks.Count} weeks");
+
+			// Two devices get the same game
+			for (int i = 0; i < Scenario.All.Count; i++)
+			{
+				WeeklyChallenge week = WeeklyChallenge.Get(new DateTime(2026, 12, 26).AddDays(i * 7));
+				byte[] one = WriteGame(week.Create().Game), two = WriteGame(week.Create().Game);
+				Console.WriteLine($"         {week.ID}: {week.Scenario.Name}, {week.Nation.Nation}, difficulty {week.Difficulty}");
+				Expect(one.AsSpan().SequenceEqual(two), "The challenge isn't the same for everybody");
+			}
+
+			// Medals
+			GameData rome = CreateRome().Game.GameData;
+			Mission goal = Campaign.Create(Scenario.All[3], rome);
+			goal.Levels = new[] { 7, 8, 9 };
+			Expect(goal.Check(rome)!.Contains("BRONZE") && goal.Check(rome) == null && goal.Medal == 1 && !goal.Ended, "There is no medal");
+			rome.TurnCount = (short)goal.EndTurn;
+			Expect(goal.Check(rome)!.Contains("over") && goal.Ended && goal.Check(rome) == null, "It doesn't end");
+			Expect(MissionResults.GetMedal("Rome and Carthage") == 1 && Campaign.IsOpen(4, MissionResults.Load()), "The medal isn't stored");
+			goal.Medal = 0;
+			MissionResults.Add(goal, 3);
+			Expect(MissionResults.GetMedal("Rome and Carthage") == 1, "A worse game replaces the medal");
+			File.WriteAllText(path, "{\"x\":null");
+			Expect(MissionResults.Load().Count == 0, "A damaged file is a problem");
+			File.Delete(path);
+		}
+
+		private static void TestMissionGame()
+		{
+			EditorDocument document = CreateRome();
+			Mission mission = Campaign.Create(Scenario.All[3], document.Game.GameData);
+
+			mission.Levels = new[] { 1, 50, 60 };
+			mission.EndTurn = document.Game.GameData.TurnCount + 2;
+			document.Game.Mission = mission;
+
+			using RunningGame running = new(document);
+			Expect(running.Game.Mission is Mission stored && stored != mission && stored.EndTurn == mission.EndTurn && stored.Levels.SequenceEqual(mission.Levels), "The goal isn't stored with the game");
+			EndTurn(running);
+			Expect(running.Game.Mission!.Medal == 1 && !running.Game.Mission.Ended && MissionResults.GetMedal(mission.ID) == 1, "There is no medal in the game");
+			EndTurn(running);
+			Expect(running.Game.Mission.Ended, "The goal doesn't end");
+			EndTurn(running);
+			File.Delete(Path.Combine(WorkFolder, "Medals.json"));
+		}
+
 		private static void TestStatistics()
 		{
 			string path = Path.Combine(WorkFolder, "Statistics.json");

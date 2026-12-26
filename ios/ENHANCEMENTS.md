@@ -12,6 +12,7 @@ Everything that isn't a part of the original game has a switch on the page *Enha
 | Automatic settlers | With the order 'Auto' settlers clean, irrigate, mine and build roads on the fields of the cities, the best gain for the time first. They give the same orders as a player, never change the kind of the terrain, and stay away from visible enemies. The game asks again if an enemy is near or nothing is left to do. A touch on the unit takes over |
 | Chance to win | Shown before an attack of the player, who can still cancel. Not with several people, because it would show the defenders of a city |
 | Vibration | After battles and captured cities of the player, only on the iPhone |
+| Campaign and weekly challenge | The eight scenarios one after the other, each with a goal in a limited time and three medals. A medal opens the next one, and the scenarios can still be played freely. The challenge of the week follows from the date alone: the same scenario, nation and difficulty for everybody, so points can be compared without a server. The goal is stored with the game, and the button 'Goal' shows how far it is |
 | Statistics of all games | Every game the player finishes alone, with its result, rating, cities, wonders and advances, in `Documents/Statistics.json` |
 
 ## Backup
@@ -43,6 +44,7 @@ The rules, the build queues and the automatic settlers are written after the end
 | `src/Game/Enhancements/Enhancements.cs` | The list with the texts, and the setting in `Documents/Enhancements.json` |
 | `src/Game/Enhancements/Assistant.cs` | The city list and the check of the turn |
 | `src/Game/Enhancements/AutoSettlers.cs` | Which work the settlers choose |
+| `src/Game/Enhancements/Missions.cs` | Goals, medals and the challenge of the week |
 | `src/Game/Enhancements/Guide.cs` | The tips and when they appear |
 | `src/Game/Enhancements/BattleOdds.cs` | The chance of an attack |
 | `src/Game/Enhancements/BuildQueue.cs`, `GameRules.cs` | The queues and the house rules |
@@ -56,5 +58,5 @@ The rules, the build queues and the automatic settlers are written after the end
 
 1. Multiplayer: immediate notifications, reminders, teams, spectators
 2. Better computer players
-3. Film of the whole game, campaign, challenge
+3. Film of the whole game
 4. VoiceOver

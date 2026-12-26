@@ -347,6 +347,11 @@ namespace OpenCiv1
 				}
 			}
 
+			if (this.parent.Mission != null && this.parent.Multiplayer == null && this.parent.Mission.Check(this.parent.GameData) is string missionNews)
+			{
+				this.parent.News.F21_0000_0000_ShowNews(-1, missionNews);
+			}
+
 			int turnsLeft = this.parent.Rules.GetEndTurn() - this.parent.GameData.TurnCount;
 			bool turnLimitReached = this.parent.Rules.TurnLimit > 0 && turnsLeft == 0;
 

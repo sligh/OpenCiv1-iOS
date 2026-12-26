@@ -20,6 +20,7 @@ namespace OpenCiv1.Enhancements
 		public List<BuildQueue>? Queues { get; set; }
 		/// <summary>Automatic settlers, the number of the player times 128 plus the one of the unit</summary>
 		public List<int>? Settlers { get; set; }
+		public Mission? Mission { get; set; }
 
 		public static void Write(Stream stream, OpenCiv1Game game)
 		{
@@ -27,10 +28,10 @@ namespace OpenCiv1.Enhancements
 
 			List<int> settlers = game.AutoSettlers.GetAll();
 
-			if (game.Rules.IsOriginal() && queues.Count == 0 && settlers.Count == 0)
+			if (game.Rules.IsOriginal() && queues.Count == 0 && settlers.Count == 0 && game.Mission == null)
 				return;
 
-			byte[] data = JsonSerializer.SerializeToUtf8Bytes(new SaveExtension { Rules = game.Rules.IsOriginal() ? null : game.Rules, Queues = (queues.Count == 0) ? null : queues, Settlers = (settlers.Count == 0) ? null : settlers });
+			byte[] data = JsonSerializer.SerializeToUtf8Bytes(new SaveExtension { Rules = game.Rules.IsOriginal() ? null : game.Rules, Queues = (queues.Count == 0) ? null : queues, Settlers = (settlers.Count == 0) ? null : settlers, Mission = game.Mission });
 			byte[] length = new byte[4];
 
 			BinaryPrimitives.WriteInt32LittleEndian(length, data.Length);
@@ -48,6 +49,7 @@ namespace OpenCiv1.Enhancements
 			game.Rules = extension?.Rules ?? new();
 			game.BuildQueues.SetAll(extension?.Queues);
 			game.AutoSettlers.SetAll(extension?.Settlers);
+			game.Mission = extension?.Mission;
 		}
 
 		/// <summary>
@@ -93,6 +95,7 @@ namespace OpenCiv1.Enhancements
 				throw new InvalidDataException("This game needs a newer version of the app.");
 
 			extension.Rules?.Validate();
+			extension.Mission?.Validate();
 
 			return extension;
 		}

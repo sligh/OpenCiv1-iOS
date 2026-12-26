@@ -72,7 +72,14 @@ namespace OpenCiv1.UI
 		{
 			this.showPage = ShowList;
 
-			List<Control> controls = new() { EditorUi.Heading("Scenarios") };
+			List<Control> controls = new();
+
+			if (EnhancementSettings.IsOn(Enhancement.Campaign))
+			{
+				AddCampaign(controls);
+			}
+
+			controls.Add(EditorUi.Heading("Scenarios"));
 
 			foreach (Scenario scenario in Scenario.All)
 			{
@@ -124,8 +131,63 @@ namespace OpenCiv1.UI
 			}
 		}
 
+		#region Campaign
+		private static string DescribeMedal(int medal) => (medal > 0) ? $"{Mission.MedalNames[medal]} medal" : "No medal yet";
+
+		private void AddCampaign(List<Control> controls)
+		{
+			Dictionary<string, MissionResult> results = MissionResults.Load();
+			WeeklyChallenge week = WeeklyChallenge.Get(DateTime.Now);
+			string best = results.TryGetValue(week.ID, out MissionResult? result) ? $"Your best: {result.Value} points{(result.Medal > 0 ? $", {Mission.MedalNames[result.Medal].ToLowerInvariant()}" : "")}" : "Not played yet";
+
+			controls.Add(EditorUi.Heading("Challenge of the week"));
+			controls.Add(EditorUi.ListItem($"{week.Scenario.Name}, {week.Nation.Nation}", $"{EditorFiles.DifficultyNames[week.Difficulty]}. {best}", () => OpenWeek(week)));
+			controls.Add(EditorUi.Heading($"Campaign, {Scenario.All.Count(scenario => results.TryGetValue(scenario.Name, out MissionResult? item) && item.Medal > 0)} of {Scenario.All.Count} medals"));
+
+			for (int i = 0; i < Scenario.All.Count; i++)
+			{
+				Scenario scenario = Scenario.All[i];
+
+				if (Campaign.IsOpen(i, results))
+				{
+					controls.Add(EditorUi.ListItem($"{i + 1}. {scenario.Name}", DescribeMedal(results.TryGetValue(scenario.Name, out result) ? Math.Clamp(result.Medal, 0, 3) : 0), () => OpenScenario(scenario, true)));
+				}
+				else
+				{
+					controls.Add(EditorUi.Text($"{i + 1}. {scenario.Name}, opens with a medal in number {i}"));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Nothing can be chosen, so everybody has the same game
+		/// </summary>
+		private void OpenWeek(WeeklyChallenge week) => Try(() =>
+		{
+			EditorDocument document = week.Create();
+			Control picture = CreatePicture(document);
+			string goal = document.Game.Mission!.DescribeGoal();
+
+			void Show()
+			{
+				(picture.Parent as Panel)?.Children.Remove(picture);
+				ShowPage("Challenge of the week", "Back", ShowList, new Control[]
+				{
+					picture,
+					EditorUi.Text($"{week.Scenario.Name}, as the {week.Nation.Nation}, {EditorFiles.DifficultyNames[week.Difficulty]}. {week.Scenario.Summary}"),
+					EditorUi.Text($"Your goal in 50 turns: {goal}. People count 2 points, cities 5, advances 3 and wonders 20."),
+					EditorUi.Text("Everybody has the same world, nation and difficulty this week, and the original rules. Compare your points with your friends. The next challenge comes on Monday."),
+					EditorUi.Button("Start", () => Try(() => this.playGame(week.Create().CreateStartupGame())), EditorUi.AccentBrush)
+				});
+			}
+
+			this.showPage = Show;
+			Show();
+		});
+		#endregion
+
 		#region Included scenarios
-		private void OpenScenario(Scenario scenario)
+		private void OpenScenario(Scenario scenario, bool campaign = false)
 		{
 			this.nationalityID = scenario.Nations[0].NationalityID;
 			this.difficulty = scenario.DefaultDifficulty;
@@ -133,12 +195,12 @@ namespace OpenCiv1.UI
 			{
 				Control picture = CreatePicture(scenario.Create(new[] { new MultiplayerPlayerSetup { NationalityID = this.nationalityID } }, this.difficulty));
 
-				this.showPage = () => ShowScenario(scenario, picture);
-				ShowScenario(scenario, picture);
+				this.showPage = () => ShowScenario(scenario, picture, campaign);
+				ShowScenario(scenario, picture, campaign);
 			});
 		}
 
-		private void ShowScenario(Scenario scenario, Control picture)
+		private void ShowScenario(Scenario scenario, Control picture, bool campaign)
 		{
 			// The picture is used again when the page is rebuilt
 			(picture.Parent as Panel)?.Children.Remove(picture);
@@ -153,7 +215,7 @@ namespace OpenCiv1.UI
 			}
 
 			ShowNote();
-			ShowPage(scenario.Name, "Back", ShowList, new Control[]
+			List<Control> controls = new()
 			{
 				picture,
 				EditorUi.Text(scenario.Description),
@@ -164,15 +226,34 @@ namespace OpenCiv1.UI
 				EditorUi.LiveTextInput("Your name", this.leaderName, MultiplayerGame.MaximumNameLength, value => this.leaderName = value),
 				EditorUi.Select("Difficulty", EditorFiles.DifficultyNames.Select((name, i) => (i, name)).ToList(), this.difficulty, value => this.difficulty = value),
 				EditorUi.Text(RulesControls.Describe(GameRules.LoadForNewGames())),
-				EditorUi.Button("Start", () => Try(() => StartScenario(scenario)), EditorUi.AccentBrush),
-				EditorUi.Heading("With others"),
-				EditorUi.Button("Together on this device", () => this.playWithOthers(scenario, this.nationalityID, false)),
-				EditorUi.Button("Online, each on an own device", () => this.playWithOthers(scenario, this.nationalityID, true))
-			});
+				EditorUi.Button("Start", () => Try(() => StartScenario(scenario, campaign)), EditorUi.AccentBrush)
+			};
+
+			if (campaign)
+			{
+				controls.Insert(2, EditorUi.Text($"Campaign: {Campaign.DescribeGoal(scenario)} {DescribeMedal(MissionResults.GetMedal(scenario.Name))}."));
+			}
+			else
+			{
+				controls.Add(EditorUi.Heading("With others"));
+				controls.Add(EditorUi.Button("Together on this device", () => this.playWithOthers(scenario, this.nationalityID, false)));
+				controls.Add(EditorUi.Button("Online, each on an own device", () => this.playWithOthers(scenario, this.nationalityID, true)));
+			}
+
+			ShowPage(scenario.Name, "Back", ShowList, controls);
 		}
 
-		private void StartScenario(Scenario scenario) =>
-			StartNew(scenario.Create(new[] { new MultiplayerPlayerSetup { NationalityID = this.nationalityID, Name = this.leaderName } }, this.difficulty));
+		private void StartScenario(Scenario scenario, bool campaign)
+		{
+			EditorDocument document = scenario.Create(new[] { new MultiplayerPlayerSetup { NationalityID = this.nationalityID, Name = this.leaderName } }, this.difficulty);
+
+			if (campaign)
+			{
+				document.Game.Mission = Campaign.Create(scenario, document.Game.GameData);
+			}
+
+			StartNew(document);
+		}
 
 		/// <summary>
 		/// The house rules for new games also count for scenarios, but not if the scenario has its own

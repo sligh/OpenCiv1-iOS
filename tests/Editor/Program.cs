@@ -135,6 +135,8 @@ namespace OpenCiv1.Tests
 				Run("open city", TestOpenCity);
 				Run("rules in the name", TestRulesInName);
 				Run("automatic settlers", TestAutoSettlers);
+				Run("campaign", TestCampaign);
+				Run("campaign: a game", TestMissionGame);
 				Run("map to zoom", TestWorldMap);
 				Run("rules: saved games", TestSaveExtension);
 				Run("rules: build queue", TestBuildQueue);

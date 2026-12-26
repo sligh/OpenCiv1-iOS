@@ -214,6 +214,11 @@ namespace OpenCiv1
 		public BuildQueues BuildQueues { get; }
 
 		/// <summary>
+		/// The goal of a campaign or a weekly challenge, null in other games
+		/// </summary>
+		public Mission? Mission = null;
+
+		/// <summary>
 		/// The settlers who work without orders
 		/// </summary>
 		public AutoSettlers AutoSettlers { get; }

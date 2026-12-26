@@ -16,7 +16,8 @@ namespace OpenCiv1.Enhancements
 		WorldMap,
 		Statistics,
 		Guide,
-		AutoSettlers
+		AutoSettlers,
+		Campaign
 	}
 
 	public record EnhancementInfo(Enhancement Enhancement, string Name, string Description);
@@ -37,6 +38,7 @@ namespace OpenCiv1.Enhancements
 			new(Enhancement.AutoSettlers, "Automatic settlers", "With 'Auto' settlers irrigate, mine and build roads around your cities by themselves, like you could do it. They ask again when an enemy is near or nothing is left to do. Tap one to take over."),
 			new(Enhancement.AttackOdds, "Chance to win", "Shows your chance before you attack, and you can still cancel. Not in games with several people."),
 			new(Enhancement.Vibration, "Vibration", "The iPhone vibrates after your battles and when a city is captured. The iPad can't vibrate."),
+			new(Enhancement.Campaign, "Campaign and weekly challenge", "The scenarios one after the other, with a goal and medals, and a new challenge every week that's the same for everybody. You find them in 'Scenarios & Saves'."),
 			new(Enhancement.Statistics, "Statistics of all games", "Remembers every game you finish alone, not only the best six like the hall of fame. You find the list on this page.")
 		};
 

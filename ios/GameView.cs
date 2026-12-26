@@ -407,7 +407,9 @@ namespace OpenCiv1.UI
 		private void ShowEnhancements()
 		{
 			CancelTouch();
-			this.enhancements.Open(this.started ? "Game" : "Start", this.started ? this.game?.Rules : null);
+			this.enhancements.Open(this.started ? "Game" : "Start", this.started ? this.game?.Rules : null,
+				// Only while the game waits, so nothing changes at the same time
+				(this.started && this.game is { Mission: Mission mission, OrdersUnitID: >= 0 } game) ? mission.DescribeProgress(game.GameData) : "");
 			this.enhancements.IsVisible = true;
 		}
 
@@ -1487,6 +1489,11 @@ namespace OpenCiv1.UI
 					this.orderButtons.Children.Add(CreateButton("City list", buttonBrush, () => ShowCityList(false)));
 				}
 
+				if (this.game?.Mission != null && HasRoom())
+				{
+					this.orderButtons.Children.Add(CreateButton("Goal", buttonBrush, ShowEnhancements));
+				}
+
 				if (HasRoom())
 				{
 					this.orderButtons.Children.Add(CreateButton("Plan", buttonBrush, ShowGameResearch));
@@ -1512,7 +1519,7 @@ namespace OpenCiv1.UI
 				}
 
 				this.orderButtons.Children.Add(CreateButton("Plan", buttonBrush, ShowGameResearch));
-				this.orderButtons.Children.Add(CreateButton("Settings", buttonBrush, ShowEnhancements));
+				this.orderButtons.Children.Add(CreateButton((this.game?.Mission != null) ? "Goal" : "Settings", buttonBrush, ShowEnhancements));
 			}
 			else
 			{

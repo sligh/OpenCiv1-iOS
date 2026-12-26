@@ -69,9 +69,10 @@ namespace OpenCiv1.Scenarios
 		/// Makes the game
 		/// </summary>
 		/// <param name="players">The people. The computer plays the other civilizations</param>
-		public EditorDocument Create(IReadOnlyList<MultiplayerPlayerSetup> players, int difficulty)
+		/// <param name="seed">Makes the same game each time, on every device</param>
+		public EditorDocument Create(IReadOnlyList<MultiplayerPlayerSetup> players, int difficulty, int? seed = null)
 		{
-			Random random = new();
+			Random random = seed is int value ? new(value) : new();
 			List<ScenarioNation> nations = new();
 
 			foreach (MultiplayerPlayerSetup player in players)
@@ -96,6 +97,11 @@ namespace OpenCiv1.Scenarios
 			}
 
 			EditorDocument document = EditorDocument.NewGame(ReadMap(this.Map), this.Seed);
+
+			if (seed != null)
+			{
+				document.Game.GameData.NextPlayerHistoryRankingTurn = (short)random.Next(50);
+			}
 
 			document.Name = this.Name;
 			document.Description = this.Summary;
