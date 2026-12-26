@@ -3,6 +3,8 @@ using OpenCiv1.Graphics;
 using OpenCiv1.Multiplayer;
 using OpenCiv1.Scenarios;
 using System.Diagnostics;
+using OpenCiv1.Enhancements;
+using System.Text;
 
 namespace OpenCiv1.Tests
 {
@@ -64,6 +66,7 @@ namespace OpenCiv1.Tests
 					Run("replaced player", TestReplacedPlayer);
 					Run("elimination and victory", TestElimination);
 					Run("games on this device", TestLocalEntry);
+					Run("house rules", TestHouseRules);
 					Run("moves of the others", TestMoves);
 					Run("staying in the game", TestStaying);
 					Run("online rules", TestOnlineRules);
@@ -753,6 +756,48 @@ namespace OpenCiv1.Tests
 			// The device records the saves, the entry must get them too
 			Expect(!device.Press(keys, () => false, 40) && device.Finished, "The game doesn't end");
 			device.Stop();
+		}
+
+		private static void TestHouseRules()
+		{
+			GameRules rules = new() { TurnLimit = 2, PeaceTurns = 20, NoNuclearWeapons = true };
+
+			// The limit ends the game for everybody
+			MultiplayerEntry local = MultiplayerEntry.Create("Rules");
+			local.SaveEntry();
+			MultiplayerSetup setup = NewSetup(1, 2);
+			setup.Rules = rules;
+			Device device = new(local.CreateLocalSession(setup));
+			Expect(!device.Press(new[] { 0xd, 0x20, 0x1b }, () => false, 60) && device.Finished, "The game doesn't end");
+			device.Stop();
+			MultiplayerInfo info = device.Saves[^1].Info;
+			Expect(info.Finished && info.Turn == 2 && info.Result.Contains("2 turns"), $"Turn {info.Turn}: {info.Result}");
+			Expect(Encoding.ASCII.GetString(device.LastFile, 0, 8) == "OCIVMP02", "Older versions would play without the rules");
+			local.Delete();
+
+			// The rules of the host reach the others, also with a scenario
+			using TestServer server = new();
+
+			foreach (Scenario? scenario in new Scenario?[] { null, Scenario.All[0] })
+			{
+				int[] nations = scenario?.Nations.Select(nation => nation.NationalityID).Take(2).ToArray() ?? new[] { 3, 9 };
+				setup = NewSetup(nations[0]);
+				setup.Rules = new GameRules { PeaceTurns = 40 };
+				MultiplayerEntry host = MultiplayerEntry.CreateOnlineAsync(server.Address, setup, scenario?.MapName ?? "Random", "").Result;
+				MultiplayerEntry guest = MultiplayerEntry.JoinAsync(server.Address, host.Code, "Ben", nations[1]).Result;
+
+				host.RefreshAsync().Wait();
+				host = MultiplayerEntry.List().Single(item => item.Folder == host.Folder);
+				Finish(host.CreateStartSession(), idleKeys);
+				host.RefreshAsync().Wait();
+				guest.RefreshAsync().Wait();
+
+				OpenCiv1Game game = NewEngine();
+				MultiplayerState.Load(game, new OnlineClient(server.Address).GetFileAsync(guest.Code, guest.Key, guest.State!.Version).Result);
+				Expect(game.Rules.PeaceTurns == 40 && game.Rules.GetPeaceTurnsLeft(game.GameData.TurnCount) == 40, "The guest has other rules");
+				host.Delete();
+				guest.Delete();
+			}
 		}
 
 		private static void TestLocalEntry()

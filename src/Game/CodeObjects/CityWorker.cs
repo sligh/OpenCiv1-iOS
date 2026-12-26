@@ -751,6 +751,11 @@ namespace OpenCiv1
 
 					city.ShieldsCount += (short)newShields;
 
+					// For the build queue
+					bool productionFinished = city.ShieldsCount >= difficultyProductionRatio * ((city.CurrentProductionID >= 0) ?
+						this.parent.GameData.Units[city.CurrentProductionID].Cost : this.parent.GameData.GetImprovementType(-city.CurrentProductionID).Cost);
+					int openCity = this.parent.Var_b1e8;
+
 					if (city.CurrentProductionID >= 0)
 					{
 						if ((this.parent.GameData.Units[city.CurrentProductionID].Cost * difficultyProductionRatio) <= city.ShieldsCount)
@@ -1143,7 +1148,13 @@ namespace OpenCiv1
 						}
 					}
 
-					if ((this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID && (city.Status & CityStatusEnum.AutoProduction) != CityStatusEnum.None) &&
+					// The queue continues without opening the city, except for something else that has happened in it
+					if (productionFinished && this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID && this.parent.BuildQueues.Advance(cityID))
+					{
+						this.parent.Var_b1e8 = openCity;
+						this.parent.Var_aa_Screen0_Rectangle.FontID = 2;
+					}
+					else if ((this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID && (city.Status & CityStatusEnum.AutoProduction) != CityStatusEnum.None) &&
 						(city.ShieldsCount == 0 || (city.CurrentProductionID < 0 && newShields == -1)))
 					{
 						// Instruction address 0x1d12:0x2262, size: 5
@@ -3606,6 +3617,29 @@ namespace OpenCiv1
 			return 0;
 		}
 
+		// If set, the function below only makes the list
+		private int[]? productionChoices = null;
+		private bool listProductionChoices = false;
+
+		/// <summary>
+		/// Everything the menu of the city would offer
+		/// </summary>
+		public int[] GetProductionChoices(int playerID, int cityID)
+		{
+			this.listProductionChoices = true;
+
+			try
+			{
+				F0_1ade_0421_SelectCityProduction(playerID, cityID);
+
+				return this.productionChoices!;
+			}
+			finally
+			{
+				this.listProductionChoices = false;
+			}
+		}
+
 		/// <summary>
 		/// Selects city production (!!! needs further refinement)
 		/// </summary>
@@ -3640,7 +3674,7 @@ namespace OpenCiv1
 					// Units
 					for (int i = 0; i < 28; i++)
 					{
-						if (i != (int)UnitTypeEnum.Nuclear || (this.parent.GameData.WonderCityID[(int)WonderEnum.ManhattanProject] != -1 &&
+						if (i != (int)UnitTypeEnum.Nuclear || (!this.parent.Rules.NoNuclearWeapons && this.parent.GameData.WonderCityID[(int)WonderEnum.ManhattanProject] != -1 &&
 							this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.NuclearFission)))
 						{
 							if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.Units[i].RequiredTechnology) &&
@@ -3748,7 +3782,7 @@ namespace OpenCiv1
 				{
 					// Instruction address 0x1ade:0x0846, size: 3
 					if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.GetImprovementType(i).RequiredDiscovery) &&
-						this.parent.GameData.WonderCityID[i - 24] == -1)
+						this.parent.GameData.WonderCityID[i - 24] == -1 && (i != 41 || !this.parent.Rules.NoNuclearWeapons))
 					{
 						if (this.parent.GameData.GetImprovementType(i).ObsoletesAfterDiscovery != TechnologyAdvanceEnum.None &&
 							(this.parent.GameData.TechnologyFirstDiscoveredBy[(int)this.parent.GameData.GetImprovementType(i).ObsoletesAfterDiscovery] & 7) != 0)
@@ -3765,6 +3799,12 @@ namespace OpenCiv1
 
 						buildListCount++;
 					}
+				}
+
+				if (this.listProductionChoices)
+				{
+					this.productionChoices = buildIDList[1..buildListCount];
+					return city.CurrentProductionID;
 				}
 
 				if (playerID == this.parent.GameData.HumanPlayerID &&

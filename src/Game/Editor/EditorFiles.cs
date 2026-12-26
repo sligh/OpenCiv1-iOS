@@ -1,3 +1,4 @@
+using OpenCiv1.Enhancements;
 using System.Text;
 
 namespace OpenCiv1.Editor
@@ -36,6 +37,9 @@ namespace OpenCiv1.Editor
 	public static class EditorFiles
 	{
 		public const int SaveLength = 37856;
+
+		/// <summary>Enhanced games have more data at the end</summary>
+		public static bool IsSaveLength(long length) => length >= SaveLength && length <= SaveLength + SaveExtension.MaximumLength;
 
 		private const int BackupCount = 30;
 
@@ -232,7 +236,7 @@ namespace OpenCiv1.Editor
 			{
 				using FileStream stream = new(path, FileMode.Open, FileAccess.Read);
 
-				if (stream.Length != SaveLength)
+				if (!IsSaveLength(stream.Length))
 					return "Not a valid saved game";
 
 				short turn = LoadAndSave.ReadInt16(stream);

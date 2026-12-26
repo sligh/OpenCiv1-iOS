@@ -121,9 +121,15 @@ namespace OpenCiv1.Tests
 					Run($"city list {file.Title}", () => TestCityOverview(file));
 				}
 
+				Run("fingerprint", TestFingerprint);
 				Run("same game with enhancements", TestSameGame);
 				Run("enhancements: disorder", TestDisorder);
 				Run("enhancements: attack", TestAttackQuestion);
+				Run("rules: saved games", TestSaveExtension);
+				Run("rules: build queue", TestBuildQueue);
+				Run("rules: no nuclear weapons", TestNoNuclearWeapons);
+				Run("rules: peace", TestPeace);
+				Run("rules: turn limit", TestTurnLimit);
 				Run("sharing", () => TestSharing(save));
 				Run("damaged shared files", () => TestDamagedSharing(save));
 			}

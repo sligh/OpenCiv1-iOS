@@ -1,4 +1,5 @@
 using OpenCiv1.Editor;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Scenarios;
 using System.Text.Json;
 
@@ -22,6 +23,8 @@ namespace OpenCiv1.Multiplayer
 		public int PlayerID { get; set; }
 		/// <summary>The map of a new online game, only on the device that creates the world</summary>
 		public string MapPath { get; set; } = "";
+		/// <summary>The same for the rules, later they are a part of the game</summary>
+		public GameRules Rules { get; set; } = new();
 		/// <summary>The version of the server game.bin or outbox.bin was made from, 0 for a new world</summary>
 		public int Version { get; set; }
 		/// <summary>The players of the lobby the new world was created for</summary>
@@ -155,17 +158,17 @@ namespace OpenCiv1.Multiplayer
 			MultiplayerPlayerSetup player = setup.Players[0];
 			(OnlineState state, string key) = await new OnlineClient(address).CreateAsync(setup.Name, setup.DifficultyLevel, setup.CivilizationCount, mapName, player.Name, player.NationalityID, password).ConfigureAwait(false);
 
-			return Add(address, state, key, mapPath, password);
+			return Add(address, state, key, mapPath, password, setup.Rules);
 		}
 
 		public static async Task<MultiplayerEntry> JoinAsync(string address, string code, string name, int nationalityID, string password = "")
 		{
 			(OnlineState state, string key) = await new OnlineClient(address).JoinAsync(code, name, nationalityID, password).ConfigureAwait(false);
 
-			return Add(address, state, key, "", password);
+			return Add(address, state, key, "", password, new());
 		}
 
-		private static MultiplayerEntry Add(string address, OnlineState state, string key, string mapPath, string password)
+		private static MultiplayerEntry Add(string address, OnlineState state, string key, string mapPath, string password, GameRules rules)
 		{
 			MultiplayerEntry entry = Create(state.Name);
 
@@ -173,6 +176,7 @@ namespace OpenCiv1.Multiplayer
 			entry.Code = state.Code;
 			entry.Key = key;
 			entry.MapPath = mapPath;
+			entry.Rules = rules;
 			entry.Password = password;
 			entry.PlayerID = state.You?.Id ?? 0;
 			entry.State = state;
@@ -310,6 +314,7 @@ namespace OpenCiv1.Multiplayer
 				Setup = new MultiplayerSetup
 				{
 					Name = state.Name,
+					Rules = this.Rules,
 					DifficultyLevel = state.Difficulty,
 					CivilizationCount = Math.Max(state.Civilizations, state.Players.Count),
 					Scenario = scenario,

@@ -203,6 +203,8 @@ namespace OpenCiv1.Multiplayer
 		public const int MapHeight = 50;
 
 		private static readonly byte[] fileID = Encoding.ASCII.GetBytes("OCIVMP01");
+		// Older versions of the app don't know the rules, and must not play such a game
+		private static readonly byte[] fileIDWithRules = Encoding.ASCII.GetBytes("OCIVMP02");
 		private const int MaximumFileSize = 4 * 1024 * 1024;
 		private const int MaximumReports = 200;
 		private const int MaximumMoves = 500;
@@ -279,7 +281,7 @@ namespace OpenCiv1.Multiplayer
 			this.Info.Turn = data.TurnCount;
 			this.Info.Year = data.Year;
 
-			stream.Write(fileID);
+			stream.Write(game.Rules.IsOriginal() ? fileID : fileIDWithRules);
 
 			using (BinaryWriter writer = new(stream, Encoding.UTF8, true))
 			{
@@ -523,7 +525,9 @@ namespace OpenCiv1.Multiplayer
 		{
 			using BinaryReader reader = new(stream, Encoding.UTF8, true);
 
-			if (!reader.ReadBytes(fileID.Length).AsSpan().SequenceEqual(fileID))
+			byte[] id = reader.ReadBytes(fileID.Length);
+
+			if (!id.AsSpan().SequenceEqual(fileID) && !id.AsSpan().SequenceEqual(fileIDWithRules))
 				throw new InvalidDataException("This is not a multiplayer game of this version.");
 
 			this.Info.Name = reader.ReadString();

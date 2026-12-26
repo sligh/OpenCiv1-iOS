@@ -69,6 +69,7 @@ namespace OpenCiv1.Multiplayer
 			if (this.session.Setup is { Scenario: not null } scenarioSetup)
 			{
 				LoadGame(scenarioSetup.Scenario.CreateMultiplayer(scenarioSetup), Array.Empty<int>());
+				this.parent.Rules = scenarioSetup.Rules.StartAt(this.Data.TurnCount);
 				this.Data.PlayerFlags = this.HumanFlags;
 
 				return false;
@@ -158,6 +159,7 @@ namespace OpenCiv1.Multiplayer
 			}
 
 			this.parent.StartGameMenu.InitCommonGameData();
+			this.parent.Rules = setup.Rules.StartAt(data.TurnCount);
 
 			data.ActiveCivilizations = (short)(activePlayers | 1);
 			data.AIOpponentCount = (short)(civilizationCount - 1);
@@ -692,6 +694,12 @@ namespace OpenCiv1.Multiplayer
 					this.parent.News.F21_0000_0000_ShowNews(-1, $"The game ends in {2100 - (20 * this.Data.DifficultyLevel)}.\n");
 				}
 
+				if (this.parent.Rules.TurnLimit > 0 && this.parent.Rules.GetEndTurn() - this.Data.TurnCount is > 0 and <= 10)
+				{
+					int turnsLeft = this.parent.Rules.GetEndTurn() - this.Data.TurnCount;
+					this.parent.News.F21_0000_0000_ShowNews(-1, (turnsLeft == 1) ? "This is the last turn.\n" : $"The game ends in\n{turnsLeft} turns.\n");
+				}
+
 				ShowMeetings(playerID);
 				ShowProposals(playerID);
 				VisitCities(playerID);
@@ -914,6 +922,12 @@ namespace OpenCiv1.Multiplayer
 				{
 					winnerID = active.MaxBy(id => this.Players[id].Ranking);
 					result = $"The game ends after 6000 years.\n{GetLeaderName(winnerID)}\nleads the strongest civilization.";
+				}
+
+				if (winnerID == -1 && this.parent.Rules.TurnLimit > 0 && data.TurnCount >= this.parent.Rules.GetEndTurn())
+				{
+					winnerID = active.MaxBy(id => this.Players[id].Ranking);
+					result = $"The {this.parent.Rules.TurnLimit} turns of this game are over.\n{GetLeaderName(winnerID)}\nleads the strongest civilization.";
 				}
 
 				if (winnerID == -1 && !this.Humans.Any())

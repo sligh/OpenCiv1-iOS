@@ -1,4 +1,5 @@
 using OpenCiv1.Editor;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Scenarios;
 using System.Collections.Concurrent;
 
@@ -32,6 +33,7 @@ namespace OpenCiv1.Multiplayer
 		/// <summary>A prepared world instead of a new one</summary>
 		public Scenario? Scenario = null;
 		public List<MultiplayerPlayerSetup> Players = new();
+		public GameRules Rules = new();
 	}
 
 	/// <summary>

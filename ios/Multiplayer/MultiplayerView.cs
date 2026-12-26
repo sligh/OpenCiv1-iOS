@@ -5,6 +5,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using OpenCiv1.Editor;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Multiplayer;
 using OpenCiv1.Scenarios;
 
@@ -411,7 +412,7 @@ namespace OpenCiv1.UI
 			this.setupOnline = online;
 			this.map = randomMap;
 			this.nationsChosen = false;
-			this.setup = new MultiplayerSetup { Name = online ? "Online game" : "Our game" };
+			this.setup = new MultiplayerSetup { Name = online ? "Online game" : "Our game", Rules = GameRules.LoadForNewGames() };
 			this.setupPassword = (Password.Length > 0) ? Password : SuggestPassword();
 			AddPlayer(PlayerName);
 
@@ -584,6 +585,8 @@ namespace OpenCiv1.UI
 				controls.Add(EditorUi.Select("Civilizations", Enumerable.Range(minimum, 8 - minimum).Select(count => (count, count.ToString())).ToList(), setup.CivilizationCount, value => setup.CivilizationCount = value));
 			}
 
+			controls.Add(EditorUi.Heading("House rules"));
+			controls.AddRange(RulesControls.Create(setup.Rules, ShowSetupPage));
 			controls.Add(EditorUi.Text(this.setupOnline ?
 				"The computer plays the civilizations nobody has joined. You start the game when everybody is there." :
 				"The computer plays the civilizations without a person."));

@@ -1720,6 +1720,34 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The house rule of a peaceful start: no attacks on units and cities of other civilizations
+		/// </summary>
+		private bool IsStoppedByPeace(Unit unit, int playerID, int otherPlayerID, bool isCity)
+		{
+			GameData data = this.parent.GameData;
+
+			// Trade and embassies are still possible
+			if (!this.parent.Rules.IsPeace(data.TurnCount, playerID, otherPlayerID) || (isCity && unit.UnitType is (UnitTypeEnum.Caravan or UnitTypeEnum.Diplomat)))
+				return false;
+
+			unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+
+			if (playerID == data.HumanPlayerID)
+			{
+				int turns = this.parent.Rules.GetPeaceTurnsLeft(data.TurnCount);
+
+				this.parent.MenuBoxDialog.ShowDialog($"Peace is a rule of this game.\nYou can attack in {turns} turn{((turns != 1) ? "s" : "")}.\n", 80, 80);
+			}
+			else
+			{
+				// The computer would try it again
+				unit.RemainingMoves = 0;
+			}
+
+			return true;
+		}
+
+		/// <summary>
 		/// Moves the unit in the desired direction
 		/// </summary>
 		/// <param name="playerID"></param>
@@ -1796,6 +1824,11 @@ namespace OpenCiv1
 
 							return;
 						}
+
+						if (IsStoppedByPeace(unit, playerID, (newActiveUnitID != -1) ? newActiveUnitPlayerID :
+							newImprovements.HasFlag(TerrainImprovementFlagsEnum.City) ? this.parent.MapManagement.GetCityOwner(newX, newY) : playerID,
+							newImprovements.HasFlag(TerrainImprovementFlagsEnum.City)))
+							return;
 
 						// Diplomat or Caravan unit
 						if (unit.UnitType == UnitTypeEnum.Diplomat || unit.UnitType == UnitTypeEnum.Caravan)

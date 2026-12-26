@@ -341,6 +341,14 @@ namespace OpenCiv1
 				}
 			}
 
+			int turnsLeft = this.parent.Rules.GetEndTurn() - this.parent.GameData.TurnCount;
+			bool turnLimitReached = this.parent.Rules.TurnLimit > 0 && turnsLeft == 0;
+
+			if (this.parent.Rules.TurnLimit > 0 && turnsLeft is (10 or 5 or 1))
+			{
+				this.parent.News.F21_0000_0000_ShowNews(-1, $"The game ends in\n{turnsLeft} turn{((turnsLeft != 1) ? "s" : "")}.\n");
+			}
+
 			if (this.parent.GameData.Year >= 2080 - (20 * this.parent.GameData.DifficultyLevel))
 			{
 				this.parent.News.F21_0000_0000_ShowNews(-1,
@@ -348,7 +356,7 @@ namespace OpenCiv1
 			}
 
 			if (playerIDSpaceVictory != -1 || this.parent.Var_b884 != 0 ||
-				this.parent.GameData.Year >= 2100 - (20 * this.parent.GameData.DifficultyLevel))
+				this.parent.GameData.Year >= 2100 - (20 * this.parent.GameData.DifficultyLevel) || turnLimitReached)
 			{
 				if (this.parent.Var_b884 != 0)
 				{
@@ -380,6 +388,11 @@ namespace OpenCiv1
 
 					// Instruction address 0x1238:0x082e, size: 5
 					this.parent.CommonTools.PlayTune(1, 0);
+				}
+
+				else if (turnLimitReached && playerIDSpaceVictory == -1 && this.parent.Var_b884 == 0)
+				{
+					this.parent.News.F21_0000_0000_ShowNews(-1, $"*** GAME OVER ***\nThe {this.parent.Rules.TurnLimit} turns\nof this game are over.\n");
 				}
 
 				if ((this.parent.GameData.SpaceshipFlags & 0x100) == 0)
@@ -529,7 +542,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock("F0_1238_0980()");
 
 			// function body
-			if ((5 - this.parent.GameData.DifficultyLevel) * 30 <= this.parent.GameData.TurnCount)
+			if ((5 - this.parent.GameData.DifficultyLevel) * 30 <= this.parent.GameData.TurnCount && this.parent.Rules.GetPeaceTurnsLeft(this.parent.GameData.TurnCount) == 0)
 			{
 				if (((this.parent.GameData.TurnCount + 1) & 0x7) == 0 &&
 					(this.parent.GameData.TechnologyFirstDiscoveredBy[(int)TechnologyAdvanceEnum.Automobile] & 0x7) == 0)
@@ -1170,7 +1183,7 @@ namespace OpenCiv1
 							if ((wonderID != 17 ||
 									!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID, TechnologyAdvanceEnum.Rocketry) ||
 									this.parent.GameData.Players[playerID].MilitaryPower <= this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].MilitaryPower) &&
-								this.parent.GameData.WonderCityID[wonderID] == -1 &&
+								this.parent.GameData.WonderCityID[wonderID] == -1 && (wonderID != 17 || !this.parent.Rules.NoNuclearWeapons) &&
 								this.parent.GameData.Cities[cityID].ActualSize > this.parent.GameData.Wonders[wonderID].Cost / 10 &&
 								this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.Wonders[wonderID].RequiredDiscovery))
 							{

@@ -1,3 +1,4 @@
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 
 namespace OpenCiv1.Editor
@@ -166,7 +167,7 @@ namespace OpenCiv1.Editor
 			byte[] save = System.IO.File.ReadAllBytes(EditorFiles.GetSavePath(mapPath));
 			GBitmap? map = GBitmap.FromPICFile(mapPath, true);
 
-			if (save.Length != EditorFiles.SaveLength || map == null || map.Width != 320 || map.Height != 200)
+			if (!EditorFiles.IsSaveLength(save.Length) || !SaveExtension.IsValid(save.AsSpan(EditorFiles.SaveLength)) || map == null || map.Width != 320 || map.Height != 200)
 			{
 				throw new EditorException("This is not a valid saved game.");
 			}
@@ -219,7 +220,7 @@ namespace OpenCiv1.Editor
 
 				byte[] save = WriteSave();
 
-				if (save.Length != EditorFiles.SaveLength)
+				if (!EditorFiles.IsSaveLength(save.Length))
 					throw new InvalidDataException($"The saved game has an unexpected length of {save.Length} bytes.");
 
 				EditorFiles.Replace(file.Path, path => this.Data.Map.SaveToPIC(path, false));

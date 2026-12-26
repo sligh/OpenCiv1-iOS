@@ -66,6 +66,12 @@ namespace OpenCiv1
 						this.parent.Var_b276_MenuBoxDisabledOptions |= 0x20;
 					}
 
+					if (this.parent.Rules.IsPeace(this.parent.GameData.TurnCount, diplomatPlayerID, cityPlayerID))
+					{
+						// Only the embassy, a look at the city and the meeting
+						this.parent.Var_b276_MenuBoxDisabledOptions |= 0x1c;
+					}
+
 					// Instruction address 0x0000:0x00d2, size: 5
 					selectedAction = this.parent.MenuBoxDialog.ShowDialog($"{this.parent.GameData.Players[diplomatPlayerID].Nationality} diplomat arrives\nin " +
 						$"{this.parent.Actions.F0_2459_08c6_GetCityName(destinationCityID)}, what would you like to do?\n Establish Embassy\n" +
@@ -76,7 +82,8 @@ namespace OpenCiv1
 					// !!! To Do: The default AI action is to Steal Technology, but we will need to expand that later
 					selectedAction = 2; // + this.oParent.CAPI.RNG.Next(2);
 
-					if (barbariansInvolved || this.parent.GameData.Players[diplomatPlayerID].Diplomacy[cityPlayerID].HasFlag(DiplomacyFlagsEnum.Peace))
+					if (barbariansInvolved || this.parent.GameData.Players[diplomatPlayerID].Diplomacy[cityPlayerID].HasFlag(DiplomacyFlagsEnum.Peace) ||
+						this.parent.Rules.IsPeace(this.parent.GameData.TurnCount, diplomatPlayerID, cityPlayerID))
 					{
 						// Instruction address 0x0000:0x0141, size: 5
 						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);

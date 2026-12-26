@@ -59,6 +59,8 @@ namespace OpenCiv1.UI
 		// Over the start screen or the running game
 		private readonly EnhancementsView enhancements;
 		private readonly CityListView cityList;
+		private readonly QueueView queue;
+		private bool queueWaits = false;
 		private bool cityListWaits = false;
 		private bool cityListProblems = false;
 		// Files from other players, above every other page
@@ -165,10 +167,11 @@ namespace OpenCiv1.UI
 			this.multiplayer = new MultiplayerView(ShowLauncher, StartMultiplayerGame, TurnNotifications.Ask) { IsVisible = false };
 			this.research = new ResearchView(HideResearch) { IsVisible = false };
 			this.enhancements = new EnhancementsView(HideEnhancements) { IsVisible = false };
-			this.cityList = new CityListView(HideCityList, OpenCity) { IsVisible = false };
+			this.cityList = new CityListView(HideCityList, OpenCity, ShowQueue) { IsVisible = false };
+			this.queue = new QueueView(HideQueue, ChangeQueue) { IsVisible = false };
 			this.received = new ReceivedView(HideReceived, PlayReceived) { IsVisible = false };
 
-			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.research, this.cityList, this.enhancements, this.chatPanel, this.received, this.overlay } };
+			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.research, this.cityList, this.queue, this.enhancements, this.chatPanel, this.received, this.overlay } };
 
 			this.longPressTimer = new DispatcherTimer { Interval = LongPressTime };
 			this.longPressTimer.Tick += this.LongPressTimer_Tick;
@@ -389,7 +392,7 @@ namespace OpenCiv1.UI
 		private void ShowEnhancements()
 		{
 			CancelTouch();
-			this.enhancements.Open(this.started ? "Game" : "Start");
+			this.enhancements.Open(this.started ? "Game" : "Start", this.started ? this.game?.Rules : null);
 			this.enhancements.IsVisible = true;
 		}
 
@@ -426,6 +429,33 @@ namespace OpenCiv1.UI
 				this.cityListWaits = false;
 				this.cityList.Show(cities, this.cityListProblems);
 			}
+
+			if (this.queueWaits && this.game?.Assistant.Queue is QueuePage page)
+			{
+				this.queueWaits = false;
+				this.queue.Show(page);
+			}
+		}
+
+		private void ShowQueue(int cityID)
+		{
+			this.queue.Show(null);
+			this.queue.IsVisible = true;
+			ChangeQueue(cityID, null);
+		}
+
+		private void ChangeQueue(int cityID, int[]? items)
+		{
+			this.queueWaits = true;
+			this.game?.Assistant.RequestQueue(cityID, items);
+		}
+
+		private void HideQueue()
+		{
+			this.queueWaits = false;
+			this.queue.IsVisible = false;
+			// It shows the number of items
+			ShowCityList(this.cityListProblems);
 		}
 
 		private void HideCityList()
@@ -558,7 +588,7 @@ namespace OpenCiv1.UI
 
 			try
 			{
-				newGame = new OpenCiv1Game(this) { RecoverySaves = true, StartupMap = this.startupMap, StartupSaveIndex = this.startupSaveIndex, StartupGame = this.startupGame };
+				newGame = new OpenCiv1Game(this) { RecoverySaves = true, NewGameRules = GameRules.LoadForNewGames(), StartupMap = this.startupMap, StartupSaveIndex = this.startupSaveIndex, StartupGame = this.startupGame };
 
 				if (this.multiplayerSession != null)
 				{
@@ -628,6 +658,8 @@ namespace OpenCiv1.UI
 			this.researchChoices = null;
 			this.cityList.IsVisible = false;
 			this.cityListWaits = false;
+			this.queue.IsVisible = false;
+			this.queueWaits = false;
 			this.enhancements.IsVisible = false;
 			HideChat();
 
@@ -1205,7 +1237,7 @@ namespace OpenCiv1.UI
 			}
 
 			int problemCount = (unitID >= 128 && EnhancementSettings.IsOn(Enhancement.TurnCheck)) ? game!.Assistant.ProblemCount : 0;
-			bool cityButton = unitID >= 0 && EnhancementSettings.IsOn(Enhancement.CityList);
+			bool cityButton = unitID >= 0 && (EnhancementSettings.IsOn(Enhancement.CityList) || EnhancementSettings.IsOn(Enhancement.BuildQueue));
 
 			if (problemCount > 0)
 			{

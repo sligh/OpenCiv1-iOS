@@ -23,7 +23,8 @@ namespace OpenCiv1.UI
 		}
 
 		/// <param name="backText">Where the page was opened, 'Start' or 'Game'</param>
-		public void Open(string backText)
+		/// <param name="gameRules">The rules of the running game, they can't be changed any more</param>
+		public void Open(string backText, GameRules? gameRules = null)
 		{
 			int count = EnhancementSettings.All.Count(info => EnhancementSettings.IsOn(info.Enhancement));
 			DockPanel header = new();
@@ -35,19 +36,32 @@ namespace OpenCiv1.UI
 
 			this.list.Children.Clear();
 			this.list.Children.Add(header);
-			this.list.Children.Add(EditorUi.Text((count == 0) ? "Everything is off. You play the original game." : $"{count} of {EnhancementSettings.All.Count} are on. You can change them at any time, also during a game."));
+			this.list.Children.Add(EditorUi.Text((count == 0) ? "Everything is off. The game shows only what the original shows." : $"{count} of {EnhancementSettings.All.Count} are on. You can change them at any time, also during a game."));
 			this.list.Children.Add(EditorUi.Row(
-				EditorUi.Button("Original game", () => { EnhancementSettings.SetAll(false); Open(backText); }, (count == 0) ? EditorUi.AccentBrush : null),
-				EditorUi.Button("Everything on", () => { EnhancementSettings.SetAll(true); Open(backText); }, (count == EnhancementSettings.All.Count) ? EditorUi.AccentBrush : null)));
+				EditorUi.Button("Everything off", () => { EnhancementSettings.SetAll(false); Open(backText, gameRules); }, (count == 0) ? EditorUi.AccentBrush : null),
+				EditorUi.Button("Everything on", () => { EnhancementSettings.SetAll(true); Open(backText, gameRules); }, (count == EnhancementSettings.All.Count) ? EditorUi.AccentBrush : null)));
 			this.list.Children.Add(EditorUi.Heading("Help while you play. The rules stay the same"));
 
 			foreach (EnhancementInfo info in EnhancementSettings.All)
 			{
-				this.list.Children.Add(CreateSwitch(info, backText));
+				this.list.Children.Add(CreateSwitch(info, backText, gameRules));
 			}
+
+			if (gameRules != null)
+			{
+				this.list.Children.Add(EditorUi.Heading("Rules of this game"));
+				this.list.Children.Add(EditorUi.Text(RulesControls.Describe(gameRules) + " They stay the same until the game ends."));
+				return;
+			}
+
+			GameRules rules = GameRules.LoadForNewGames();
+
+			this.list.Children.Add(EditorUi.Heading("House rules for new games"));
+			this.list.Children.Add(EditorUi.Text(RulesControls.Describe(rules) + " You choose them before a game starts. Games you have already started keep their rules."));
+			this.list.Children.AddRange(RulesControls.Create(rules, () => { rules.SaveForNewGames(); Open(backText); }));
 		}
 
-		private Control CreateSwitch(EnhancementInfo info, string backText)
+		private Control CreateSwitch(EnhancementInfo info, string backText, GameRules? gameRules)
 		{
 			bool on = EnhancementSettings.IsOn(info.Enhancement);
 			Border state = new()
@@ -74,7 +88,7 @@ namespace OpenCiv1.UI
 			DockPanel.SetDock(state, Dock.Right);
 
 			// The whole row is the switch
-			Button row = EditorUi.Button(info.Name, () => { EnhancementSettings.Set(info.Enhancement, !on); Open(backText); }, EditorUi.ItemBrush);
+			Button row = EditorUi.Button(info.Name, () => { EnhancementSettings.Set(info.Enhancement, !on); Open(backText, gameRules); }, EditorUi.ItemBrush);
 			row.Content = new DockPanel { Children = { state, text } };
 			row.Height = double.NaN;
 			row.MinHeight = 60;

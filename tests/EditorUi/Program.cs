@@ -87,6 +87,8 @@ namespace OpenCiv1.Tests
 				Run("advances in the game", TestResearchInGame);
 				Run("enhancements", TestEnhancements);
 				Run("city list", TestCityList);
+				Run("build queue", TestQueue);
+				Run("house rules", TestRules);
 				Run("sharing", TestSharing);
 				Run("presence", TestPresence);
 				Run("multiplayer setup", TestMultiplayerSetup);
@@ -975,7 +977,7 @@ namespace OpenCiv1.Tests
 			window.Content = page;
 			page.Open("Start");
 			Update();
-			Expect(HasText("Everything is off. You play the original game."), "The page doesn't say that it's the original game");
+			Expect(HasText("Everything is off. The game shows only what the original shows."), "The page doesn't say that it's the original game");
 			Picture("enhancements off");
 
 			foreach (EnhancementInfo info in EnhancementSettings.All)
@@ -991,7 +993,7 @@ namespace OpenCiv1.Tests
 			Picture("enhancements");
 			Click("Everything on");
 			Expect(EnhancementSettings.All.All(info => EnhancementSettings.IsOn(info.Enhancement)), "Not everything is on");
-			Click("Original game");
+			Click("Everything off");
 			Expect(EnhancementSettings.All.All(info => !EnhancementSettings.IsOn(info.Enhancement)), "Not everything is off");
 
 			window.Width = 390;
@@ -1006,7 +1008,7 @@ namespace OpenCiv1.Tests
 		{
 			bool closed = false;
 			int opened = -1;
-			CityListView page = new(() => closed = true, cityID => opened = cityID);
+			CityListView page = new(() => closed = true, cityID => opened = cityID, _ => { });
 			double width = window.Width;
 			Scenario scenario = Scenario.All.First(item => item.Name == "Rome and Carthage");
 			EditorDocument document = scenario.Create(new MultiplayerPlayerSetup[] { new() { NationalityID = scenario.Nations[0].NationalityID, Name = "Anna" } }, 4);
@@ -1045,6 +1047,92 @@ namespace OpenCiv1.Tests
 			Expect(opened == good.ID, "The wrong city opens");
 			Click("‹ Game");
 			Expect(closed, "The page doesn't close");
+		}
+
+		private static void TestQueue()
+		{
+			Scenario scenario = Scenario.All.First(item => item.Name == "Rome and Carthage");
+			OpenCiv1Game game = scenario.Create(new MultiplayerPlayerSetup[] { new() { NationalityID = scenario.Nations[0].NationalityID, Name = "Anna" } }, 2).Game;
+			int cityID = game.Assistant.GetCities(game.GameData.HumanPlayerID).First(city => city.Name == "Rome").ID, asked = -1;
+			double width = window.Width;
+			bool closed = false;
+			QueueView page = null!;
+			page = new(() => closed = true, (id, items) => { game.BuildQueues.Set(id, items); page.Show(game.BuildQueues.GetPage(id)); });
+			int[] Items() => game.BuildQueues.Get(cityID).ToArray();
+			BuildItem[] choices = game.BuildQueues.GetPage(cityID).Choices.ToArray();
+			BuildItem building = choices.First(item => item.ID is <= -2 and >= -21), unit = choices.Last(item => item.IsUnit), wonder = choices.First(item => item.IsWonder);
+
+			window.Content = page;
+			page.Show(null);
+			Update();
+			Expect(HasText("One moment, please."), "The page is empty while the game calculates");
+			page.Show(game.BuildQueues.GetPage(cityID));
+			Update();
+
+			string Add(BuildItem item) => $"Add {item.Name}, {(item.Turns == 1 ? "1 turn" : $"{item.Turns} turns")}";
+
+			Click(Add(building));
+			Expect(Items().SequenceEqual(new[] { building.ID }) && Find<Button>(Add(building)) == null, "The building wasn't added once");
+			Click("Units");
+			Click(Add(unit));
+			Click(Add(unit));
+			Click("Wonders");
+			Click(Add(wonder));
+			Expect(Items().SequenceEqual(new[] { building.ID, unit.ID, unit.ID, wonder.ID }), "The queue is wrong");
+			Click($"{wonder.Name} earlier");
+			Expect(Items().SequenceEqual(new[] { building.ID, unit.ID, wonder.ID, unit.ID }), "The wonder wasn't moved");
+			Click($"Remove {building.Name}");
+			Expect(Items().SequenceEqual(new[] { unit.ID, wonder.ID, unit.ID }), "The building wasn't removed");
+			Click("Buildings");
+			Picture("build queue");
+			window.Width = 390;
+			Update();
+			Picture("build queue phone");
+			window.Width = width;
+			Click("‹ Cities");
+			Expect(closed, "The page doesn't close");
+
+			EnhancementSettings.Set(Enhancement.BuildQueue, true);
+
+			try
+			{
+				CityListView cities = new(() => { }, _ => { }, id => asked = id);
+				window.Content = cities;
+				cities.Show(game.Assistant.GetCities(game.GameData.HumanPlayerID), false);
+				Update();
+				Picture("city list with queues");
+				Click("Queue of Rome");
+				Expect(asked == cityID, "The queue of the wrong city opens");
+			}
+			finally
+			{
+				EnhancementSettings.SetAll(false);
+			}
+		}
+
+		private static void TestRules()
+		{
+			EnhancementsView page = new(() => { });
+			window.Content = page;
+			page.Open("Start");
+			Update();
+			Expect(HasText("The original rules. You choose them before a game starts. Games you have already started keep their rules."), "The rules aren't original at first");
+			new GameRules { TurnLimit = 100, PeaceTurns = 20, NoNuclearWeapons = true }.SaveForNewGames();
+
+			try
+			{
+				page.Open("Start");
+				Update();
+				Picture("house rules");
+				Expect(HasText("House rules: no nuclear weapons, 100 turns, peace for 20 turns. You choose them before a game starts. Games you have already started keep their rules."), "The rules aren't shown");
+				page.Open("Game", new GameRules { TurnLimit = 50 });
+				Update();
+				Expect(HasText("House rules: 50 turns. They stay the same until the game ends."), "The rules of the running game aren't shown");
+			}
+			finally
+			{
+				new GameRules().SaveForNewGames();
+			}
 		}
 
 		private static void TestSharing()

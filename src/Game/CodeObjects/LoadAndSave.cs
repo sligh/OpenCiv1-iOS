@@ -1,3 +1,4 @@
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 using System.Text;
 
@@ -722,6 +723,8 @@ namespace OpenCiv1
 			}
 
 			this.parent.GameData.PlayerIdentityFlags = ReadInt16(reader);
+
+			SaveExtension.Read(reader, this.parent);
 		}
 
 		/// <summary>
@@ -1290,6 +1293,8 @@ namespace OpenCiv1
 			}
 
 			WriteInt16(writer, this.parent.GameData.PlayerIdentityFlags);
+
+			SaveExtension.Write(writer, this.parent);
 		}
 
 		/// <summary>

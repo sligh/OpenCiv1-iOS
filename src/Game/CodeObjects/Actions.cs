@@ -34,6 +34,7 @@ namespace OpenCiv1
 		public void ResolveCityTakeover(int playerID, int cityID, bool flag)
 		{
 			this.parent.ReportBattle(playerID, this.parent.GameData.Cities[cityID].PlayerID);
+			this.parent.BuildQueues.Clear(cityID);
 
 			//this.oCPU.Log.EnterBlock($"F0_2459_0000({playerID}, {cityID}, {flag})");
 

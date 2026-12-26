@@ -91,6 +91,9 @@ namespace OpenCiv1
 
 			InitCommonGameData();
 
+			this.parent.Rules = this.parent.NewGameRules.StartAt(this.parent.GameData.TurnCount);
+			this.parent.BuildQueues.SetAll(null);
+
 			StringBuilder tribeList = new();
 
 			tribeList.Append("Pick your tribe...\n ");

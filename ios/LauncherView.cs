@@ -75,7 +75,9 @@ namespace OpenCiv1.UI
 			int count = EnhancementSettings.All.Count(info => EnhancementSettings.IsOn(info.Enhancement));
 
 			this.soundButton.Content = SoundOutput.Enabled ? "Sound: on" : "Sound: off";
-			this.enhancementsButton.Content = (count == 0) ? "Enhancements: off" : $"Enhancements: {count} on";
+			bool rules = !GameRules.LoadForNewGames().IsOriginal();
+
+			this.enhancementsButton.Content = (count == 0) ? (rules ? "Enhancements: house rules" : "Enhancements: off") : $"Enhancements: {count} on" + (rules ? ", house rules" : "");
 		}
 
 		/// <summary>

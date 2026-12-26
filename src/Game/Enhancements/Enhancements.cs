@@ -11,7 +11,8 @@ namespace OpenCiv1.Enhancements
 		CityList,
 		TurnCheck,
 		AttackOdds,
-		Vibration
+		Vibration,
+		BuildQueue
 	}
 
 	public record EnhancementInfo(Enhancement Enhancement, string Name, string Description);
@@ -26,6 +27,7 @@ namespace OpenCiv1.Enhancements
 		{
 			new(Enhancement.CityList, "City list", "The button 'City list' shows all your cities with their food, shields and what they build. Tap one to open it."),
 			new(Enhancement.TurnCheck, "Check before the turn ends", "The game stops at the end of the turn if a city has a new problem: disorder, hunger, no defender or an enemy nearby."),
+			new(Enhancement.BuildQueue, "Build queue", "Tell a city what it builds next, one after the other. You find it in the city list."),
 			new(Enhancement.AttackOdds, "Chance to win", "Shows your chance before you attack, and you can still cancel. Not in games with several people."),
 			new(Enhancement.Vibration, "Vibration", "The iPhone vibrates after your battles and when a city is captured. The iPad can't vibrate.")
 		};

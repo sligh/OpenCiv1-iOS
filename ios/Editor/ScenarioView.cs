@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using OpenCiv1.Editor;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 using OpenCiv1.Multiplayer;
 using OpenCiv1.Scenarios;
@@ -162,6 +163,7 @@ namespace OpenCiv1.UI
 				note,
 				EditorUi.LiveTextInput("Your name", this.leaderName, MultiplayerGame.MaximumNameLength, value => this.leaderName = value),
 				EditorUi.Select("Difficulty", EditorFiles.DifficultyNames.Select((name, i) => (i, name)).ToList(), this.difficulty, value => this.difficulty = value),
+				EditorUi.Text(RulesControls.Describe(GameRules.LoadForNewGames())),
 				EditorUi.Button("Start", () => Try(() => StartScenario(scenario)), EditorUi.AccentBrush),
 				EditorUi.Heading("With others"),
 				EditorUi.Button("Together on this device", () => this.playWithOthers(scenario, this.nationalityID, false)),
@@ -170,7 +172,20 @@ namespace OpenCiv1.UI
 		}
 
 		private void StartScenario(Scenario scenario) =>
-			this.playGame(scenario.Create(new[] { new MultiplayerPlayerSetup { NationalityID = this.nationalityID, Name = this.leaderName } }, this.difficulty).CreateStartupGame());
+			StartNew(scenario.Create(new[] { new MultiplayerPlayerSetup { NationalityID = this.nationalityID, Name = this.leaderName } }, this.difficulty));
+
+		/// <summary>
+		/// The house rules for new games also count for scenarios, but not if the scenario has its own
+		/// </summary>
+		private void StartNew(EditorDocument document)
+		{
+			if (document.Game.Rules.IsOriginal())
+			{
+				document.Game.Rules = GameRules.LoadForNewGames().StartAt(document.Game.GameData.TurnCount);
+			}
+
+			this.playGame(document.CreateStartupGame());
+		}
 		#endregion
 
 		#region Scenarios of the player
@@ -196,7 +211,7 @@ namespace OpenCiv1.UI
 			else
 			{
 				// The file is read again, because the game changes the map
-				controls.Add(EditorUi.Button("Start", () => Try(() => this.playGame(EditorDocument.Open(file).CreateStartupGame())), EditorUi.AccentBrush));
+				controls.Add(EditorUi.Button("Start", () => Try(() => StartNew(EditorDocument.Open(file))), EditorUi.AccentBrush));
 			}
 
 			this.showPage = () => Try(() => ShowFile(file));

@@ -18,14 +18,16 @@ namespace OpenCiv1.UI
 
 		private readonly Action close;
 		private readonly Action<int> openCity;
+		private readonly Action<int> openQueue;
 		private IReadOnlyList<CitySummary>? cities = null;
 		private bool onlyProblems = false;
 		private SortOrder order = SortOrder.Problems;
 
-		public CityListView(Action close, Action<int> openCity)
+		public CityListView(Action close, Action<int> openCity, Action<int> openQueue)
 		{
 			this.close = close;
 			this.openCity = openCity;
+			this.openQueue = openQueue;
 			this.Background = EditorUi.WindowBrush;
 		}
 
@@ -116,7 +118,16 @@ namespace OpenCiv1.UI
 			row.HorizontalContentAlignment = HorizontalAlignment.Left;
 			AutomationProperties.SetHelpText(row, string.Join(". ", new[] { $"Size {city.Size}", production, numbers }.Concat(city.Problems.Select(problem => problem.Text))));
 
-			return row;
+			if (!EnhancementSettings.IsOn(Enhancement.BuildQueue))
+				return row;
+
+			Button queue = EditorUi.Button((city.QueueLength == 0) ? "Queue" : $"Queue ({city.QueueLength})", () => this.openQueue(city.ID));
+			AutomationProperties.SetName(queue, $"Queue of {city.Name}");
+			queue.Height = double.NaN;
+			queue.VerticalAlignment = VerticalAlignment.Stretch;
+			DockPanel.SetDock(queue, Dock.Right);
+
+			return new DockPanel { Children = { queue, row } };
 		}
 	}
 }
