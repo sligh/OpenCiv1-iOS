@@ -5,11 +5,15 @@ The tests need .NET 10 and the original game files, they work on copies in a tem
     cd tests/Editor
     dotnet run -c Release -- <original game files> <folder with CIVIL*.SVE and CIVIL*.MAP> [folder for pictures]
 
-Tests the shared code without a window: saving without changes gives exactly the same file, recalculated data is the same as from the game, every kind of change, random changes, undo, damaged files, maps and backups.
+Tests the shared code without a window: saving without changes gives exactly the same file, recalculated data is the same as from the game, every kind of change, random changes, undo, damaged files, maps and backups. Also the enhancements: what they show must not change the game, and with all of them off the saved games are the same as before they existed.
 
     dotnet run -c Release -- <original game files> <saved games> play <number>
 
 Makes random changes to a saved game and lets the game continue with the result for up to 40 turns while keys are pressed. Each number gives other changes, the lowest ones play the saved games without a change. The random events of the game differ each time.
+
+    dotnet run -c Release -- portable
+
+Runs only the tests that don't need the original game files.
 
     cd tests/EditorUi
     dotnet run -c Release -- <original game files> <saved games> [folder for pictures]

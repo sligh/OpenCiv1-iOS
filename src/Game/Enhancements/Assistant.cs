@@ -57,6 +57,9 @@ namespace OpenCiv1.Enhancements
 		/// <summary>The number of cities with problems at the end of this turn, 0 while units still wait</summary>
 		public volatile int ProblemCount = 0;
 
+		/// <summary>For the beginner, about the unit that waits now</summary>
+		public volatile GuideTip? Tip = null;
+
 		public void Request()
 		{
 			this.cities = null;
@@ -232,7 +235,7 @@ namespace OpenCiv1.Enhancements
 				problems.Add(new(CityProblemType.EnemyNear, "An enemy is near"));
 			}
 
-			if (!HasDefender(city))
+			if (!HasDefender(this.parent, city))
 			{
 				problems.Add(new(CityProblemType.NoDefender, "No defender"));
 			}
@@ -250,9 +253,9 @@ namespace OpenCiv1.Enhancements
 				(product >= 0) ? data.Units[product].Name : data.GetImprovementType(-product).Name, turns, problems, this.parent.BuildQueues.Get(city.ID).Count);
 		}
 
-		private bool HasDefender(City city)
+		public static bool HasDefender(OpenCiv1Game game, City city)
 		{
-			GameData data = this.parent.GameData;
+			GameData data = game.GameData;
 
 			return city.FirstFortifiedCityUnits.Any(unit => unit != -1) || data.Players[city.PlayerID].Units.Any(unit => unit.UnitType != UnitTypeEnum.None &&
 				unit.Position == city.Position && data.Units[(int)unit.UnitType].DefenseStrength > 0 && data.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land &&

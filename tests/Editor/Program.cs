@@ -17,6 +17,9 @@ namespace OpenCiv1.Tests
 		/// <param name="args">Folder with the original game files, folder with saved games, optional folder for the pictures</param>
 		public static int Main(string[] args)
 		{
+			if (args.Length == 1 && args[0] == "portable")
+				return RunPortable();
+
 			if (args.Length < 2)
 			{
 				Console.WriteLine("Usage: EditorTests <folder with the original game files> <folder with CIVIL*.SVE and CIVIL*.MAP> [folder for pictures | play <seed> | scenario <number> [nation]]");
@@ -77,7 +80,7 @@ namespace OpenCiv1.Tests
 						string.Join("\n", EditorDocument.Open(file).Check())));
 				}
 
-				EditorFile save = EditorFiles.ListSaves()[0];
+				EditorFile save = EditorFiles.ListSaves().FirstOrDefault()!;
 				Run("terrain", () => TestTerrain(save));
 				Run("units", () => TestUnits(save));
 				Run("cities", () => TestCities(save));
@@ -128,6 +131,9 @@ namespace OpenCiv1.Tests
 				Run("backup and restore", TestBackup);
 				Run("statistics", TestStatistics);
 				Run("score page", TestScorePage);
+				Run("guide", TestGuide);
+				Run("open city", TestOpenCity);
+				Run("rules in the name", TestRulesInName);
 				Run("map to zoom", TestWorldMap);
 				Run("rules: saved games", TestSaveExtension);
 				Run("rules: build queue", TestBuildQueue);
@@ -136,6 +142,34 @@ namespace OpenCiv1.Tests
 				Run("rules: turn limit", TestTurnLimit);
 				Run("sharing", () => TestSharing(save));
 				Run("damaged shared files", () => TestDamagedSharing(save));
+			}
+			finally
+			{
+				Directory.Delete(WorkFolder, true);
+			}
+
+			Console.WriteLine($"{passed} passed, {failed} failed");
+
+			return failed == 0 ? 0 : 1;
+		}
+
+		/// <summary>
+		/// The tests that don't need the files of the original game
+		/// </summary>
+		private static int RunPortable()
+		{
+			Directory.CreateDirectory(Path.Combine(WorkFolder, "Civ1"));
+			File.WriteAllText(Path.Combine(WorkFolder, "Civ1", "HELP.TXT"), "In place of a file of the game");
+
+			try
+			{
+				Run("file names", TestFileNames);
+				Run("quickest way", TestResearchPath);
+				Run("plans", TestResearchPlans);
+				Run("enhancement settings", TestEnhancementSettings);
+				Run("chance to win", TestBattleOdds);
+				Run("backup and restore", TestBackup);
+				Run("rules in the name", TestRulesInName);
 			}
 			finally
 			{

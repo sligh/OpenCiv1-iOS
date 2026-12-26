@@ -685,7 +685,7 @@ namespace OpenCiv1.UI
 
 			if (this.joinState is OnlineState state)
 			{
-				List<(int, string)> choices = GetNationChoices(Scenario.Find(state.Map), state.Players.Select(player => player.Id));
+				List<(int, string)> choices = GetNationChoices(Scenario.Find(state.MapName), state.Players.Select(player => player.Id));
 
 				if (choices.All(choice => choice.Item1 != this.joinPlayer.NationalityID))
 				{
@@ -693,9 +693,14 @@ namespace OpenCiv1.UI
 				}
 
 				controls.Add(EditorUi.Heading(state.Name));
-				controls.Add(EditorUi.Text($"{EditorFiles.DifficultyNames[Math.Clamp(state.Difficulty, 0, 4)]}, map: {state.Map}. Players: {string.Join(", ", state.Players.Select(player => DescribePlayer(state, player)))}"));
+				controls.Add(EditorUi.Text($"{EditorFiles.DifficultyNames[Math.Clamp(state.Difficulty, 0, 4)]}, map: {state.MapName}. Players: {string.Join(", ", state.Players.Select(player => DescribePlayer(state, player)))}"));
 
-				if (Scenario.IsMapName(state.Map) && Scenario.Find(state.Map) == null)
+				if (!state.Rules.IsOriginal())
+				{
+					controls.Add(EditorUi.Text(RulesControls.Describe(state.Rules)));
+				}
+
+				if (Scenario.IsMapName(state.MapName) && Scenario.Find(state.MapName) == null)
 				{
 					controls.Add(EditorUi.Text("This version of the app doesn't have the scenario. Please update it first."));
 				}
@@ -751,7 +756,7 @@ namespace OpenCiv1.UI
 		#endregion
 
 		#region Online game
-		private static string DescribePlayer(OnlineState state, OnlinePlayer player) => $"{player.Name} ({GetNationName(state.Map, player.Nation)})";
+		private static string DescribePlayer(OnlineState state, OnlinePlayer player) => $"{player.Name} ({GetNationName(state.MapName, player.Nation)})";
 
 		private static string FormatCode(string code) => (code.Length == 8) ? $"{code[..4]}-{code[4..]}" : code;
 
@@ -875,7 +880,13 @@ namespace OpenCiv1.UI
 				controls.Add(row);
 			}
 
-			controls.Add(EditorUi.Text($"{EditorFiles.DifficultyNames[Math.Clamp(state.Difficulty, 0, 4)]}, {state.Civilizations} civilizations, map: {state.Map}" + (state.InLobby ? "" : $", {DescribeTurn(state.Turn, state.Year)}")));
+			controls.Add(EditorUi.Text($"{EditorFiles.DifficultyNames[Math.Clamp(state.Difficulty, 0, 4)]}, {state.Civilizations} civilizations, map: {state.MapName}" + (state.InLobby ? "" : $", {DescribeTurn(state.Turn, state.Year)}")));
+
+			if (!state.Rules.IsOriginal())
+			{
+				controls.Add(EditorUi.Text(RulesControls.Describe(state.Rules)));
+			}
+
 			controls.Add(EditorUi.Button((state.InLobby && host) ? "Cancel this game" : (state.Playing && state.You is { Left: false }) ? "Leave the game" : "Remove from the list", () => ConfirmLeave(entry), EditorUi.DangerBrush));
 
 			ShowPage(entry.Name, "Games", ShowList, controls);

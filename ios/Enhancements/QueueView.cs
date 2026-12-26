@@ -45,7 +45,7 @@ namespace OpenCiv1.UI
 		{
 			StackPanel list = new() { MaxWidth = 760, Margin = new Thickness(16, 12, 16, 40), Spacing = 6 };
 			DockPanel header = new();
-			Button back = EditorUi.Button("‹ Cities", this.close);
+			Button back = EditorUi.Button("‹ Back", this.close);
 
 			DockPanel.SetDock(back, Dock.Left);
 			header.Children.Add(back);

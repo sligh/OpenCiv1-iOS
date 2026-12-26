@@ -1,5 +1,6 @@
 using OpenCiv1.Editor;
 using OpenCiv1.Enhancements;
+using OpenCiv1.Scenarios;
 using System.IO.Compression;
 using System.Text;
 
@@ -176,6 +177,90 @@ namespace OpenCiv1.Tests
 			running.Press(0x20);
 			running.WaitForOrders();
 			EndTurn(running);
+		}
+
+		private static void TestGuide()
+		{
+			Scenario scenario = Scenario.All.First(item => item.Name == "Dawn of Civilization");
+			EditorDocument document = scenario.Create(GetPlayers(scenario.Nations[0].NationalityID), 1);
+			OpenCiv1Game game = document.Game;
+			GameData data = game.GameData;
+			int playerID = data.HumanPlayerID, settlerID = Array.FindIndex(data.Players[playerID].Units, unit => unit.UnitType == UnitTypeEnum.Settler);
+
+			data.TurnCount = 1;
+			Expect(Guide.GetTip(game, playerID, settlerID) == null, "There is a tip although it's off");
+			EnhancementSettings.Set(Enhancement.Guide, true);
+
+			try
+			{
+				byte[] before = WriteGame(game);
+
+				if (data.Cities.All(city => city.Status == CityStatusEnum.Invalid || city.PlayerID != playerID))
+				{
+					Expect(Guide.GetTip(game, playerID, settlerID)?.ID == "FirstCity", "The first tip is missing");
+				}
+
+				EditorDocument rome = CreateRome();
+				GameData romeData = rome.Game.GameData;
+				int legionID = Array.FindIndex(romeData.Players[playerID].Units, unit => unit.UnitType == UnitTypeEnum.Legion);
+				Expect(Guide.GetTip(rome.Game, romeData.HumanPlayerID, legionID) == null, "There are tips in a late game");
+				romeData.TurnCount = 30;
+				byte[] romeBefore = WriteGame(rome.Game);
+
+				// Each tip appears once
+				List<string> tips = new();
+
+				while (Guide.GetTip(rome.Game, romeData.HumanPlayerID, legionID) is GuideTip tip)
+				{
+					Expect(!tips.Contains(tip.ID) && tip.Text.Length is > 20 and < 230, $"The tip {tip.ID} comes again or is too long");
+					tips.Add(tip.ID);
+					Guide.Hide(tip.ID);
+				}
+
+				Console.WriteLine($"         {string.Join(", ", tips)}");
+				Expect(tips.Contains("Research") && tips.Contains("Save") && tips.Count >= 5, "Tips are missing");
+				Expect(before.AsSpan().SequenceEqual(WriteGame(game)) && romeBefore.AsSpan().SequenceEqual(WriteGame(rome.Game)), "The guide changes the game");
+				EnhancementSettings.Set(Enhancement.Guide, true);
+				Expect(Guide.GetTip(rome.Game, romeData.HumanPlayerID, legionID)?.ID == tips[0], "The guide doesn't start again");
+			}
+			finally
+			{
+				EnhancementSettings.Set(Enhancement.Guide, false);
+				File.Delete(Path.Combine(WorkFolder, "Guide.json"));
+			}
+		}
+
+		private static void TestOpenCity()
+		{
+			using RunningGame running = new(CreateRome());
+			GameData data = running.Game.GameData;
+			int cityID = Array.FindIndex(data.Cities, city => city.Status != CityStatusEnum.Invalid && city.PlayerID == data.HumanPlayerID);
+
+			Expect(running.Game.OpenCityID == -1, "A city is open");
+			running.OpenWith(() => running.Game.Assistant.OpenCity(cityID));
+			Expect(running.Game.OpenCityID == cityID, "The open city isn't known");
+			running.Press(0x1b);
+			running.WaitForOrders();
+			Expect(running.Game.OpenCityID == -1, "The city is still open");
+		}
+
+		private static void TestRulesInName()
+		{
+			foreach (string name in new[] { "Random", "Earth", "My map [2]", "Island []", new string('x', 60) })
+			{
+				Expect(new GameRules().AddTo(name) == name && GameRules.Split(name).Rules.IsOriginal() && GameRules.Split(name).MapName == name, $"'{name}' was changed");
+			}
+
+			foreach (string name in Scenario.All.Select(scenario => scenario.MapName).Append(new string('x', 60)).Append("My map [N]"))
+			{
+				GameRules rules = new() { NoNuclearWeapons = true, TurnLimit = 1000, PeaceTurns = 1000 };
+				string text = rules.AddTo(name);
+				(string mapName, GameRules result) = GameRules.Split(text);
+				Expect(text.Length <= 60 && name.StartsWith(mapName) && (name.Length > 45 || mapName == name) && result.NoNuclearWeapons && result.TurnLimit == 1000 && result.PeaceTurns == 1000, $"'{text}' is wrong");
+			}
+
+			(_, GameRules one) = GameRules.Split(new GameRules { PeaceTurns = 20 }.AddTo("Earth"));
+			Expect(!one.NoNuclearWeapons && one.TurnLimit == 0 && one.PeaceTurns == 20, "One rule is wrong");
 		}
 
 		private static void TestStatistics()

@@ -1,3 +1,4 @@
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 using OpenCiv1.Multiplayer;
 using OpenCiv1.UI;
@@ -329,6 +330,11 @@ namespace OpenCiv1
 			else if (this.parent.RecoverySaveRequested || (this.parent.RecoverySaves && this.parent.LoadAndSave.RecoveryTurn != this.parent.GameData.TurnCount))
 			{
 				this.parent.LoadAndSave.SaveRecoveryGame();
+			}
+
+			if (this.parent.OrdersUnitID != unitID)
+			{
+				this.parent.Assistant.Tip = Guide.GetTip(this.parent, playerID, unitID);
 			}
 
 			this.parent.OrdersUnitID = unitID;

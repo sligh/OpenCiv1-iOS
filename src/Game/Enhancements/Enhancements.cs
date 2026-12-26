@@ -14,7 +14,8 @@ namespace OpenCiv1.Enhancements
 		Vibration,
 		BuildQueue,
 		WorldMap,
-		Statistics
+		Statistics,
+		Guide
 	}
 
 	public record EnhancementInfo(Enhancement Enhancement, string Name, string Description);
@@ -27,6 +28,7 @@ namespace OpenCiv1.Enhancements
 		/// <summary>These only show more, the rules stay the same. They can be changed at any time, also during a game</summary>
 		public static readonly IReadOnlyList<EnhancementInfo> All = new EnhancementInfo[]
 		{
+			new(Enhancement.Guide, "Guide for beginners", "Tips for the first 80 turns of a new game, one at a time and only when they fit."),
 			new(Enhancement.WorldMap, "Map to zoom", "Move the map with one finger and zoom it with two. A touch works as on the original map, holding a cell beside the unit moves it there."),
 			new(Enhancement.CityList, "City list", "The button 'City list' shows all your cities with their food, shields and what they build. Tap one to open it."),
 			new(Enhancement.TurnCheck, "Check before the turn ends", "The game stops at the end of the turn if a city has a new problem: disorder, hunger, no defender or an enemy nearby."),
@@ -50,10 +52,19 @@ namespace OpenCiv1.Enhancements
 			}
 		}
 
-		public static void Set(Enhancement enhancement, bool on) => Change(set =>
+		public static void Set(Enhancement enhancement, bool on)
 		{
-			if (on) set.Add(enhancement); else set.Remove(enhancement);
-		});
+			Change(set =>
+			{
+				if (on) set.Add(enhancement); else set.Remove(enhancement);
+			});
+
+			// Somebody who switches it on wants to see the tips
+			if (on && enhancement == Enhancement.Guide)
+			{
+				Guide.Restart();
+			}
+		}
 
 		public static void SetAll(bool on) => Change(set =>
 		{

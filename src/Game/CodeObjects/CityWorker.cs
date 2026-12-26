@@ -38,6 +38,25 @@ namespace OpenCiv1
 		/// <param name="flag"></param>
 		public int F0_1d12_0045_ProcessCityState(int cityID, int flag)
 		{
+			if (flag != 1)
+				return ProcessCityState(cityID, flag);
+
+			// The app shows other buttons for the city screen
+			int previousCityID = this.parent.OpenCityID;
+			this.parent.OpenCityID = cityID;
+
+			try
+			{
+				return ProcessCityState(cityID, flag);
+			}
+			finally
+			{
+				this.parent.OpenCityID = previousCityID;
+			}
+		}
+
+		private int ProcessCityState(int cityID, int flag)
+		{
 			// The city screen has to wait until the player is back
 			if (flag == 1 && this.parent.InBackground && cityID >= 0 && cityID < 128)
 			{

@@ -87,6 +87,12 @@ namespace OpenCiv1.UI
 		// New messages while the game is on the screen, and all of them
 		private readonly TextBlock newsText = new() { FontSize = 15, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis };
 		private readonly Border newsBar;
+		private readonly Border tipBar;
+		private readonly TextBlock tipText = new() { Foreground = Brushes.White, FontSize = 15, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+		private int waitingQueueCity = -1;
+		private int queueFromCity = -1;
+		private DateTime queueTime = DateTime.MinValue;
+		private DateTime queueKeyTime = DateTime.MinValue;
 		private readonly Panel chatPanel = new() { IsVisible = false, Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)) };
 		private ChatView? chatView = null;
 		private int hiddenMessage = 0;
@@ -127,7 +133,7 @@ namespace OpenCiv1.UI
 			Viewbox viewbox = new() { Stretch = Stretch.Uniform, Child = this.image };
 
 			// The whole area accepts touches, the ones outside of the picture are ignored
-			this.world = new WorldView(TouchWorld, () => ChooseWorld(false)) { IsVisible = false };
+			this.world = new WorldView(TouchWorld, () => ChooseWorld(false), SendKey) { IsVisible = false };
 			this.gameArea = new Panel { Background = Brushes.Black, Children = { viewbox, this.world } };
 			this.gameArea.PointerPressed += this.GameArea_PointerPressed;
 			this.gameArea.PointerMoved += this.GameArea_PointerMoved;
@@ -154,10 +160,15 @@ namespace OpenCiv1.UI
 			DockPanel.SetDock(readNews, Dock.Right);
 			this.newsBar = new Border { Background = newsBrush, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 2, 4, 2), Margin = new Thickness(8, 4), MaxWidth = 620, VerticalAlignment = VerticalAlignment.Top, IsVisible = false, ZIndex = 2, Child = new DockPanel { Children = { hideNews, readNews, this.newsText } } };
 
+			Button hideTip = CreateButton("Got it", accentBrush, HideTip);
+			DockPanel.SetDock(hideTip, Dock.Right);
+			this.tipBar = new Border { Background = readyBrush, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 4, 4, 4), Margin = new Thickness(8, 48, 8, 4), MaxWidth = 560, VerticalAlignment = VerticalAlignment.Top, IsVisible = false, ZIndex = 2, Child = new DockPanel { Children = { hideTip, this.tipText } } };
+
 			Grid layout = new();
 			layout.Children.Add(this.turnBar);
 			layout.Children.Add(this.gameArea);
 			layout.Children.Add(this.newsBar);
+			layout.Children.Add(this.tipBar);
 			this.directionPad.ZIndex = 1;
 			layout.Children.Add(this.directionPad);
 			layout.Children.Add(controlBar);
@@ -181,7 +192,7 @@ namespace OpenCiv1.UI
 			this.longPressTimer.Tick += this.LongPressTimer_Tick;
 
 			this.redrawTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(20) };
-			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); UpdateCityList(); UpdateWorld(); };
+			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); UpdateCityList(); UpdateWorld(); UpdateTip(); UpdateWaitingQueue(); };
 
 			this.KeyDown += this.GameView_KeyDown;
 			// Files from the last time which were not answered
@@ -490,8 +501,71 @@ namespace OpenCiv1.UI
 			}
 		}
 
+		private void HideTip()
+		{
+			if (this.game?.Assistant.Tip is GuideTip tip)
+			{
+				Guide.Hide(tip.ID);
+				this.game.Assistant.Tip = null;
+			}
+		}
+
+		private void UpdateTip()
+		{
+			GuideTip? tip = (this.game is { OrdersUnitID: >= 0 } game && this.started && EnhancementSettings.IsOn(Enhancement.Guide)) ? game.Assistant.Tip : null;
+
+			if (tip != null)
+			{
+				this.tipText.Text = tip.Text;
+			}
+
+			this.tipBar.IsVisible = tip != null && !this.newsBar.IsVisible;
+		}
+
+		/// <summary>
+		/// The game only shows the queue while it waits for orders, so the city screen is closed first and opened again later
+		/// </summary>
+		private void ShowQueueFromCity()
+		{
+			if (this.game is { OpenCityID: >= 0 } game)
+			{
+				this.waitingQueueCity = game.OpenCityID;
+				this.queueTime = DateTime.Now;
+				this.queueKeyTime = DateTime.MinValue;
+			}
+		}
+
+		private void UpdateWaitingQueue()
+		{
+			if (this.waitingQueueCity == -1)
+				return;
+
+			OpenCiv1Game? game = this.game;
+
+			// There can be messages in between when the city was opened by the game
+			if (game == null || !this.started || DateTime.Now - this.queueTime > TimeSpan.FromSeconds(30))
+			{
+				this.waitingQueueCity = -1;
+			}
+			else if (game.OrdersUnitID >= 0)
+			{
+				int cityID = this.waitingQueueCity;
+
+				this.waitingQueueCity = -1;
+				CancelTouch();
+				ShowQueue(cityID);
+				this.queueFromCity = cityID;
+			}
+			else if (game.OpenCityID == this.waitingQueueCity && DateTime.Now - this.queueKeyTime > TimeSpan.FromMilliseconds(400))
+			{
+				this.queueKeyTime = DateTime.Now;
+				SendKey(KeyMap.Escape);
+			}
+		}
+
 		private void ShowQueue(int cityID)
 		{
+			this.queueFromCity = -1;
 			this.queue.Show(null);
 			this.queue.IsVisible = true;
 			ChangeQueue(cityID, null);
@@ -507,6 +581,14 @@ namespace OpenCiv1.UI
 		{
 			this.queueWaits = false;
 			this.queue.IsVisible = false;
+
+			if (this.queueFromCity != -1)
+			{
+				Focus();
+				this.game?.Assistant.OpenCity(this.queueFromCity);
+				return;
+			}
+
 			// It shows the number of items
 			ShowCityList(this.cityListProblems);
 		}
@@ -1156,6 +1238,7 @@ namespace OpenCiv1.UI
 			Grid.SetColumnSpan(this.turnBar, this.sideControls ? 2 : 1);
 			Grid.SetRow(this.gameArea, 1);
 			Grid.SetRow(this.newsBar, 1);
+			Grid.SetRow(this.tipBar, 1);
 			Grid.SetRow(this.directionPad, 1);
 			Grid.SetRow(controlBar, this.sideControls ? 1 : 2);
 			Grid.SetColumn(controlBar, this.sideControls ? 1 : 0);
@@ -1298,6 +1381,15 @@ namespace OpenCiv1.UI
 
 			bool worldButton = unitID >= 0 && !this.worldChosen && EnhancementSettings.IsOn(Enhancement.WorldMap);
 
+			// Only the own cities, not the ones a diplomat looks at
+			bool queueButton = unitID < 0 && game is { OpenCityID: >= 0 and < 128 } cityGame && EnhancementSettings.IsOn(Enhancement.BuildQueue) &&
+				cityGame.GameData.Cities[cityGame.OpenCityID].PlayerID == cityGame.GameData.HumanPlayerID && !(cityGame.Multiplayer?.LookOnly ?? false);
+
+			if (queueButton)
+			{
+				key += " queue";
+			}
+
 			if (problemCount > 0)
 			{
 				key += $" problems {problemCount}";
@@ -1423,6 +1515,11 @@ namespace OpenCiv1.UI
 				AddOrder("▲", 0x4800);
 				AddOrder("▼", 0x5000);
 				AddOrder("OK", KeyMap.Enter);
+
+				if (queueButton)
+				{
+					this.orderButtons.Children.Add(CreateButton("Queue", buttonBrush, ShowQueueFromCity));
+				}
 
 				if (choices != null)
 				{

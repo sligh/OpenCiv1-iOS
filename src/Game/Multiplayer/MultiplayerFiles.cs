@@ -156,7 +156,7 @@ namespace OpenCiv1.Multiplayer
 		public static async Task<MultiplayerEntry> CreateOnlineAsync(string address, MultiplayerSetup setup, string mapName, string mapPath, string password = "")
 		{
 			MultiplayerPlayerSetup player = setup.Players[0];
-			(OnlineState state, string key) = await new OnlineClient(address).CreateAsync(setup.Name, setup.DifficultyLevel, setup.CivilizationCount, mapName, player.Name, player.NationalityID, password).ConfigureAwait(false);
+			(OnlineState state, string key) = await new OnlineClient(address).CreateAsync(setup.Name, setup.DifficultyLevel, setup.CivilizationCount, setup.Rules.AddTo(mapName), player.Name, player.NationalityID, password).ConfigureAwait(false);
 
 			return Add(address, state, key, mapPath, password, setup.Rules);
 		}
@@ -298,9 +298,9 @@ namespace OpenCiv1.Multiplayer
 		public MultiplayerSession CreateStartSession()
 		{
 			OnlineState state = this.State!;
-			Scenario? scenario = Scenario.Find(state.Map);
+			Scenario? scenario = Scenario.Find(state.MapName);
 
-			if (scenario == null && Scenario.IsMapName(state.Map))
+			if (scenario == null && Scenario.IsMapName(state.MapName))
 				throw new InvalidDataException("This version of the app doesn't have the scenario of this game.");
 
 			if (scenario != null && state.Players.Any(player => scenario.GetNation(player.Nation) == null))
@@ -318,7 +318,7 @@ namespace OpenCiv1.Multiplayer
 					DifficultyLevel = state.Difficulty,
 					CivilizationCount = Math.Max(state.Civilizations, state.Players.Count),
 					Scenario = scenario,
-					EarthMap = state.Map == EarthMapName && this.MapPath.Length == 0,
+					EarthMap = state.MapName == EarthMapName && this.MapPath.Length == 0,
 					Map = (this.MapPath.Length > 0) ? CustomMap.Load(this.MapPath) : null,
 					Players = state.Players.OrderBy(player => player.Id).Select(player => new MultiplayerPlayerSetup { Name = player.Name, NationalityID = player.Nation }).ToList()
 				},

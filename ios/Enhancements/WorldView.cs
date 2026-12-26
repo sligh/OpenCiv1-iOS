@@ -24,20 +24,35 @@ namespace OpenCiv1.UI
 		public bool HasPicture { get; private set; } = false;
 
 		/// <param name="touch">A cell, and true if it was held</param>
-		public WorldView(Action<GPoint, bool> touch, Action showOriginal)
+		/// <param name="openMenu">The key that opens a menu of the game</param>
+		public WorldView(Action<GPoint, bool> touch, Action showOriginal, Action<int> openMenu)
 		{
+			WrapPanel menus = new() { IsVisible = false, HorizontalAlignment = HorizontalAlignment.Right };
+
+			foreach ((string name, int key) in new[] { ("Game", 0x2200), ("Orders", 0x1800), ("Advisors", 0x1e00), ("World", 0x1100), ("Civilopedia", 0x2e00) })
+			{
+				Button menu = EditorUi.Button(name, () => { menus.IsVisible = false; openMenu(key); });
+				menu.Focusable = false;
+				menus.Children.Add(menu);
+			}
+
+			Button showMenus = EditorUi.Button("Menus", () => menus.IsVisible = !menus.IsVisible);
+			showMenus.Height = 32;
+			showMenus.Focusable = false;
+			DockPanel.SetDock(showMenus, Dock.Right);
+
 			Button original = EditorUi.Button("Original view", showOriginal);
 			original.Height = 32;
 			original.Focusable = false;
 			DockPanel.SetDock(original, Dock.Right);
 			DockPanel.SetDock(this.playerText, Dock.Right);
 
-			Border bar = new() { Background = EditorUi.PanelBrush, Height = 40, Padding = new Thickness(10, 0, 4, 0), Child = new DockPanel { Children = { original, this.playerText, this.unitText } } };
+			Border bar = new() { Background = EditorUi.PanelBrush, Height = 40, Padding = new Thickness(10, 0, 4, 0), Child = new DockPanel { Children = { original, showMenus, this.playerText, this.unitText } } };
 			DockPanel.SetDock(bar, Dock.Top);
 
 			this.Canvas.CellTapped += cell => touch(cell, false);
 			this.Canvas.CellHeld += cell => touch(cell, true);
-			this.Content = new DockPanel { Children = { bar, this.Canvas } };
+			this.Content = new DockPanel { Children = { bar, new Panel { Children = { this.Canvas, new Border { Background = EditorUi.PanelBrush, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = menus } } } } };
 		}
 
 		/// <summary>

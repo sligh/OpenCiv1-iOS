@@ -1,5 +1,6 @@
 using OpenCiv1.Editor;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace OpenCiv1.Enhancements
 {
@@ -42,6 +43,42 @@ namespace OpenCiv1.Enhancements
 			if (this.TurnLimit > 0) yield return $"{this.TurnLimit} turns";
 			if (this.PeaceTurns > 0) yield return $"peace for {this.PeaceTurns} turns";
 		}
+
+		#region Online games
+		private static readonly Regex nameSuffix = new(@"^(.*) \[(N)?(?:T([0-9]{1,4}))?(?:P([0-9]{1,4}))?\]$", RegexOptions.CultureInvariant);
+
+		/// <summary>The server only takes this many characters</summary>
+		private const int MaximumNameLength = 60;
+
+		/// <summary>
+		/// The server only knows the name of the map, so everybody who joins learns the rules from it
+		/// </summary>
+		public string AddTo(string mapName)
+		{
+			if (IsOriginal())
+				return mapName;
+
+			string suffix = $" [{(this.NoNuclearWeapons ? "N" : "")}{(this.TurnLimit > 0 ? $"T{this.TurnLimit}" : "")}{(this.PeaceTurns > 0 ? $"P{this.PeaceTurns}" : "")}]";
+
+			return mapName.Substring(0, Math.Min(mapName.Length, MaximumNameLength - suffix.Length)) + suffix;
+		}
+
+		public static (string MapName, GameRules Rules) Split(string text)
+		{
+			Match match = nameSuffix.Match(text);
+
+			// A map of a player could be called 'Island []'
+			if (!match.Success || (!match.Groups[2].Success && !match.Groups[3].Success && !match.Groups[4].Success))
+				return (text, new());
+
+			return (match.Groups[1].Value, new GameRules
+			{
+				NoNuclearWeapons = match.Groups[2].Success,
+				TurnLimit = match.Groups[3].Success ? int.Parse(match.Groups[3].Value) : 0,
+				PeaceTurns = match.Groups[4].Success ? int.Parse(match.Groups[4].Value) : 0
+			});
+		}
+		#endregion
 
 		/// <summary>
 		/// The rules can come from another device

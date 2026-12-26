@@ -1091,7 +1091,7 @@ namespace OpenCiv1.Tests
 			Update();
 			Picture("build queue phone");
 			window.Width = width;
-			Click("‹ Cities");
+			Click("‹ Back");
 			Expect(closed, "The page doesn't close");
 
 			EnhancementSettings.Set(Enhancement.BuildQueue, true);
@@ -1195,11 +1195,12 @@ namespace OpenCiv1.Tests
 			OpenCiv1Game game = scenario.Create(new MultiplayerPlayerSetup[] { new() { NationalityID = scenario.Nations[0].NationalityID, Name = "Anna" } }, 2).Game;
 			List<(GPoint Cell, bool Hold)> touches = new();
 			bool original = false;
+			int menuKey = 0;
 			double width = window.Width;
 			int playerID = game.GameData.HumanPlayerID;
 			int unitID = Array.FindIndex(game.GameData.Players[playerID].Units, unit => unit.UnitType != UnitTypeEnum.None);
 			GPoint active = game.GameData.Players[playerID].Units[unitID].Position;
-			WorldView page = new((cell, hold) => touches.Add((cell, hold)), () => original = true);
+			WorldView page = new((cell, hold) => touches.Add((cell, hold)), () => original = true, key => menuKey = key);
 
 			game.WorldMap.Active = true;
 			game.WorldMap.HandleRequests(playerID, unitID);
@@ -1238,6 +1239,11 @@ namespace OpenCiv1.Tests
 			Update();
 			Picture("map to zoom phone");
 			window.Width = width;
+			Click("Menus");
+			Update();
+			Picture("map to zoom menus");
+			Click("Advisors");
+			Expect(menuKey == 0x1e00 && !HasButton("Advisors"), "The menu doesn't open");
 			Click("Original view");
 			Expect(original, "The button doesn't work");
 		}

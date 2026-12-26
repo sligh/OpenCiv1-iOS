@@ -785,6 +785,7 @@ namespace OpenCiv1.Tests
 				setup.Rules = new GameRules { PeaceTurns = 40 };
 				MultiplayerEntry host = MultiplayerEntry.CreateOnlineAsync(server.Address, setup, scenario?.MapName ?? "Random", "").Result;
 				MultiplayerEntry guest = MultiplayerEntry.JoinAsync(server.Address, host.Code, "Ben", nations[1]).Result;
+				Expect(guest.State!.Rules.PeaceTurns == 40 && guest.State.MapName == (scenario?.MapName ?? "Random"), "The guest doesn't know the rules in the lobby");
 
 				host.RefreshAsync().Wait();
 				host = MultiplayerEntry.List().Single(item => item.Folder == host.Folder);

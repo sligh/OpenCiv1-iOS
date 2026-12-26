@@ -123,6 +123,11 @@ namespace OpenCiv1
 		public volatile int OrdersUnitID = -1;
 
 		/// <summary>
+		/// The city whose screen is open, otherwise -1
+		/// </summary>
+		public volatile int OpenCityID = -1;
+
+		/// <summary>
 		/// The advances in the menu while the player chooses the next one, otherwise null
 		/// </summary>
 		public volatile int[]? ResearchChoices = null;

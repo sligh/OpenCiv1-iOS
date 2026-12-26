@@ -1,6 +1,8 @@
+using OpenCiv1.Enhancements;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace OpenCiv1.Multiplayer
 {
@@ -64,7 +66,12 @@ namespace OpenCiv1.Multiplayer
 		public int Version { get; set; }
 		public int Difficulty { get; set; }
 		public int Civilizations { get; set; }
+		/// <summary>The name of the map and the house rules</summary>
 		public string Map { get; set; } = "";
+		[JsonIgnore]
+		public string MapName => GameRules.Split(this.Map).MapName;
+		[JsonIgnore]
+		public GameRules Rules => GameRules.Split(this.Map).Rules;
 		public int Current { get; set; }
 		public int Turn { get; set; }
 		public int Year { get; set; }
