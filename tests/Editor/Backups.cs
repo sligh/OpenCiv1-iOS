@@ -1,5 +1,6 @@
 using OpenCiv1.Editor;
 using OpenCiv1.Enhancements;
+using OpenCiv1.Graphics;
 using OpenCiv1.Scenarios;
 using System.IO.Compression;
 using System.Text;
@@ -261,6 +262,114 @@ namespace OpenCiv1.Tests
 
 			(_, GameRules one) = GameRules.Split(new GameRules { PeaceTurns = 20 }.AddTo("Earth"));
 			Expect(!one.NoNuclearWeapons && one.TurnLimit == 0 && one.PeaceTurns == 20, "One rule is wrong");
+		}
+
+		private static void TestAutoSettlers()
+		{
+			EnhancementSettings.Set(Enhancement.AutoSettlers, true);
+
+			try
+			{
+				EditorDocument document = CreateRome();
+				int playerID = document.HumanPlayerID;
+
+				foreach (int other in Enumerable.Range(1, 7).Where(id => id != playerID && document.IsActive(id)))
+				{
+					document.SetRelation(playerID, other, true, true);
+				}
+
+				GPoint home = document.GetCities(playerID).MaxBy(city => city.ActualSize)!.Position;
+
+				for (int i = 0; i < 2; i++)
+				{
+					document.AddUnit(playerID, UnitTypeEnum.Settler, home, false);
+				}
+
+				document.RestoreMoves(playerID);
+				OpenCiv1Game first = document.Game;
+				first.Rules = new();
+				int[] settlers = Enumerable.Range(0, 128).Where(id => first.GameData.Players[playerID].Units[id].UnitType == UnitTypeEnum.Settler).ToArray();
+				string Improvements(OpenCiv1Game game) => string.Join(", ", new[] { TerrainImprovementFlagsEnum.Irrigation, TerrainImprovementFlagsEnum.Mines, TerrainImprovementFlagsEnum.Road }
+					.Select(kind => $"{kind} {EditorDocument.AllCells().Count(cell => game.MapManagement.GetVisibleTerrainImprovements(cell.X, cell.Y).HasFlag(kind))}"));
+				int Count(OpenCiv1Game game, GPoint cell) => System.Numerics.BitOperations.PopCount((uint)(game.MapManagement.GetVisibleTerrainImprovements(cell.X, cell.Y) &
+					(TerrainImprovementFlagsEnum.Irrigation | TerrainImprovementFlagsEnum.Mines | TerrainImprovementFlagsEnum.Road)));
+				Dictionary<GPoint, int> fields = new();
+
+				// The number of the unit is stored with the game, damaged ones are ignored
+				first.AutoSettlers.Start(playerID, settlers[0]);
+				byte[] file = WriteGame(first);
+				Expect(file.Length > EditorFiles.SaveLength && first.AutoSettlers.GetAll().SequenceEqual(new[] { (playerID * 128) + settlers[0] }), "It isn't stored");
+				first.AutoSettlers.SetAll(new() { -5, 99999, playerID * 128 + 127, (playerID * 128) + settlers[0] });
+				Expect(first.AutoSettlers.GetAll().Count == 1, "A damaged number is accepted");
+				first.AutoSettlers.Stop(playerID, settlers[0]);
+				Expect(WriteGame(first).Length == EditorFiles.SaveLength, "The format of the original has changed");
+
+				// Nobody defends the settlers here
+				first.Rules = new GameRules { PeaceTurns = 60 }.StartAt(first.GameData.TurnCount);
+
+				using RunningGame running = new(document);
+				OpenCiv1Game game = running.Game;
+				GameData data = game.GameData;
+				int asked = 0, dangers = 0, started = 0, turn = data.TurnCount;
+				Console.WriteLine($"         turn {turn}: {Improvements(game)}");
+				DateTime next = DateTime.Now, end = DateTime.Now.AddSeconds(100);
+
+				int shown = -1;
+
+				while (data.TurnCount < turn + 20)
+				{
+					if (shown != data.TurnCount)
+					{
+						shown = data.TurnCount;
+						end = DateTime.Now.AddSeconds(30);
+					}
+					if (DateTime.Now >= end) running.SavePicture("hanging");
+
+					Expect(DateTime.Now < end, $"The game hangs in turn {data.TurnCount - turn}, unit {game.OrdersUnitID}");
+					Thread.Sleep(5);
+
+					foreach (Unit unit in data.Players[playerID].Units.Where(unit => unit.UnitType == UnitTypeEnum.Settler && (unit.Status & (UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest | UnitStatusEnum.SettlerBuildRoadOrRail)) != UnitStatusEnum.None))
+					{
+						fields.TryAdd(unit.Position, Count(game, unit.Position));
+					}
+
+					if (DateTime.Now < next || game.Keys.Count > 0)
+						continue;
+
+					next = DateTime.Now.AddMilliseconds(40);
+					int unitID = game.OrdersUnitID;
+
+					if (unitID is >= 0 and < 128 && data.Players[playerID].Units[unitID].UnitType == UnitTypeEnum.Settler)
+					{
+						// In danger the player decides, here they do nothing
+						bool danger = game.AutoSettlers.IsInDanger(playerID, unitID);
+
+						if (danger) { dangers++; } else if (started < settlers.Length) { started++; } else { asked++; }
+						running.Press(danger ? 0x20 : AutoSettlers.Key);
+						next = DateTime.Now.AddMilliseconds(150);
+					}
+					else
+					{
+						// The palace needs the numbers of a section and its kind
+						running.Press((unitID >= 0) ? 0x20 : (DateTime.Now.Millisecond < 400) ? 0xd : (DateTime.Now.Millisecond < 600) ? 0x1b : (DateTime.Now.Millisecond < 800) ? '4' : '1');
+					}
+				}
+
+				running.WaitForOrders(0xd);
+				Console.WriteLine($"         turn {data.TurnCount}: {Improvements(game)}, {string.Join(", ", fields.Select(field => $"{field.Key.X},{field.Key.Y}: {field.Value} > {Count(game, field.Key)}"))}, asked {asked} times, {dangers} times in danger");
+				running.SavePicture("automatic settlers");
+				Expect(started >= 2 && asked <= 1 && fields.Count <= 12 && fields.Sum(field => Count(game, field.Key) - field.Value) >= 2, "The settlers don't work");
+			}
+			finally
+			{
+				EnhancementSettings.Set(Enhancement.AutoSettlers, false);
+			}
+
+			// Without the switch the key does nothing
+			OpenCiv1Game original = CreateRome().Game;
+			int id = Array.FindIndex(original.GameData.Players[original.GameData.HumanPlayerID].Units, unit => unit.UnitType == UnitTypeEnum.Settler);
+			original.AutoSettlers.Start(original.GameData.HumanPlayerID, id);
+			Expect(original.AutoSettlers.GetAll().Count == 0, "It works although it's off");
 		}
 
 		private static void TestStatistics()

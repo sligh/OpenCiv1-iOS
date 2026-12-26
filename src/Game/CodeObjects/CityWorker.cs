@@ -4584,7 +4584,8 @@ namespace OpenCiv1
 		/// <param name="y"></param>
 		/// <param name="resourceType"></param>
 		/// <returns></returns>
-		public int F0_1d12_6abc_GetCityResourceCount(int playerID, int cityID, int x, int y, CityResourceTypeEnum resourceType)
+		/// <param name="otherImprovements">What the cell would have, or null for what it has</param>
+		public int F0_1d12_6abc_GetCityResourceCount(int playerID, int cityID, int x, int y, CityResourceTypeEnum resourceType, TerrainImprovementFlagsEnum? otherImprovements = null)
 		{
 			//this.oCPU.Log.EnterBlock($"F0_1d12_6abc_GetCityResourceCount({playerID}, {cityID}, {x}, {y}, {resourceType})");
 
@@ -4624,7 +4625,7 @@ namespace OpenCiv1
 				}
 
 				// Instruction address 0x1d12:0x6b26, size: 5
-				TerrainImprovementFlagsEnum improvements = this.parent.MapManagement.GetVisibleTerrainImprovements(x, y);
+				TerrainImprovementFlagsEnum improvements = otherImprovements ?? this.parent.MapManagement.GetVisibleTerrainImprovements(x, y);
 
 				if ((this.parent.GameData.RuleDebugFlags & RuleDebugFlagEnum.Bit1) == RuleDebugFlagEnum.None)
 				{

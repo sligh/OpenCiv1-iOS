@@ -180,7 +180,7 @@ namespace OpenCiv1.Enhancements
 		{
 			GameData data = this.parent.GameData;
 			List<CitySummary> list = new();
-			GPoint[] enemies = FindEnemies(playerID).ToArray();
+			GPoint[] enemies = FindEnemies(this.parent, playerID).ToArray();
 
 			foreach (City city in data.Cities.Where(city => city.Status != CityStatusEnum.Invalid && city.PlayerID == playerID))
 			{
@@ -283,9 +283,9 @@ namespace OpenCiv1.Enhancements
 		/// <summary>
 		/// Only the units the player can see on the map, and which could attack
 		/// </summary>
-		private IEnumerable<GPoint> FindEnemies(int playerID)
+		public static IEnumerable<GPoint> FindEnemies(OpenCiv1Game game, int playerID)
 		{
-			GameData data = this.parent.GameData;
+			GameData data = game.GameData;
 
 			for (int i = 0; i < 8; i++)
 			{
@@ -296,7 +296,7 @@ namespace OpenCiv1.Enhancements
 				{
 					if (unit.UnitType != UnitTypeEnum.None && (unit.VisibleByPlayer & (1 << playerID)) != 0 && data.Units[(int)unit.UnitType].AttackStrength > 0 &&
 						// Units in their own city are not on their way
-						!this.parent.MapManagement.GetTerrainImprovements(unit.Position.X, unit.Position.Y).HasFlag(TerrainImprovementFlagsEnum.City))
+						!game.MapManagement.GetTerrainImprovements(unit.Position.X, unit.Position.Y).HasFlag(TerrainImprovementFlagsEnum.City))
 					{
 						yield return unit.Position;
 					}

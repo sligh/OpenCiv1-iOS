@@ -18,15 +18,19 @@ namespace OpenCiv1.Enhancements
 		public int Version { get; set; } = CurrentVersion;
 		public GameRules? Rules { get; set; }
 		public List<BuildQueue>? Queues { get; set; }
+		/// <summary>Automatic settlers, the number of the player times 128 plus the one of the unit</summary>
+		public List<int>? Settlers { get; set; }
 
 		public static void Write(Stream stream, OpenCiv1Game game)
 		{
 			List<BuildQueue> queues = game.BuildQueues.GetAll();
 
-			if (game.Rules.IsOriginal() && queues.Count == 0)
+			List<int> settlers = game.AutoSettlers.GetAll();
+
+			if (game.Rules.IsOriginal() && queues.Count == 0 && settlers.Count == 0)
 				return;
 
-			byte[] data = JsonSerializer.SerializeToUtf8Bytes(new SaveExtension { Rules = game.Rules.IsOriginal() ? null : game.Rules, Queues = (queues.Count == 0) ? null : queues });
+			byte[] data = JsonSerializer.SerializeToUtf8Bytes(new SaveExtension { Rules = game.Rules.IsOriginal() ? null : game.Rules, Queues = (queues.Count == 0) ? null : queues, Settlers = (settlers.Count == 0) ? null : settlers });
 			byte[] length = new byte[4];
 
 			BinaryPrimitives.WriteInt32LittleEndian(length, data.Length);
@@ -43,6 +47,7 @@ namespace OpenCiv1.Enhancements
 
 			game.Rules = extension?.Rules ?? new();
 			game.BuildQueues.SetAll(extension?.Queues);
+			game.AutoSettlers.SetAll(extension?.Settlers);
 		}
 
 		/// <summary>

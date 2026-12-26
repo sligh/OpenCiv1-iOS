@@ -214,6 +214,11 @@ namespace OpenCiv1
 		public BuildQueues BuildQueues { get; }
 
 		/// <summary>
+		/// The settlers who work without orders
+		/// </summary>
+		public AutoSettlers AutoSettlers { get; }
+
+		/// <summary>
 		/// The map that can be zoomed
 		/// </summary>
 		public WorldMap WorldMap { get; }
@@ -244,6 +249,7 @@ namespace OpenCiv1
 			this.mainWindow = mainWindow;
 			this.Assistant = new Assistant(this);
 			this.BuildQueues = new BuildQueues(this);
+			this.AutoSettlers = new AutoSettlers(this);
 			this.WorldMap = new WorldMap(this);
 			/*this.oLog = new LogWrapper($"{VCPU.AssemblyPath}Log.txt", enableLog);
 			this.oInterruptLog = new LogWrapper($"{VCPU.AssemblyPath}InterruptLog.txt", enableLog);

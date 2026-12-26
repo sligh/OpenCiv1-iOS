@@ -1440,6 +1440,11 @@ namespace OpenCiv1.UI
 					AddOrder("Mine", 'm');
 					AddOrder("Clean", 'p');
 					AddOrder("Fortress", 'f');
+
+					if (EnhancementSettings.IsOn(Enhancement.AutoSettlers))
+					{
+						AddOrder("Auto", AutoSettlers.Key);
+					}
 				}
 				else if (movementType == UnitMovementTypeEnum.Land)
 				{

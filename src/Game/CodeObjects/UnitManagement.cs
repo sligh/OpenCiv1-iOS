@@ -760,6 +760,9 @@ namespace OpenCiv1
 			Player player = this.parent.GameData.Players[playerID];
 			Unit unit = player.Units[unitID];
 
+			// Another unit can get this number
+			this.parent.AutoSettlers.Stop(playerID, unitID);
+
 			if (unit.UnitType != UnitTypeEnum.None)
 			{
 				if (this.parent.Var_70d8)

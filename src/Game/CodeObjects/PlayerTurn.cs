@@ -247,6 +247,35 @@ namespace OpenCiv1
 				goto Label151;
 			}
 
+			if (this.parent.AutoSettlers.IsAutomatic(playerID, unitID) && !(this.parent.Multiplayer?.LookOnly ?? false))
+			{
+				Unit settlers = this.parent.GameData.Players[playerID].Units[unitID];
+
+				if (this.parent.AutoSettlers.IsInDanger(playerID, unitID))
+				{
+					this.parent.AutoSettlers.Stop(playerID, unitID);
+					settlers.ClearStatusFlags(UnitStatusEnum.SettlerBuildRoadOrRail | UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest);
+					settlers.SpecialMoves = 0;
+					settlers.GoToDestination = OpenCiv1Game.InvalidPosition;
+					settlers.GoToNextDirection = -1;
+
+					this.parent.MapManagement.CenterMap(playerID, settlers.Position.X, settlers.Position.Y);
+					this.parent.News.F21_0000_0000_ShowNews(-1, "An enemy is near.\nYour settlers wait\nfor orders.\n");
+				}
+				else if ((settlers.Status & (UnitStatusEnum.SettlerBuildRoadOrRail | UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest)) == UnitStatusEnum.None &&
+					settlers.GoToDestination.X == -1)
+				{
+					command = this.parent.AutoSettlers.GetOrder(playerID, unitID);
+
+					if (command != -1)
+						goto Label151;
+
+					this.parent.AutoSettlers.Stop(playerID, unitID);
+					this.parent.MapManagement.CenterMap(playerID, settlers.Position.X, settlers.Position.Y);
+					this.parent.News.F21_0000_0000_ShowNews(-1, "Your settlers have\nnothing left to do.\n");
+				}
+			}
+
 			if (unitID >= 128 ||
 				((this.parent.GameData.Players[playerID].Units[unitID].Status & 
 					(UnitStatusEnum.SettlerBuildRoadOrRail | UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest)) == UnitStatusEnum.None &&
@@ -584,6 +613,9 @@ namespace OpenCiv1
 
 							if ((this.parent.GameData.Players[playerID].Units[local_3a].Status & (UnitStatusEnum.Sentry | UnitStatusEnum.Fortified)) == UnitStatusEnum.None)
 							{
+								// The player takes over
+								this.parent.AutoSettlers.Stop(playerID, local_3a);
+
 								unitID = local_3a;
 								maxUnitID = local_3a;
 								if (maxUnitID < 0)
@@ -681,6 +713,13 @@ namespace OpenCiv1
 						unit.GoToDestination = OpenCiv1Game.InvalidPosition;
 						unit.GoToNextDirection = -1;
 					}
+					break;
+
+				// Settlers work without orders
+				case AutoSettlers.Key:
+					if (unit == null || unitID >= 128) break;
+
+					this.parent.AutoSettlers.Start(playerID, unitID);
 					break;
 
 				// Disband

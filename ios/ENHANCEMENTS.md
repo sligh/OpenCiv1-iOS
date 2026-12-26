@@ -9,6 +9,7 @@ Everything that isn't a part of the original game has a switch on the page *Enha
 | City list | All cities with their food, shields, trade, production and problems. A touch opens the city |
 | Check before the turn ends | The turn doesn't end by itself if a city has a new problem: disorder now or in the next turn, hunger, not enough shields for its units, an enemy within two cells, no defender, or nothing useful to build. A problem that was there in the last turn doesn't stop the game again |
 | Build queue | What a city builds next, one after the other, on a page of the city list or with 'Queue' in the city screen. The city screen doesn't open while there is something left in the queue. Items that can't be built any more are skipped with a message |
+| Automatic settlers | With the order 'Auto' settlers clean, irrigate, mine and build roads on the fields of the cities, the best gain for the time first. They give the same orders as a player, never change the kind of the terrain, and stay away from visible enemies. The game asks again if an enemy is near or nothing is left to do. A touch on the unit takes over |
 | Chance to win | Shown before an attack of the player, who can still cancel. Not with several people, because it would show the defenders of a city |
 | Vibration | After battles and captured cities of the player, only on the iPhone |
 | Statistics of all games | Every game the player finishes alone, with its result, rating, cities, wonders and advances, in `Documents/Statistics.json` |
@@ -27,7 +28,7 @@ These change the rules, so they are chosen before a game starts, on the same pag
 | End of the game | After 50 to 400 turns. With several people the strongest civilization wins, alone the score counts and you can play on |
 | Peaceful start | No attacks between civilizations for 20 to 100 turns, also no theft, sabotage or revolts, and no barbarian landings. Barbarians from villages can still attack |
 
-The rules and the build queues are written after the end of the original saved game (`SaveExtension`), where the original doesn't read any more. Without them the file is the same as before. A multiplayer game with house rules has another file ID, so older versions of the app refuse it instead of playing without the rules.
+The rules, the build queues and the automatic settlers are written after the end of the original saved game (`SaveExtension`), where the original doesn't read any more. Without them the file is the same as before. A multiplayer game with house rules has another file ID, so older versions of the app refuse it instead of playing without the rules.
 
 ## Rules for new ones
 
@@ -41,6 +42,7 @@ The rules and the build queues are written after the end of the original saved g
 |---|---|
 | `src/Game/Enhancements/Enhancements.cs` | The list with the texts, and the setting in `Documents/Enhancements.json` |
 | `src/Game/Enhancements/Assistant.cs` | The city list and the check of the turn |
+| `src/Game/Enhancements/AutoSettlers.cs` | Which work the settlers choose |
 | `src/Game/Enhancements/Guide.cs` | The tips and when they appear |
 | `src/Game/Enhancements/BattleOdds.cs` | The chance of an attack |
 | `src/Game/Enhancements/BuildQueue.cs`, `GameRules.cs` | The queues and the house rules |
@@ -53,6 +55,6 @@ The rules and the build queues are written after the end of the original saved g
 ## Next
 
 1. Multiplayer: immediate notifications, reminders, teams, spectators
-2. Automatic settlers, better computer players
+2. Better computer players
 3. Film of the whole game, campaign, challenge
 4. VoiceOver

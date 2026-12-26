@@ -15,7 +15,8 @@ namespace OpenCiv1.Enhancements
 		BuildQueue,
 		WorldMap,
 		Statistics,
-		Guide
+		Guide,
+		AutoSettlers
 	}
 
 	public record EnhancementInfo(Enhancement Enhancement, string Name, string Description);
@@ -33,6 +34,7 @@ namespace OpenCiv1.Enhancements
 			new(Enhancement.CityList, "City list", "The button 'City list' shows all your cities with their food, shields and what they build. Tap one to open it."),
 			new(Enhancement.TurnCheck, "Check before the turn ends", "The game stops at the end of the turn if a city has a new problem: disorder, hunger, no defender or an enemy nearby."),
 			new(Enhancement.BuildQueue, "Build queue", "Tell a city what it builds next, one after the other. You find it in the city list."),
+			new(Enhancement.AutoSettlers, "Automatic settlers", "With 'Auto' settlers irrigate, mine and build roads around your cities by themselves, like you could do it. They ask again when an enemy is near or nothing is left to do. Tap one to take over."),
 			new(Enhancement.AttackOdds, "Chance to win", "Shows your chance before you attack, and you can still cancel. Not in games with several people."),
 			new(Enhancement.Vibration, "Vibration", "The iPhone vibrates after your battles and when a city is captured. The iPad can't vibrate."),
 			new(Enhancement.Statistics, "Statistics of all games", "Remembers every game you finish alone, not only the best six like the hall of fame. You find the list on this page.")
