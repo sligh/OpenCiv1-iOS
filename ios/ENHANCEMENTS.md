@@ -10,6 +10,11 @@ Everything that isn't a part of the original game has a switch on the page *Enha
 | Build queue | What a city builds next, one after the other, on a page of the city list. The city screen doesn't open while there is something left in the queue. Items that can't be built any more are skipped with a message |
 | Chance to win | Shown before an attack of the player, who can still cancel. Not with several people, because it would show the defenders of a city |
 | Vibration | After battles and captured cities of the player, only on the iPhone |
+| Statistics of all games | Every game the player finishes alone, with its result, rating, cities, wonders and advances, in `Documents/Statistics.json` |
+
+## Backup
+
+On the page of the enhancements the player chooses a folder, for example in iCloud Drive. When they leave the app and something has changed, everything they have made is written there as a ZIP file: saved games, hall of fame, maps, scenarios, plans, settings and the access to online games. The newest ten of each device are kept, other files in the folder are never touched. The files of the original game and the password of the server are never included. 'Send a backup' makes the same file for another device. Restoring is only possible while no game runs, keeps what was there before in `Documents/Backups`, and doesn't replace online games that are still on the device.
 
 ## House rules
 
@@ -39,12 +44,13 @@ The rules and the build queues are written after the end of the original saved g
 | `src/Game/Enhancements/BuildQueue.cs`, `GameRules.cs` | The queues and the house rules |
 | `src/Game/Enhancements/SaveExtension.cs` | The part of a saved game the original doesn't have |
 | `src/Game/Enhancements/WorldMap.cs` | Draws the known world with the functions of the game on a screen of its own, and gives touches to the game as clicks |
+| `src/Game/Enhancements/GameBackup.cs`, `AutoBackup.cs`, `ios/BackupFolder.cs` | What is in a backup, when and where it's written, and the access to the folder on iOS |
+| `src/Game/Enhancements/GameStatistics.cs` | The finished games |
 | `ios/Enhancements` | The pages |
 
 ## Next
 
-1. Backup of the saved games
-2. Multiplayer: immediate notifications, reminders, teams, spectators
-3. Automatic settlers, better computer players
-4. Statistics, film of the whole game, campaign, challenge
-5. Guide for beginners, VoiceOver
+1. Multiplayer: immediate notifications, reminders, teams, spectators
+2. Automatic settlers, better computer players
+3. Film of the whole game, campaign, challenge
+4. Guide for beginners, VoiceOver

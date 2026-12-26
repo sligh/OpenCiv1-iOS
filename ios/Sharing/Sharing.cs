@@ -12,7 +12,9 @@ namespace OpenCiv1.UI
 		/// <summary>Shows the choices of the system for a file, set by the platform host</summary>
 		public static Action<string>? ShowFile = null;
 
-		public static void Send(SharedFile file)
+		public static void Send(SharedFile file) => Send(file.FileName, file.Write());
+
+		public static void Send(string fileName, byte[] data)
 		{
 			// The files which were sent earlier aren't needed any more
 			if (Directory.Exists(Folder))
@@ -22,8 +24,8 @@ namespace OpenCiv1.UI
 
 			Directory.CreateDirectory(Folder);
 
-			string path = Path.Combine(Folder, file.FileName);
-			File.WriteAllBytes(path, file.Write());
+			string path = Path.Combine(Folder, fileName);
+			File.WriteAllBytes(path, data);
 			ShowFile?.Invoke(path);
 		}
 	}

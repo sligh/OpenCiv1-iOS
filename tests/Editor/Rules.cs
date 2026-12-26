@@ -270,6 +270,8 @@ namespace OpenCiv1.Tests
 			int start = document.Game.GameData.TurnCount;
 
 			document.Game.Rules = new GameRules { TurnLimit = 3 }.StartAt(start);
+			File.Delete(Path.Combine(WorkFolder, "Statistics.json"));
+			EnhancementSettings.Set(Enhancement.Statistics, true);
 
 			using RunningGame running = new(document);
 			EndTurn(running);
@@ -301,6 +303,8 @@ namespace OpenCiv1.Tests
 			}, "The game doesn't end");
 			Console.WriteLine($"         {(ended ? "ended" : "continued")} in turn {running.Game.GameData.TurnCount - start}");
 			Expect(last, "The last turn is missing");
+			EnhancementSettings.Set(Enhancement.Statistics, false);
+			Expect(GameStatistics.Load() is { Count: 1 } games && games[0].Result == nameof(GameResult.TimeOver) && games[0].Score > 0 && games[0].HouseRules, "The end of the game isn't in the statistics");
 		}
 	}
 }

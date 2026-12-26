@@ -1,4 +1,5 @@
 using Avalonia.Media;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 using System.Text;
 using System.Threading;
@@ -105,6 +106,11 @@ namespace OpenCiv1
 
 							// Game state = player lost (-1)
 							this.parent.Var_dc48_GameEndType = -1;
+
+							if (this.parent.Multiplayer == null)
+							{
+								GameStatistics.Add(this.parent, GameResult.Destroyed);
+							}
 						}
 
 						if (this.parent.GameData.Year > 0)
@@ -525,12 +531,37 @@ namespace OpenCiv1
 				this.parent.HallOfFame.F3_0000_065d_ShowFamousPersonsWindow((this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].PalaceBuildCount / 2) - 1,
 					this.parent.GameEngine.F20_0000_0ca9_ShowCivilizationScorePopup(this.parent.GameData.HumanPlayerID, true));
 
+				if (this.parent.Multiplayer == null)
+				{
+					GameStatistics.Add(this.parent, GetGameResult());
+				}
+
 				this.parent.HallOfFame.F3_0000_002b_ReadHallOfFameFromFile();
 
 				this.parent.HallOfFame.F3_0000_0513_AddNewEntryToHallOfFame();
 
 				this.parent.HallOfFame.F3_0000_0083_WriteHallOfFameToFile();
 			}		
+		}
+
+		/// <summary>
+		/// The reason for the end of the game, in the order of the messages for the player
+		/// </summary>
+		private GameResult GetGameResult()
+		{
+			if (this.parent.Var_dc48_GameEndType == 2)
+				return GameResult.Retired;
+
+			if (this.parent.Var_b884 != 0)
+				return GameResult.Conquest;
+
+			for (int i = 1; i < 8; i++)
+			{
+				if ((this.parent.GameData.SpaceshipFlags & (0x1 << i)) != 0 && this.parent.GameData.Year >= this.parent.GameData.Players[i].SpaceshipETAYear)
+					return (i == this.parent.GameData.HumanPlayerID) ? GameResult.Spaceship : GameResult.OtherSpaceship;
+			}
+
+			return GameResult.TimeOver;
 		}
 
 		/// <summary>
@@ -3030,10 +3061,12 @@ namespace OpenCiv1
 						this.parent.GameData.Players[0].Score = (short)bonusScore;
 					}
 
-					if (yPosition < 186)
-						break;
-
-					bitmapYStep--;
+					// Try it again with less space between the lines if it doesn't fit on the page
+					if (yPosition >= 186 && bitmapYStep > 1)
+					{
+						bitmapYStep--;
+						continue;
+					}
 				}
 
 				this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].TotalPlayerScore = this.parent.GameData.Players[0].Score;
@@ -3061,6 +3094,8 @@ namespace OpenCiv1
 					// Instruction address 0x0000:0x13eb, size: 5
 					this.parent.GameEngine.F0_1238_1b44_RedrawMapWithBlankingEffect();
 				}
+
+				break;
 			}
 
 			return this.parent.GameData.Players[0].Score;

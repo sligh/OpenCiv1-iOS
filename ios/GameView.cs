@@ -871,6 +871,8 @@ namespace OpenCiv1.UI
 			{
 				this.game.RecoverySaveRequested = true;
 			}
+
+			BackupFolder.RunInBackground();
 		}
 
 		public void OnForeground()

@@ -9,7 +9,8 @@ namespace OpenCiv1.UI
 	/// </summary>
 	public static class ShareSheet
 	{
-		public static void Show(string path)
+		/// <summary>The page that's in front</summary>
+		public static UIViewController? GetController()
 		{
 			UIWindow[] windows = UIApplication.SharedApplication.ConnectedScenes.ToArray<UIScene>().OfType<UIWindowScene>().SelectMany(scene => scene.Windows).ToArray();
 			UIViewController? controller = (windows.FirstOrDefault(window => window.IsKeyWindow) ?? windows.FirstOrDefault(window => window.RootViewController != null))?.RootViewController;
@@ -19,9 +20,16 @@ namespace OpenCiv1.UI
 				controller = controller.PresentedViewController;
 			}
 
+			return controller;
+		}
+
+		public static void Show(string path)
+		{
+			UIViewController? controller = GetController();
+
 			if (controller?.View == null)
 			{
-				Console.WriteLine($"Share: no page for the choices, {windows.Length} windows");
+				Console.WriteLine("Share: no page for the choices");
 				return;
 			}
 

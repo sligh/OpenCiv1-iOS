@@ -125,6 +125,9 @@ namespace OpenCiv1.Tests
 				Run("same game with enhancements", TestSameGame);
 				Run("enhancements: disorder", TestDisorder);
 				Run("enhancements: attack", TestAttackQuestion);
+				Run("backup and restore", TestBackup);
+				Run("statistics", TestStatistics);
+				Run("score page", TestScorePage);
 				Run("map to zoom", TestWorldMap);
 				Run("rules: saved games", TestSaveExtension);
 				Run("rules: build queue", TestBuildQueue);

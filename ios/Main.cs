@@ -4,6 +4,7 @@ using Avalonia.iOS;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
 using Foundation;
+using OpenCiv1.Enhancements;
 using OpenCiv1.UI;
 using UIKit;
 
@@ -39,6 +40,8 @@ namespace OpenCiv1
 
 			TurnNotifications.Register();
 			Sharing.ShowFile = ShareSheet.Show;
+			AutoBackup.Folder = new BackupFolder();
+			AutoBackup.DeviceName = UIDevice.CurrentDevice.Model;
 
 			GameView view = new GameView();
 

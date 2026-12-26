@@ -13,7 +13,8 @@ namespace OpenCiv1.Enhancements
 		AttackOdds,
 		Vibration,
 		BuildQueue,
-		WorldMap
+		WorldMap,
+		Statistics
 	}
 
 	public record EnhancementInfo(Enhancement Enhancement, string Name, string Description);
@@ -31,7 +32,8 @@ namespace OpenCiv1.Enhancements
 			new(Enhancement.TurnCheck, "Check before the turn ends", "The game stops at the end of the turn if a city has a new problem: disorder, hunger, no defender or an enemy nearby."),
 			new(Enhancement.BuildQueue, "Build queue", "Tell a city what it builds next, one after the other. You find it in the city list."),
 			new(Enhancement.AttackOdds, "Chance to win", "Shows your chance before you attack, and you can still cancel. Not in games with several people."),
-			new(Enhancement.Vibration, "Vibration", "The iPhone vibrates after your battles and when a city is captured. The iPad can't vibrate.")
+			new(Enhancement.Vibration, "Vibration", "The iPhone vibrates after your battles and when a city is captured. The iPad can't vibrate."),
+			new(Enhancement.Statistics, "Statistics of all games", "Remembers every game you finish alone, not only the best six like the hall of fame. You find the list on this page.")
 		};
 
 		private static readonly object fileLock = new();

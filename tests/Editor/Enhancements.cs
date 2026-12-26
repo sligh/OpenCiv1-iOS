@@ -261,14 +261,9 @@ namespace OpenCiv1.Tests
 					catch (Exception e) { this.error = e; }
 				}, 16 * 1024 * 1024) { IsBackground = true };
 				this.thread.Start();
-				WaitForOrders(0x20, 0xd);
-
-				// The last key could have come too late, then it's an order for the first unit
-				lock (OpenCiv1Game.KeyboardAndMouseLock)
-				{
-					this.Game.Keys.Clear();
-				}
-
+				// Enter isn't an order, so it doesn't matter if the last one comes too late
+				WaitForOrders(0xd);
+				Wait(() => this.Game.Keys.Count == 0, "The game doesn't read the keys");
 				Thread.Sleep(300);
 				WaitForOrders();
 			}

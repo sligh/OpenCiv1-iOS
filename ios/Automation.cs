@@ -6,7 +6,7 @@ namespace OpenCiv1.UI
 {
 	/// <summary>
 	/// Debug builds only: runs the commands from 'Documents/automation.txt', used to test the app in the simulator.
-	/// Commands: launch | tap x y | long x y | key code | text value | wait ms | press button | landscape | background | state
+	/// Commands: launch | tap x y | long x y | key code | text value | wait ms | press button | landscape | background | backup | state
 	/// </summary>
 	public static class Automation
 	{
@@ -48,6 +48,22 @@ namespace OpenCiv1.UI
 			});
 		}
 
+		private sealed class TestFolder : OpenCiv1.Enhancements.IBackupFolder
+		{
+			private readonly string path;
+			private readonly BackupFolder folder = new();
+
+			public TestFolder(string path)
+			{
+				this.path = path;
+			}
+
+			public Task<(string Name, string Reference)?> ChooseAsync() =>
+				Task.FromResult<(string, string)?>(("Test", BackupFolder.CreateReference(Foundation.NSUrl.FromFilename(this.path))));
+
+			public void Access(string reference, Action<string> action) => this.folder.Access(reference, action);
+		}
+
 		private static void Run(GameView view, string command, string argument)
 		{
 			switch (command)
@@ -77,6 +93,14 @@ namespace OpenCiv1.UI
 				case "background":
 					view.OnBackground();
 					view.OnForeground();
+					break;
+
+				case "backup":
+					// The picker of iOS can't be used by the test, the rest is the same
+					string folder = Path.Combine(OpenCiv1Game.MainPath, "Backup test");
+					Directory.CreateDirectory(folder);
+					OpenCiv1.Enhancements.AutoBackup.Folder = new TestFolder(folder);
+					_ = OpenCiv1.Enhancements.AutoBackup.ChooseFolderAsync();
 					break;
 
 				case "landscape":

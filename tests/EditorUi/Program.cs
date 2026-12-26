@@ -89,6 +89,7 @@ namespace OpenCiv1.Tests
 				Run("city list", TestCityList);
 				Run("build queue", TestQueue);
 				Run("map to zoom", TestZoomMap);
+				Run("backup page", TestBackupPage);
 				Run("house rules", TestRules);
 				Run("sharing", TestSharing);
 				Run("presence", TestPresence);
@@ -1110,6 +1111,83 @@ namespace OpenCiv1.Tests
 				EnhancementSettings.SetAll(false);
 			}
 		}
+
+		private sealed class PlainFolder : IBackupFolder
+		{
+			public string Path = "";
+
+			public Task<(string Name, string Reference)?> ChooseAsync() => Task.FromResult<(string, string)?>(("iCloud Drive", "x"));
+
+			public void Access(string reference, Action<string> action) => action(this.Path);
+		}
+
+		private static void TestBackupPage()
+		{
+			string folder = Path.Combine(WorkFolder, "Backup target");
+			string? sent = null;
+			Action<string>? showFile = Sharing.ShowFile;
+
+			void WaitFor(Func<bool> condition, string text)
+			{
+				DateTime end = DateTime.Now.AddSeconds(20);
+				while (!condition()) { Expect(DateTime.Now < end, text); Thread.Sleep(20); Update(); }
+				Update();
+			}
+
+			Directory.CreateDirectory(folder);
+			AutoBackup.Folder = new PlainFolder { Path = folder };
+			Sharing.ShowFile = path => sent = path;
+			EnhancementSettings.Set(Enhancement.Statistics, true);
+			File.WriteAllText(Path.Combine(WorkFolder, "Statistics.json"), "[{\"Time\":\"2026-12-01T10:00:00\",\"Player\":\"Anna\",\"Nation\":\"Romans\",\"Difficulty\":2,\"Result\":\"Conquest\",\"Year\":1620,\"Turns\":310,\"Score\":1900,\"Cities\":22,\"Wonders\":9,\"Advances\":55}," +
+				"{\"Time\":\"2026-12-20T10:00:00\",\"Player\":\"Anna\",\"Nation\":\"Zulus\",\"Difficulty\":0,\"Result\":\"Destroyed\",\"Year\":-1200,\"Turns\":140}]");
+
+			EnhancementsView page = new(() => { });
+			page.Open("Start");
+			window.Content = page;
+			Update();
+			ScrollViewer scroll = (ScrollViewer)page.Content!;
+			BackupControls Controls() => page.GetVisualDescendants().OfType<BackupControls>().Single();
+			void ScrollDown() { Controls().BringIntoView(); Update(); scroll.Offset = scroll.Offset + new Vector(0, 250); Update(); }
+
+			ScrollDown();
+			Picture("backup off");
+			Click("Choose backup folder");
+			WaitFor(() => Directory.GetFiles(folder, "*.zip").Length == 1 && AutoBackup.LastTime != default && HasButton("Back up now"), "There is no backup");
+			ScrollDown();
+			Picture("backup on");
+			Click("Send a backup");
+			WaitFor(() => sent != null && HasButton("Send a backup"), "Nothing was sent");
+
+			Controls().Open(File.ReadAllBytes(sent!));
+			Update();
+			ScrollDown();
+			Picture("backup restore");
+			Click("Cancel restore");
+			Controls().Open(new byte[] { 1 });
+			Update();
+			Expect(HasButton("Restore a backup"), "A damaged file is a problem");
+			Controls().Open(File.ReadAllBytes(sent!));
+			Update();
+			ScrollDown();
+			Click("Restore now");
+			WaitFor(() => Directory.GetFiles(Path.Combine(WorkFolder, "Backups"), "Before restore *").Length == 1 && HasButton("Restore a backup"), "Nothing was restored");
+			ScrollDown();
+			Click("Stop backups");
+			Expect(AutoBackup.FolderName == "" && Directory.GetFiles(folder, "*.zip").Length == 1, "It doesn't stop");
+
+			// Not during a game
+			page.Open("Game", new GameRules());
+			Update();
+			Expect(!HasButton("Restore a backup"), "The files can be replaced during a game");
+
+			AutoBackup.Folder = null;
+			Sharing.ShowFile = showFile;
+			EnhancementSettings.Set(Enhancement.Statistics, false);
+			File.Delete(Path.Combine(WorkFolder, "Statistics.json"));
+			Directory.Delete(Path.Combine(WorkFolder, "Backups"), true);
+		}
+
+		private static bool HasButton(string name) => window.GetVisualDescendants().OfType<Button>().Any(button => button.IsEffectivelyVisible && AutomationProperties.GetName(button) == name);
 
 		private static void TestZoomMap()
 		{

@@ -47,6 +47,15 @@ namespace OpenCiv1.UI
 				this.list.Children.Add(CreateSwitch(info, backText, gameRules));
 			}
 
+			if (EnhancementSettings.IsOn(Enhancement.Statistics))
+			{
+				this.list.Children.Add(EditorUi.Heading("Your finished games"));
+				this.list.Children.AddRange(StatisticsControls.Create(GameStatistics.Load()));
+			}
+
+			this.list.Children.Add(EditorUi.Heading("Automatic backup"));
+			this.list.Children.Add(new BackupControls(gameRules == null));
+
 			if (gameRules != null)
 			{
 				this.list.Children.Add(EditorUi.Heading("Rules of this game"));
