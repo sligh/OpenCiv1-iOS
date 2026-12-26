@@ -12,7 +12,8 @@ namespace OpenCiv1.Enhancements
 		TurnCheck,
 		AttackOdds,
 		Vibration,
-		BuildQueue
+		BuildQueue,
+		WorldMap
 	}
 
 	public record EnhancementInfo(Enhancement Enhancement, string Name, string Description);
@@ -25,6 +26,7 @@ namespace OpenCiv1.Enhancements
 		/// <summary>These only show more, the rules stay the same. They can be changed at any time, also during a game</summary>
 		public static readonly IReadOnlyList<EnhancementInfo> All = new EnhancementInfo[]
 		{
+			new(Enhancement.WorldMap, "Map to zoom", "Move the map with one finger and zoom it with two. A touch works as on the original map, holding a cell beside the unit moves it there."),
 			new(Enhancement.CityList, "City list", "The button 'City list' shows all your cities with their food, shields and what they build. Tap one to open it."),
 			new(Enhancement.TurnCheck, "Check before the turn ends", "The game stops at the end of the turn if a city has a new problem: disorder, hunger, no defender or an enemy nearby."),
 			new(Enhancement.BuildQueue, "Build queue", "Tell a city what it builds next, one after the other. You find it in the city list."),

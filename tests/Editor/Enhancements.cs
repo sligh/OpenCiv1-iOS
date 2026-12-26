@@ -262,6 +262,15 @@ namespace OpenCiv1.Tests
 				}, 16 * 1024 * 1024) { IsBackground = true };
 				this.thread.Start();
 				WaitForOrders(0x20, 0xd);
+
+				// The last key could have come too late, then it's an order for the first unit
+				lock (OpenCiv1Game.KeyboardAndMouseLock)
+				{
+					this.Game.Keys.Clear();
+				}
+
+				Thread.Sleep(300);
+				WaitForOrders();
 			}
 
 			/// <summary>Until the condition is true, or the game waits for a key if there is none</summary>
@@ -401,6 +410,124 @@ namespace OpenCiv1.Tests
 			{
 				EnhancementSettings.SetAll(false);
 			}
+		}
+
+		/// <summary>
+		/// The map that can be zoomed shows the same as the game, and a touch does the same as a click
+		/// </summary>
+		private static void TestWorldMap()
+		{
+			EditorDocument document = CreateRome();
+			int playerID = document.HumanPlayerID;
+
+			using RunningGame running = new(document);
+			OpenCiv1Game game = running.Game;
+			GameData data = game.GameData;
+			int[] pixels = new int[1280 * 800];
+			List<GPoint>? changes = null;
+
+			WorldPage WaitForPage()
+			{
+				WorldPage? page = null;
+				running.Wait(() => (page = game.WorldMap.Take((picture, cells) => { picture.CopyTo(pixels, 0); changes = cells; })) != null, "There is no picture");
+				return page!;
+			}
+
+			int firstUnitID = game.OrdersUnitID;
+			byte[] before = WriteGame(game);
+			int viewX = game.Var_d4cc_MapViewX, viewY = game.Var_d75e_MapViewY;
+			Expect(game.WorldMap.Take((_, _) => { }) == null, "Something was drawn although nobody looks at it");
+			System.Diagnostics.Stopwatch time = System.Diagnostics.Stopwatch.StartNew();
+			game.WorldMap.Active = true;
+			WorldPage page = WaitForPage();
+			long first = time.ElapsedMilliseconds;
+			Expect(changes == null && page.ActiveCell is GPoint active && active == data.Players[playerID].Units[game.OrdersUnitID].Position, "The first picture is wrong");
+			Expect(page.Cities.Count(city => city.Own) == data.Cities.Count(city => city.Status != CityStatusEnum.Invalid && city.PlayerID == playerID), "A city is missing");
+			byte[] after = WriteGame(game);
+			Expect(after.AsSpan().SequenceEqual(before) && viewX == game.Var_d4cc_MapViewX && viewY == game.Var_d75e_MapViewY && firstUnitID == game.OrdersUnitID,
+				$"Drawing has changed the game: bytes {string.Join(", ", Enumerable.Range(0, before.Length).Where(i => before[i] != after[i]).Take(8).Select(i => $"{i}: {before[i]} > {after[i]}"))}, view {viewX},{viewY} > {game.Var_d4cc_MapViewX},{game.Var_d75e_MapViewY}, unit {firstUnitID} > {game.OrdersUnitID}");
+			Console.WriteLine($"         first picture after {first} ms, {page.UnitText}, {page.PlayerText}");
+
+			int[] GetScreen() { lock (OpenCiv1Game.KeyboardAndMouseLock) { GBitmap screen = game.Graphics.Screens.GetValueByKey(0); return screen.Pixels.Select(color => (int)(screen.Palette[color].ToUInt32() | 0xff000000)).ToArray(); } }
+
+			// The same cells as in the picture of the game, without the blinking unit and the names of cities
+			void Compare()
+			{
+				int[] screen = GetScreen();
+				HashSet<GPoint> skip = new() { data.Players[playerID].Units[game.OrdersUnitID & 127].Position };
+
+				foreach ((GPoint cell, _, _) in page.Cities)
+				{
+					for (int i = -3; i <= 5; i++) skip.Add(new GPoint((cell.X + i + 80) % 80, cell.Y + 1));
+				}
+
+				int same = 0, different = 0, hidden = 0;
+
+				for (int i = 0; i < 15 * 12; i++)
+				{
+					GPoint cell = new((game.Var_d4cc_MapViewX + (i % 15)) % 80, game.Var_d75e_MapViewY + (i / 15));
+
+					if (skip.Contains(cell))
+						continue;
+
+					bool equal = true;
+
+					for (int j = 0; j < 256 && equal; j++)
+					{
+						equal = pixels[(((cell.Y * 16) + (j / 16)) * 1280) + (cell.X * 16) + (j % 16)] == screen[((8 + ((i / 15) * 16) + (j / 16)) * 320) + 80 + ((i % 15) * 16) + (j % 16)];
+					}
+
+					if (equal) same++; else different++;
+					if ((data.MapVisibility[cell.X, cell.Y] & (1 << playerID)) == 0) hidden++;
+				}
+
+				Console.WriteLine($"         {same} cells are the same, {different} different, {hidden} unknown");
+				Expect(different <= 2 && same > 80, "The picture is different from the game");
+			}
+
+			Compare();
+
+			// Unknown cells are black
+			foreach (GPoint cell in EditorDocument.AllCells().Where(cell => (data.MapVisibility[cell.X, cell.Y] & (1 << playerID)) == 0))
+			{
+				Expect(pixels[((cell.Y * 16 + 5) * 1280) + (cell.X * 16) + 5] == unchecked((int)0xff000000), "An unknown cell is visible");
+			}
+
+			// Holding the finger on the next cell moves the unit, and only a few cells are drawn again
+			Unit unit = data.Players[playerID].Units[game.OrdersUnitID];
+			GPoint from = unit.Position;
+			GPoint to = Enumerable.Range(1, 8).Select(i => new GPoint(from.X + game.MoveDirections[i].X, from.Y + game.MoveDirections[i].Y))
+				.First(cell => game.MapManagement.GetTerrainType(cell.X, cell.Y) != TerrainTypeEnum.Water && game.MapManagement.GetCellActiveUnitID(cell.X, cell.Y) == -1 &&
+					!game.MapManagement.GetVisibleTerrainImprovements(cell.X, cell.Y).HasFlag(TerrainImprovementFlagsEnum.City));
+			game.WorldMap.Touch(to, true);
+			running.Wait(() => unit.Position == to, "The unit doesn't move");
+			page = WaitForPage();
+			running.WaitForOrders();
+			Expect(changes != null && changes.Count is > 0 and < 400 && changes.Contains(from) && changes.Contains(to), $"{changes?.Count ?? -1} cells were drawn again");
+
+			// A city far outside of the picture opens
+			City city = data.Cities.Where(city => city.Status != CityStatusEnum.Invalid && city.PlayerID == playerID).MaxBy(city => game.MapManagement.GetDistance(city.Position, from))!;
+			running.OpenWith(() => game.WorldMap.Touch(city.Position, false));
+			running.SavePicture("city from the map");
+			running.Press(0x1b);
+			running.WaitForOrders();
+			page = WaitForPage();
+			Compare();
+
+			// Go to: the order first, then a touch far away
+			Unit traveler = data.Players[playerID].Units[game.OrdersUnitID];
+			GPoint start = traveler.Position;
+			GPoint goal = data.Cities.First(other => other.Status != CityStatusEnum.Invalid && other.PlayerID == playerID && other.Position != start &&
+				game.MapManagement.GetGroupID(other.Position.X, other.Position.Y) == game.MapManagement.GetGroupID(start.X, start.Y) && game.MapManagement.GetDistance(other.Position, start) > 2).Position;
+			running.Press('g');
+			Thread.Sleep(500);
+			game.WorldMap.Touch(goal, false);
+			running.Wait(() => traveler.GoToDestination == goal || traveler.Position != start, "The unit doesn't go there");
+
+			running.WaitForOrders();
+			game.WorldMap.Active = false;
+			EndTurn(running);
+			Expect(game.WorldMap.Take((_, _) => { }) == null, "It's still drawn");
 		}
 
 		/// <summary>

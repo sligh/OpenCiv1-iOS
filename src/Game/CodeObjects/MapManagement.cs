@@ -93,6 +93,29 @@ namespace OpenCiv1
 		#endregion
 
 		#region Map drawing functions
+		private sealed class VisibleCitiesKeeper : IDisposable
+		{
+			private readonly MapManagement map;
+			private readonly CityInfo[] cities;
+
+			public VisibleCitiesKeeper(MapManagement map)
+			{
+				this.map = map;
+				this.cities = map.visibleCities.ToArray();
+			}
+
+			public void Dispose()
+			{
+				this.map.visibleCities.Clear();
+				this.map.visibleCities.AddRange(this.cities);
+			}
+		}
+
+		/// <summary>
+		/// Drawing a cell adds its city to the names in the picture, for another picture this must not happen
+		/// </summary>
+		public IDisposable KeepVisibleCities() => new VisibleCitiesKeeper(this);
+
 		/// <summary>
 		/// Center map according to given position
 		/// </summary>

@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using OpenCiv1.Editor;
 using OpenCiv1.Graphics;
 using System.Globalization;
@@ -51,6 +52,9 @@ namespace OpenCiv1.UI
 		public IReadOnlyCollection<GPoint> Preview = Array.Empty<GPoint>();
 
 		public event Action<GPoint>? CellTapped;
+		/// <summary>If somebody listens, a finger that stays on a cell is not a tap</summary>
+		public event Action<GPoint>? CellHeld;
+		private readonly DispatcherTimer holdTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
 
 		// The horizontal position is not limited to the map, so a line can cross its edge
 		public event Action<GPoint>? StrokeStarted;
@@ -61,11 +65,18 @@ namespace OpenCiv1.UI
 		public MapCanvas()
 		{
 			this.ClipToBounds = true;
+			this.holdTimer.Tick += (_, _) => Hold();
 			this.SizeChanged += (_, _) =>
 			{
 				if (this.scale == 0 && this.Bounds.Width > 0)
 				{
 					ShowAll();
+				}
+
+				if (this.waitingCell is GPoint cell && this.Bounds.Width > 0)
+				{
+					this.waitingCell = null;
+					CenterOn(cell);
 				}
 
 				LimitPosition();
@@ -152,8 +163,17 @@ namespace OpenCiv1.UI
 			LimitPosition();
 		}
 
+		// Should be in the center as soon as the control has a size
+		private GPoint? waitingCell = null;
+
 		public void CenterOn(GPoint cell, bool zoomIn = true)
 		{
+			if (this.Bounds.Width <= 0)
+			{
+				this.waitingCell = cell;
+				return;
+			}
+
 			if (zoomIn)
 			{
 				this.scale = Math.Max(this.scale, 32);
@@ -161,6 +181,24 @@ namespace OpenCiv1.UI
 
 			this.origin = new Point(cell.X + 0.5 - (this.Bounds.Width / this.scale / 2), cell.Y + 0.5 - (this.Bounds.Height / this.scale / 2));
 			LimitPosition();
+		}
+
+		/// <summary>
+		/// Moves the map only if the cell is at the edge or outside
+		/// </summary>
+		public void ShowCell(GPoint cell)
+		{
+			Point center = GetCellCenter(cell);
+			double border = this.scale * 1.5;
+
+			if (center.X < border || center.Y < border || center.X > this.Bounds.Width - border || center.Y > this.Bounds.Height - border)
+			{
+				CenterOn(cell, false);
+			}
+			else
+			{
+				InvalidateVisual();
+			}
 		}
 
 		private void LimitPosition()
@@ -220,6 +258,10 @@ namespace OpenCiv1.UI
 				{
 					MoveToMiniMapPosition(position);
 				}
+				else if (this.CellHeld != null && this.mapPressed)
+				{
+					this.holdTimer.Start();
+				}
 				else if (this.PaintWithOneFinger && this.mapPressed)
 				{
 					this.painting = true;
@@ -228,9 +270,24 @@ namespace OpenCiv1.UI
 			}
 			else
 			{
+				this.holdTimer.Stop();
 				CancelStroke();
 				// The remaining finger must not paint or select something after the other one is lifted
 				this.ignoreTouches = true;
+			}
+		}
+
+		/// <summary>For the tests, too</summary>
+		public void Hold()
+		{
+			bool waiting = this.holdTimer.IsEnabled;
+			this.holdTimer.Stop();
+
+			if (waiting && this.pointers.Count == 1 && !this.moved && !this.ignoreTouches)
+			{
+				// Lifting the finger doesn't do anything any more
+				this.ignoreTouches = true;
+				this.CellHeld?.Invoke(WrapCell(GetCell(this.pressed)));
 			}
 		}
 
@@ -289,6 +346,7 @@ namespace OpenCiv1.UI
 			else if (this.moved || Distance(position, this.pressed) > TapTolerance)
 			{
 				this.moved = true;
+				this.holdTimer.Stop();
 				this.origin -= (position - oldPosition) / this.scale;
 				LimitPosition();
 			}
@@ -303,6 +361,7 @@ namespace OpenCiv1.UI
 			if (!this.pointers.Remove(e.Pointer))
 				return;
 
+			this.holdTimer.Stop();
 			e.Pointer.Capture(null);
 			e.Handled = true;
 
@@ -327,6 +386,7 @@ namespace OpenCiv1.UI
 			// Not after a regular release, where the pointer is already removed
 			if (this.pointers.Remove(e.Pointer))
 			{
+				this.holdTimer.Stop();
 				CancelStroke();
 				this.ignoreTouches = true;
 			}

@@ -347,15 +347,19 @@ namespace OpenCiv1
 			{
 				if (this.parent.Multiplayer?.HandleNews() ?? false)
 				{
+					this.parent.WorldMap.SetOutdated();
 					this.parent.OrdersUnitID = -1;
 					goto Label755;
 				}
+
+				this.parent.WorldMap.HandleRequests(playerID, unitID);
 
 				int requestedCityID = this.parent.Assistant.HandleRequests(playerID);
 
 				if (requestedCityID != -1)
 				{
 					// The same as a touch on the city
+					this.parent.WorldMap.SetOutdated();
 					this.parent.OrdersUnitID = -1;
 					this.parent.GameEngine.F0_1ade_03ea_ProcessCityState1AndRefreshMap(requestedCityID);
 					this.parent.GameEngine.F0_1238_107e_ReportHumanTaxAndPopulation();
@@ -366,6 +370,7 @@ namespace OpenCiv1
 				goto Label79;
 			}
 
+			this.parent.WorldMap.SetOutdated();
 			this.parent.OrdersUnitID = -1;
 
 			if (mouseEvent.Buttons == MouseButtonsEnum.None && this.parent.kbhit() != 0)

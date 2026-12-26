@@ -13,7 +13,7 @@ A touch version of [OpenCivOne](https://codeberg.org/rhorvat/OpenCivOne), the op
 - Eight scenarios, from 4000 BC to 1962
 - Multiplayer for 2 to 7 people, on one device or online with your own small server
 - Saved games, scenarios, maps and plans can be shared with friends as one file
-- Optional help that the original doesn't have, each with its own switch and all off at first: a city list, a check before the turn ends, build queues, the chance to win before an attack, vibration
+- Optional help that the original doesn't have, each with its own switch and all off at first: a map you can zoom and move, a city list, a check before the turn ends, build queues, the chance to win before an attack, vibration
 - House rules for new games: no nuclear weapons, a turn limit, a peaceful start
 - Saved games that also work in the original game and in the desktop version
 

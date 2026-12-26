@@ -1,0 +1,85 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using OpenCiv1.Enhancements;
+using OpenCiv1.Graphics;
+
+namespace OpenCiv1.UI
+{
+	/// <summary>
+	/// The map of the running game that can be zoomed and moved with the fingers, instead of the original picture
+	/// </summary>
+	public class WorldView : UserControl
+	{
+		private static readonly IBrush ownBrush = new SolidColorBrush(Color.FromArgb(200, 24, 70, 130));
+		private static readonly IBrush otherBrush = new SolidColorBrush(Color.FromArgb(200, 70, 50, 50));
+
+		public readonly MapCanvas Canvas = new();
+		private readonly TextBlock unitText = new() { FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+		private readonly TextBlock playerText = new() { FontSize = 14, Foreground = EditorUi.SecondaryTextBrush, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0) };
+		private GPoint? activeCell = null;
+
+		/// <summary>The first picture was received</summary>
+		public bool HasPicture { get; private set; } = false;
+
+		/// <param name="touch">A cell, and true if it was held</param>
+		public WorldView(Action<GPoint, bool> touch, Action showOriginal)
+		{
+			Button original = EditorUi.Button("Original view", showOriginal);
+			original.Height = 32;
+			original.Focusable = false;
+			DockPanel.SetDock(original, Dock.Right);
+			DockPanel.SetDock(this.playerText, Dock.Right);
+
+			Border bar = new() { Background = EditorUi.PanelBrush, Height = 40, Padding = new Thickness(10, 0, 4, 0), Child = new DockPanel { Children = { original, this.playerText, this.unitText } } };
+			DockPanel.SetDock(bar, Dock.Top);
+
+			this.Canvas.CellTapped += cell => touch(cell, false);
+			this.Canvas.CellHeld += cell => touch(cell, true);
+			this.Content = new DockPanel { Children = { bar, this.Canvas } };
+		}
+
+		/// <summary>
+		/// Another game starts
+		/// </summary>
+		public void Reset()
+		{
+			this.HasPicture = false;
+			this.activeCell = null;
+		}
+
+		/// <returns>True if something is new</returns>
+		public bool Update(WorldMap map)
+		{
+			if (map.Take(this.Canvas.UpdatePicture) is not WorldPage page)
+				return false;
+
+			this.Canvas.Labels = page.Cities.Select(city => (city.Cell, city.Name, city.Own ? ownBrush : otherBrush)).ToArray();
+			this.Canvas.Selection = page.ActiveCell;
+			this.unitText.Text = page.UnitText;
+			this.playerText.Text = page.PlayerText;
+
+			if (!this.HasPicture)
+			{
+				this.HasPicture = true;
+
+				GPoint? firstCell = page.ActiveCell ?? page.Cities.Where(city => city.Own).Select(city => (GPoint?)city.Cell).FirstOrDefault();
+
+				if (firstCell is GPoint start)
+				{
+					this.Canvas.CenterOn(start);
+				}
+			}
+			else if (page.ActiveCell is GPoint cell && page.ActiveCell != this.activeCell)
+			{
+				// Only when it's another cell, so the player can look around while a unit waits
+				this.Canvas.ShowCell(cell);
+			}
+
+			this.activeCell = page.ActiveCell;
+
+			return true;
+		}
+	}
+}

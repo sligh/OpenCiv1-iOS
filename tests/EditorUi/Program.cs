@@ -88,6 +88,7 @@ namespace OpenCiv1.Tests
 				Run("enhancements", TestEnhancements);
 				Run("city list", TestCityList);
 				Run("build queue", TestQueue);
+				Run("map to zoom", TestZoomMap);
 				Run("house rules", TestRules);
 				Run("sharing", TestSharing);
 				Run("presence", TestPresence);
@@ -1108,6 +1109,59 @@ namespace OpenCiv1.Tests
 			{
 				EnhancementSettings.SetAll(false);
 			}
+		}
+
+		private static void TestZoomMap()
+		{
+			Scenario scenario = Scenario.All.First(item => item.Name == "Rome and Carthage");
+			OpenCiv1Game game = scenario.Create(new MultiplayerPlayerSetup[] { new() { NationalityID = scenario.Nations[0].NationalityID, Name = "Anna" } }, 2).Game;
+			List<(GPoint Cell, bool Hold)> touches = new();
+			bool original = false;
+			double width = window.Width;
+			int playerID = game.GameData.HumanPlayerID;
+			int unitID = Array.FindIndex(game.GameData.Players[playerID].Units, unit => unit.UnitType != UnitTypeEnum.None);
+			GPoint active = game.GameData.Players[playerID].Units[unitID].Position;
+			WorldView page = new((cell, hold) => touches.Add((cell, hold)), () => original = true);
+
+			game.WorldMap.Active = true;
+			game.WorldMap.HandleRequests(playerID, unitID);
+			// Like in the app: the picture comes first, then the page is visible
+			Expect(page.Update(game.WorldMap) && page.HasPicture && !page.Update(game.WorldMap), "The picture isn't shown once");
+			window.Content = page;
+			Update();
+			Point middle = page.Canvas.GetCellCenter(active);
+			Expect(Math.Abs(middle.X - (page.Canvas.Bounds.Width / 2)) < 2 && Math.Abs(middle.Y - (page.Canvas.Bounds.Height / 2)) < 2, $"The unit isn't in the center: {middle}");
+			Picture("map to zoom");
+
+			Point Position(GPoint cell) => page.Canvas.TranslatePoint(page.Canvas.GetCellCenter(cell), window)!.Value;
+			Point center = Position(active);
+			window.MouseDown(center, MouseButton.Left);
+			window.MouseUp(center, MouseButton.Left);
+			Update();
+			Expect(touches.Count == 1 && touches[0] == (active, false), "A touch has another cell");
+			window.MouseDown(center, MouseButton.Left);
+			page.Canvas.Hold();
+			window.MouseUp(center, MouseButton.Left);
+			Update();
+			Expect(touches.Count == 2 && touches[1] == (active, true), "Holding a cell isn't one order");
+			window.MouseDown(center, MouseButton.Left);
+			window.MouseMove(center + new Point(90, 40));
+			page.Canvas.Hold();
+			window.MouseUp(center + new Point(90, 40), MouseButton.Left);
+			Update();
+			Expect(touches.Count == 2, "Moving the map gives an order");
+			Expect(Math.Abs(Position(active).X - center.X - 90) < 2, "The map doesn't move");
+
+			page.Canvas.ShowAll();
+			Update();
+			Picture("map to zoom all");
+			window.Width = 390;
+			page.Canvas.CenterOn(active);
+			Update();
+			Picture("map to zoom phone");
+			window.Width = width;
+			Click("Original view");
+			Expect(original, "The button doesn't work");
 		}
 
 		private static void TestRules()

@@ -61,6 +61,9 @@ namespace OpenCiv1.UI
 		private readonly CityListView cityList;
 		private readonly QueueView queue;
 		private bool queueWaits = false;
+		private readonly WorldView world;
+		private bool worldChosen = true;
+		private DateTime worldTime = DateTime.MinValue;
 		private bool cityListWaits = false;
 		private bool cityListProblems = false;
 		// Files from other players, above every other page
@@ -124,7 +127,8 @@ namespace OpenCiv1.UI
 			Viewbox viewbox = new() { Stretch = Stretch.Uniform, Child = this.image };
 
 			// The whole area accepts touches, the ones outside of the picture are ignored
-			this.gameArea = new Panel { Background = Brushes.Black, Children = { viewbox } };
+			this.world = new WorldView(TouchWorld, () => ChooseWorld(false)) { IsVisible = false };
+			this.gameArea = new Panel { Background = Brushes.Black, Children = { viewbox, this.world } };
 			this.gameArea.PointerPressed += this.GameArea_PointerPressed;
 			this.gameArea.PointerMoved += this.GameArea_PointerMoved;
 			this.gameArea.PointerReleased += this.GameArea_PointerReleased;
@@ -177,7 +181,7 @@ namespace OpenCiv1.UI
 			this.longPressTimer.Tick += this.LongPressTimer_Tick;
 
 			this.redrawTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(20) };
-			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); UpdateCityList(); };
+			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); UpdateCityList(); UpdateWorld(); };
 
 			this.KeyDown += this.GameView_KeyDown;
 			// Files from the last time which were not answered
@@ -437,6 +441,55 @@ namespace OpenCiv1.UI
 			}
 		}
 
+		private void ChooseWorld(bool chosen)
+		{
+			this.worldChosen = chosen;
+			this.ordersKey = "";
+		}
+
+		private void TouchWorld(GPoint cell, bool hold)
+		{
+			this.onlineTurn?.Touched();
+
+			if (this.game is { OrdersUnitID: >= 0 } game)
+			{
+				game.WorldMap.Touch(cell, hold);
+			}
+		}
+
+		/// <summary>
+		/// The map that can be zoomed is only there while the game waits for orders, everything else happens in the original picture
+		/// </summary>
+		private void UpdateWorld()
+		{
+			OpenCiv1Game? game = this.game;
+			bool wanted = game != null && this.started && this.worldChosen && EnhancementSettings.IsOn(Enhancement.WorldMap);
+
+			if (game != null)
+			{
+				game.WorldMap.Active = wanted;
+			}
+
+			if (wanted)
+			{
+				if (game!.OrdersUnitID >= 0)
+				{
+					this.worldTime = DateTime.Now;
+				}
+
+				this.world.Update(game.WorldMap);
+			}
+
+			// Not for the short time of a move
+			bool visible = wanted && this.world.HasPicture && DateTime.Now - this.worldTime < TimeSpan.FromMilliseconds(350);
+
+			if (visible != this.world.IsVisible)
+			{
+				CancelTouch();
+				this.world.IsVisible = visible;
+			}
+		}
+
 		private void ShowQueue(int cityID)
 		{
 			this.queue.Show(null);
@@ -569,6 +622,7 @@ namespace OpenCiv1.UI
 		private void StartGame()
 		{
 			this.started = true;
+			this.world.Reset();
 			// Don't show the last picture of the previous game
 			this.game = null;
 			this.image.Source = null;
@@ -660,6 +714,7 @@ namespace OpenCiv1.UI
 			this.cityListWaits = false;
 			this.queue.IsVisible = false;
 			this.queueWaits = false;
+			this.world.IsVisible = false;
 			this.enhancements.IsVisible = false;
 			HideChat();
 
@@ -1239,6 +1294,8 @@ namespace OpenCiv1.UI
 			int problemCount = (unitID >= 128 && EnhancementSettings.IsOn(Enhancement.TurnCheck)) ? game!.Assistant.ProblemCount : 0;
 			bool cityButton = unitID >= 0 && (EnhancementSettings.IsOn(Enhancement.CityList) || EnhancementSettings.IsOn(Enhancement.BuildQueue));
 
+			bool worldButton = unitID >= 0 && !this.worldChosen && EnhancementSettings.IsOn(Enhancement.WorldMap);
+
 			if (problemCount > 0)
 			{
 				key += $" problems {problemCount}";
@@ -1321,6 +1378,11 @@ namespace OpenCiv1.UI
 				// Five rows fit beside the picture, the buttons are always there at the end of the turn
 				bool HasRoom() => !this.sideControls || this.orderButtons.Children.Count + (offers ? 1 : 0) + (moves ? 1 : 0) < 15;
 
+				if (worldButton && HasRoom())
+				{
+					this.orderButtons.Children.Add(CreateButton("Zoom map", buttonBrush, () => ChooseWorld(true)));
+				}
+
 				if (cityButton && HasRoom())
 				{
 					this.orderButtons.Children.Add(CreateButton("City list", buttonBrush, () => ShowCityList(false)));
@@ -1338,6 +1400,11 @@ namespace OpenCiv1.UI
 				if (problemCount > 0)
 				{
 					this.orderButtons.Children.Add(CreateButton(this.sideControls ? $"⚠ {problemCount}" : $"⚠ {problemCount} {(problemCount == 1 ? "city" : "cities")}", newsBrush, () => ShowCityList(true)));
+				}
+
+				if (worldButton)
+				{
+					this.orderButtons.Children.Add(CreateButton("Zoom map", buttonBrush, () => ChooseWorld(true)));
 				}
 
 				if (cityButton)

@@ -209,6 +209,11 @@ namespace OpenCiv1
 		public BuildQueues BuildQueues { get; }
 
 		/// <summary>
+		/// The map that can be zoomed
+		/// </summary>
+		public WorldMap WorldMap { get; }
+
+		/// <summary>
 		/// Called on the game thread after a battle or a captured city of the player, true if it was good for them
 		/// </summary>
 		public Action<bool>? BattleEnded = null;
@@ -234,6 +239,7 @@ namespace OpenCiv1
 			this.mainWindow = mainWindow;
 			this.Assistant = new Assistant(this);
 			this.BuildQueues = new BuildQueues(this);
+			this.WorldMap = new WorldMap(this);
 			/*this.oLog = new LogWrapper($"{VCPU.AssemblyPath}Log.txt", enableLog);
 			this.oInterruptLog = new LogWrapper($"{VCPU.AssemblyPath}InterruptLog.txt", enableLog);
 			this.oGoToLog = new LogWrapper($"{VCPU.AssemblyPath}GoToLog.txt", enableLog);*/

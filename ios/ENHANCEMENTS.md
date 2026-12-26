@@ -4,6 +4,7 @@ Everything that isn't a part of the original game has a switch on the page *Enha
 
 | | |
 |---|---|
+| Map to zoom | The whole known world, moved with one finger and zoomed with two, while the game waits for orders. A touch does the same as on the original map, holding a cell beside the unit moves it there. Everything else, like battles, the moves of the others and the pages of the game, is still in the original picture |
 | City list | All cities with their food, shields, trade, production and problems. A touch opens the city |
 | Check before the turn ends | The turn doesn't end by itself if a city has a new problem: disorder now or in the next turn, hunger, not enough shields for its units, an enemy within two cells, no defender, or nothing useful to build. A problem that was there in the last turn doesn't stop the game again |
 | Build queue | What a city builds next, one after the other, on a page of the city list. The city screen doesn't open while there is something left in the queue. Items that can't be built any more are skipped with a message |
@@ -37,13 +38,13 @@ The rules and the build queues are written after the end of the original saved g
 | `src/Game/Enhancements/BattleOdds.cs` | The chance of an attack |
 | `src/Game/Enhancements/BuildQueue.cs`, `GameRules.cs` | The queues and the house rules |
 | `src/Game/Enhancements/SaveExtension.cs` | The part of a saved game the original doesn't have |
+| `src/Game/Enhancements/WorldMap.cs` | Draws the known world with the functions of the game on a screen of its own, and gives touches to the game as clicks |
 | `ios/Enhancements` | The pages |
 
 ## Next
 
-1. Zoom on the map of the game
-2. Backup of the saved games
-3. Multiplayer: immediate notifications, reminders, teams, spectators
-4. Automatic settlers, better computer players
-5. Statistics, film of the whole game, campaign, challenge
-6. Guide for beginners, VoiceOver
+1. Backup of the saved games
+2. Multiplayer: immediate notifications, reminders, teams, spectators
+3. Automatic settlers, better computer players
+4. Statistics, film of the whole game, campaign, challenge
+5. Guide for beginners, VoiceOver
