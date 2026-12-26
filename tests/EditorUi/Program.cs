@@ -9,6 +9,7 @@ using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using OpenCiv1.Editor;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 using OpenCiv1.Multiplayer;
 using OpenCiv1.Research;
@@ -84,6 +85,8 @@ namespace OpenCiv1.Tests
 				Run("hold button", TestHoldButton);
 				Run("advances", TestResearch);
 				Run("advances in the game", TestResearchInGame);
+				Run("enhancements", TestEnhancements);
+				Run("city list", TestCityList);
 				Run("sharing", TestSharing);
 				Run("presence", TestPresence);
 				Run("multiplayer setup", TestMultiplayerSetup);
@@ -960,6 +963,88 @@ namespace OpenCiv1.Tests
 			Click("Research this now");
 			Expect(chosen == next, "Nothing was chosen");
 			File.Delete(path);
+		}
+
+		private static void TestEnhancements()
+		{
+			bool closed = false;
+			EnhancementsView page = new(() => closed = true);
+			double width = window.Width;
+
+			EnhancementSettings.SetAll(false);
+			window.Content = page;
+			page.Open("Start");
+			Update();
+			Expect(HasText("Everything is off. You play the original game."), "The page doesn't say that it's the original game");
+			Picture("enhancements off");
+
+			foreach (EnhancementInfo info in EnhancementSettings.All)
+			{
+				Click($"{info.Name}, off");
+				EnhancementSettings.Reload();
+				Expect(EnhancementSettings.IsOn(info.Enhancement), $"{info.Name} isn't on");
+				Expect(Find<Button>($"{info.Name}, on") != null, $"The switch of {info.Name} doesn't show it");
+			}
+
+			Click($"{EnhancementSettings.All[0].Name}, on");
+			Expect(!EnhancementSettings.IsOn(EnhancementSettings.All[0].Enhancement) && EnhancementSettings.IsOn(EnhancementSettings.All[1].Enhancement), "The wrong one was switched off");
+			Picture("enhancements");
+			Click("Everything on");
+			Expect(EnhancementSettings.All.All(info => EnhancementSettings.IsOn(info.Enhancement)), "Not everything is on");
+			Click("Original game");
+			Expect(EnhancementSettings.All.All(info => !EnhancementSettings.IsOn(info.Enhancement)), "Not everything is off");
+
+			window.Width = 390;
+			Update();
+			Picture("enhancements phone");
+			window.Width = width;
+			Click("‹ Start");
+			Expect(closed, "The page doesn't close");
+		}
+
+		private static void TestCityList()
+		{
+			bool closed = false;
+			int opened = -1;
+			CityListView page = new(() => closed = true, cityID => opened = cityID);
+			double width = window.Width;
+			Scenario scenario = Scenario.All.First(item => item.Name == "Rome and Carthage");
+			EditorDocument document = scenario.Create(new MultiplayerPlayerSetup[] { new() { NationalityID = scenario.Nations[0].NationalityID, Name = "Anna" } }, 4);
+
+			foreach (City city in document.GetCities(document.HumanPlayerID).Take(3).ToArray())
+			{
+				document.SetCitySize(city.ID, 10);
+			}
+
+			IReadOnlyList<CitySummary> cities = document.Game.Assistant.GetCities(document.HumanPlayerID);
+			CitySummary[] problems = cities.Where(city => city.Problems.Count > 0).ToArray();
+			CitySummary good = cities.First(city => city.Problems.Count == 0);
+
+			window.Content = page;
+			page.Show(null, true);
+			Update();
+			Expect(HasText("One moment, please."), "The page is empty while the game calculates");
+
+			page.Show(cities, true);
+			Update();
+			Expect(problems.Length > 0 && problems.All(city => Find<Button>(city.Name) != null) && Find<Button>(good.Name) == null, "Not only the cities with problems are shown");
+			Click($"All ({cities.Count})");
+			Expect(cities.All(city => Find<Button>(city.Name) != null), "A city is missing");
+			Picture("city list");
+
+			Click("Size");
+			double Top(CitySummary city) => Find<Button>(city.Name)!.TranslatePoint(new Point(), page)!.Value.Y;
+			CitySummary[] sorted = cities.OrderByDescending(city => city.Size).ToArray();
+			Expect(Top(sorted[0]) < Top(sorted[^1]), "The cities aren't sorted by their size");
+
+			window.Width = 390;
+			Update();
+			Picture("city list phone");
+			window.Width = width;
+			Click(good.Name);
+			Expect(opened == good.ID, "The wrong city opens");
+			Click("‹ Game");
+			Expect(closed, "The page doesn't close");
 		}
 
 		private static void TestSharing()

@@ -8,7 +8,9 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using OpenCiv1.Editor;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 using OpenCiv1.Multiplayer;
 using OpenCiv1.Research;
@@ -54,6 +56,11 @@ namespace OpenCiv1.UI
 		private readonly MultiplayerView multiplayer;
 		// The advances, over the start screen or the running game
 		private readonly ResearchView research;
+		// Over the start screen or the running game
+		private readonly EnhancementsView enhancements;
+		private readonly CityListView cityList;
+		private bool cityListWaits = false;
+		private bool cityListProblems = false;
 		// Files from other players, above every other page
 		private readonly ReceivedView received;
 		private int[]? researchChoices = null;
@@ -152,20 +159,22 @@ namespace OpenCiv1.UI
 			layout.SizeChanged += (_, e) => ArrangeControls(layout, controlBar, e.NewSize);
 			ArrangeControls(layout, controlBar, new Size(1000, 700));
 
-			this.launcher = new LauncherView(StartOrShowSetup, () => CheckFiles(ShowMultiplayer), () => CheckFiles(ShowEditor), () => CheckFiles(ShowScenarios), () => CheckFiles(ShowResearch));
+			this.launcher = new LauncherView(StartOrShowSetup, () => CheckFiles(ShowMultiplayer), () => CheckFiles(ShowEditor), () => CheckFiles(ShowScenarios), () => CheckFiles(ShowResearch), ShowEnhancements);
 			this.editor = new EditorView(ShowLauncher, slot => StartGameFromEditor(null, slot), map => StartGameFromEditor(map, -1)) { IsVisible = false };
 			this.scenarios = new ScenarioView(ShowLauncher, slot => StartGameFromScenarios(null, slot), game => StartGameFromScenarios(game, -1), PlayScenarioWithOthers, ChooseReceivedFiles) { IsVisible = false };
 			this.multiplayer = new MultiplayerView(ShowLauncher, StartMultiplayerGame, TurnNotifications.Ask) { IsVisible = false };
 			this.research = new ResearchView(HideResearch) { IsVisible = false };
+			this.enhancements = new EnhancementsView(HideEnhancements) { IsVisible = false };
+			this.cityList = new CityListView(HideCityList, OpenCity) { IsVisible = false };
 			this.received = new ReceivedView(HideReceived, PlayReceived) { IsVisible = false };
 
-			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.research, this.chatPanel, this.received, this.overlay } };
+			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.research, this.cityList, this.enhancements, this.chatPanel, this.received, this.overlay } };
 
 			this.longPressTimer = new DispatcherTimer { Interval = LongPressTime };
 			this.longPressTimer.Tick += this.LongPressTimer_Tick;
 
 			this.redrawTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(20) };
-			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); };
+			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); UpdateCityList(); };
 
 			this.KeyDown += this.GameView_KeyDown;
 			// Files from the last time which were not answered
@@ -212,6 +221,16 @@ namespace OpenCiv1.UI
 				this.activeInput.Text = text;
 				this.activeAccept?.Invoke();
 			}
+		}
+
+		/// <summary>Presses the last visible button with this name or text</summary>
+		public void SimulateButton(string name)
+		{
+			Button? button = this.GetVisualDescendants().OfType<Button>().LastOrDefault(item => item.IsEffectivelyVisible && item.IsEffectivelyEnabled &&
+				(Avalonia.Automation.AutomationProperties.GetName(item) == name || (item.Content as string) == name || (item.Content as TextBlock)?.Text == name));
+
+			Console.WriteLine($"Automation: {name} {(button == null ? "isn't there" : "pressed")}");
+			button?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
 		}
 
 		public string DescribeState()
@@ -366,6 +385,63 @@ namespace OpenCiv1.UI
 			}
 		}
 
+		#region Enhancements
+		private void ShowEnhancements()
+		{
+			CancelTouch();
+			this.enhancements.Open(this.started ? "Game" : "Start");
+			this.enhancements.IsVisible = true;
+		}
+
+		private void HideEnhancements()
+		{
+			this.enhancements.IsVisible = false;
+			this.ordersKey = "";
+			this.launcher.ShowSoundSetting();
+
+			if (this.started)
+			{
+				Focus();
+			}
+		}
+
+		private void ShowCityList(bool onlyProblems)
+		{
+			if (this.game is not { OrdersUnitID: >= 0 } game)
+				return;
+
+			CancelTouch();
+			// The game thread calculates them the next time it looks for orders
+			game.Assistant.Request();
+			this.cityListWaits = true;
+			this.cityListProblems = onlyProblems;
+			this.cityList.Show(null, onlyProblems);
+			this.cityList.IsVisible = true;
+		}
+
+		private void UpdateCityList()
+		{
+			if (this.cityListWaits && this.game?.Assistant.Cities is IReadOnlyList<CitySummary> cities)
+			{
+				this.cityListWaits = false;
+				this.cityList.Show(cities, this.cityListProblems);
+			}
+		}
+
+		private void HideCityList()
+		{
+			this.cityListWaits = false;
+			this.cityList.IsVisible = false;
+			Focus();
+		}
+
+		private void OpenCity(int cityID)
+		{
+			HideCityList();
+			this.game?.Assistant.OpenCity(cityID);
+		}
+		#endregion
+
 		/// <summary>
 		/// Each player of a game follows an own plan. A game with one player is recognized by the leader, also after it's loaded
 		/// </summary>
@@ -489,6 +565,7 @@ namespace OpenCiv1.UI
 					newGame.Multiplayer = new MultiplayerGame(newGame, this.multiplayerSession);
 				}
 
+				newGame.BattleEnded = won => Dispatcher.UIThread.Post(() => Vibration.BattleEnded(won));
 				this.game = newGame;
 				newGame.Start();
 			}
@@ -549,6 +626,9 @@ namespace OpenCiv1.UI
 			this.newsBar.IsVisible = false;
 			this.research.IsVisible = false;
 			this.researchChoices = null;
+			this.cityList.IsVisible = false;
+			this.cityListWaits = false;
+			this.enhancements.IsVisible = false;
 			HideChat();
 
 			if (showMultiplayer)
@@ -1124,6 +1204,14 @@ namespace OpenCiv1.UI
 				key += " offers";
 			}
 
+			int problemCount = (unitID >= 128 && EnhancementSettings.IsOn(Enhancement.TurnCheck)) ? game!.Assistant.ProblemCount : 0;
+			bool cityButton = unitID >= 0 && EnhancementSettings.IsOn(Enhancement.CityList);
+
+			if (problemCount > 0)
+			{
+				key += $" problems {problemCount}";
+			}
+
 			if (key == this.ordersKey)
 				return;
 
@@ -1148,6 +1236,12 @@ namespace OpenCiv1.UI
 				AddOrder("Science", 0x4000);
 				AddOrder("World", 0x4400);
 				this.orderButtons.Children.Add(CreateButton("Plan", buttonBrush, ShowGameResearch));
+
+				if (cityButton)
+				{
+					this.orderButtons.Children.Add(CreateButton("City list", buttonBrush, () => ShowCityList(false)));
+				}
+
 				// Ends the game, the map continues later
 				AddOrder("Close", 0x1000);
 			}
@@ -1192,8 +1286,15 @@ namespace OpenCiv1.UI
 
 				this.orderButtons.Children.Add(CreateHoldOrder("Disband", 'D'));
 
-				// Five rows fit beside the picture, the button is always there at the end of the turn
-				if (!this.sideControls || this.orderButtons.Children.Count + (offers ? 1 : 0) + (moves ? 1 : 0) < 15)
+				// Five rows fit beside the picture, the buttons are always there at the end of the turn
+				bool HasRoom() => !this.sideControls || this.orderButtons.Children.Count + (offers ? 1 : 0) + (moves ? 1 : 0) < 15;
+
+				if (cityButton && HasRoom())
+				{
+					this.orderButtons.Children.Add(CreateButton("City list", buttonBrush, () => ShowCityList(false)));
+				}
+
+				if (HasRoom())
 				{
 					this.orderButtons.Children.Add(CreateButton("Plan", buttonBrush, ShowGameResearch));
 				}
@@ -1201,7 +1302,19 @@ namespace OpenCiv1.UI
 			else if (unitID >= 128)
 			{
 				this.orderButtons.Children.Add(CreateButton("End turn", accentBrush, () => SendKey(KeyMap.Space)));
+
+				if (problemCount > 0)
+				{
+					this.orderButtons.Children.Add(CreateButton(this.sideControls ? $"⚠ {problemCount}" : $"⚠ {problemCount} {(problemCount == 1 ? "city" : "cities")}", newsBrush, () => ShowCityList(true)));
+				}
+
+				if (cityButton)
+				{
+					this.orderButtons.Children.Add(CreateButton("City list", buttonBrush, () => ShowCityList(false)));
+				}
+
 				this.orderButtons.Children.Add(CreateButton("Plan", buttonBrush, ShowGameResearch));
+				this.orderButtons.Children.Add(CreateButton("Settings", buttonBrush, ShowEnhancements));
 			}
 			else
 			{

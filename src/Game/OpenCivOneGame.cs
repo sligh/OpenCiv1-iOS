@@ -3,6 +3,7 @@ using Avalonia.Media;
 using IRB.RNG;
 using OpenCiv1.Editor;
 using OpenCiv1.Graphics;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Multiplayer;
 using OpenCiv1.UI;
 using SkiaSharp;
@@ -191,6 +192,24 @@ namespace OpenCiv1
 		public MultiplayerGame? Multiplayer = null;
 
 		/// <summary>
+		/// The city list and the check at the end of the turn
+		/// </summary>
+		public Assistant Assistant { get; }
+
+		/// <summary>
+		/// Called on the game thread after a battle or a captured city of the player, true if it was good for them
+		/// </summary>
+		public Action<bool>? BattleEnded = null;
+
+		public void ReportBattle(int winnerPlayerID, int loserPlayerID)
+		{
+			if (!this.InBackground && winnerPlayerID != loserPlayerID && (winnerPlayerID == this.GameData.HumanPlayerID || loserPlayerID == this.GameData.HumanPlayerID))
+			{
+				this.BattleEnded?.Invoke(winnerPlayerID == this.GameData.HumanPlayerID);
+			}
+		}
+
+		/// <summary>
 		/// Nobody looks at the screen, because the other players of a multiplayer game move
 		/// </summary>
 		public bool InBackground => this.Multiplayer?.Background ?? false;
@@ -201,6 +220,7 @@ namespace OpenCiv1
 		public OpenCiv1Game(GameWindow mainWindow)
 		{
 			this.mainWindow = mainWindow;
+			this.Assistant = new Assistant(this);
 			/*this.oLog = new LogWrapper($"{VCPU.AssemblyPath}Log.txt", enableLog);
 			this.oInterruptLog = new LogWrapper($"{VCPU.AssemblyPath}InterruptLog.txt", enableLog);
 			this.oGoToLog = new LogWrapper($"{VCPU.AssemblyPath}GoToLog.txt", enableLog);*/

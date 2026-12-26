@@ -604,7 +604,7 @@ namespace OpenCiv1
 					}
 				}
 			}
-			while (this.parent.kbhit() == 0 && !this.parent.HasNewMouseEvent() && !this.parent.RecoverySaveRequested && !(this.parent.Multiplayer?.HasNews ?? false));
+			while (this.parent.kbhit() == 0 && !this.parent.HasNewMouseEvent() && !this.parent.RecoverySaveRequested && !this.parent.Assistant.HasRequest && !(this.parent.Multiplayer?.HasNews ?? false));
 		}
 
 		/// <summary>

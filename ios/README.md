@@ -24,7 +24,7 @@ Saved games (`CIVIL*.SVE` and `CIVIL*.MAP`) are in the same folder and are compa
 ## Start screen
 
 `LauncherView.cs` shows one card for each part of the app: the game, multiplayer ([MULTIPLAYER.md](MULTIPLAYER.md)), the map and saved game editor ([EDITOR.md](EDITOR.md)), a
-card for playing scenarios and continuing saved games, and the map of the advances ([RESEARCH.md](RESEARCH.md)). The pictures come from the player's own game files.
+card for playing scenarios and continuing saved games, and the map of the advances ([RESEARCH.md](RESEARCH.md)). Everything the original game doesn't have can be switched on and off, see [ENHANCEMENTS.md](ENHANCEMENTS.md). The pictures come from the player's own game files.
 Quitting the game returns to the screen where it was started.
 
 Maps and scenarios from `ios/Maps` and `ios/Scenarios` are compiled into the app, see [Scenarios/README.md](Scenarios/README.md).

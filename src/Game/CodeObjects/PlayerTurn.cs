@@ -351,6 +351,18 @@ namespace OpenCiv1
 					goto Label755;
 				}
 
+				int requestedCityID = this.parent.Assistant.HandleRequests(playerID);
+
+				if (requestedCityID != -1)
+				{
+					// The same as a touch on the city
+					this.parent.OrdersUnitID = -1;
+					this.parent.GameEngine.F0_1ade_03ea_ProcessCityState1AndRefreshMap(requestedCityID);
+					this.parent.GameEngine.F0_1238_107e_ReportHumanTaxAndPopulation();
+					flag2 = false;
+					goto Label722;
+				}
+
 				goto Label79;
 			}
 
@@ -1687,9 +1699,11 @@ namespace OpenCiv1
 		Label748:
 			if (!flag2 && this.parent.Var_dc48_GameEndType == 0) goto Label17;
 
+			bool newProblems = this.parent.Var_dc48_GameEndType == 0 && this.parent.Assistant.CheckTurn(playerID);
+
 			if (this.parent.Var_dc48_GameEndType == 0 && (this.parent.GameData.PlayerFlags & (0x1 << playerID)) != 0 &&
 				// With several people the game goes to somebody else, so it must never end the turn on its own
-				(!flag5 || this.parent.GameData.GameSettingFlags.EndOfTurn || this.parent.Multiplayer != null))
+				(!flag5 || newProblems || this.parent.GameData.GameSettingFlags.EndOfTurn || this.parent.Multiplayer != null))
 			{
 				unitID = 128;
 				flag2 = false;

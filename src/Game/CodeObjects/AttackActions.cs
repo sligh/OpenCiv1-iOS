@@ -1,3 +1,4 @@
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 
 namespace OpenCiv1
@@ -22,8 +23,16 @@ namespace OpenCiv1
 		/// <returns>Attack result</returns>
 		public int AttackUnit(int playerID1, int unitID1, int playerID2, int unitID2, bool flag)
 		{
-			return (flag && this.parent.Multiplayer != null) ? this.parent.Multiplayer.AttackUnit(playerID1, unitID1, playerID2, unitID2) :
+			int result = (flag && this.parent.Multiplayer != null) ? this.parent.Multiplayer.AttackUnit(playerID1, unitID1, playerID2, unitID2) :
 				ResolveAttack(playerID1, unitID1, playerID2, unitID2, flag);
+
+			// Without the flag it's only a comparison
+			if (flag && result != -1)
+			{
+				this.parent.ReportBattle((result == 1) ? playerID1 : playerID2, (result == 1) ? playerID2 : playerID1);
+			}
+
+			return result;
 		}
 
 		public int ResolveAttack(int playerID1, int unitID1, int playerID2, int unitID2, bool flag)
@@ -138,6 +147,13 @@ namespace OpenCiv1
 			}
 
 			if (playerID1 == this.parent.GameData.HumanPlayerID && ConfirmAttackAction(playerID2) == -1)
+			{
+				this.parent.GameData.Players[playerID1].Units[unitID1].GoToDestination = OpenCiv1Game.InvalidPosition;
+
+				return -1;
+			}
+
+			if (playerID1 == this.parent.GameData.HumanPlayerID && unit1Type != UnitTypeEnum.Nuclear && !ConfirmAttackOdds(attackStrength, defenseStrength, unit1Type, unit2Type))
 			{
 				this.parent.GameData.Players[playerID1].Units[unitID1].GoToDestination = OpenCiv1Game.InvalidPosition;
 
@@ -524,6 +540,22 @@ namespace OpenCiv1
 
 				this.parent.GameData.Players[playerID].Units[unitID].NextUnitID = -1;
 			}
+		}
+
+		/// <summary>
+		/// Enhancement: shows the chance to win before the attack
+		/// </summary>
+		/// <returns>False if the player doesn't want to attack</returns>
+		private bool ConfirmAttackOdds(int attackStrength, int defenseStrength, UnitTypeEnum attacker, UnitTypeEnum defender)
+		{
+			// Against people it would be a free look at the defenders of their cities
+			if (this.parent.Multiplayer != null || !EnhancementSettings.IsOn(Enhancement.AttackOdds))
+				return true;
+
+			this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.DefenseMinisterReport;
+
+			return this.parent.MenuBoxDialog.ShowDialog($"{this.parent.GameData.Units[(int)attacker].Name} against\n{this.parent.GameData.Units[(int)defender].Name}:\n" +
+				$"{BattleOdds.Format(BattleOdds.GetChance(attackStrength, defenseStrength))} chance to win.\n Attack.\n Cancel.\n", 80, 80) == 0;
 		}
 
 		/// <summary>

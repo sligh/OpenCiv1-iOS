@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 using System.Runtime.InteropServices;
 
@@ -21,9 +22,10 @@ namespace OpenCiv1.UI
 		private static readonly IBrush textBrush = new SolidColorBrush(Color.FromRgb(190, 190, 200));
 
 		private readonly List<(Image Image, string FileName, PixelRect Area)> pictures = new();
-		private readonly Button soundButton = new() { HorizontalAlignment = HorizontalAlignment.Center, MinHeight = 44, MinWidth = 130, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(10), FontSize = 16 };
+		private readonly Button soundButton = CreateButton();
+		private readonly Button enhancementsButton = CreateButton();
 
-		public LauncherView(Action startGame, Action openMultiplayer, Action openEditor, Action openScenarios, Action openResearch)
+		public LauncherView(Action startGame, Action openMultiplayer, Action openEditor, Action openScenarios, Action openResearch, Action openEnhancements)
 		{
 			this.Background = new SolidColorBrush(Color.FromRgb(14, 14, 18));
 
@@ -44,7 +46,7 @@ namespace OpenCiv1.UI
 				{
 					new TextBlock { Text = "OpenCiv1", FontSize = 34, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
 					cards,
-					this.soundButton
+					new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Children = { this.soundButton, this.enhancementsButton } }
 				}
 			};
 
@@ -58,14 +60,23 @@ namespace OpenCiv1.UI
 			};
 
 			this.soundButton.Click += (_, _) => { SoundOutput.Enabled = !SoundOutput.Enabled; ShowSoundSetting(); };
+			this.enhancementsButton.Click += (_, _) => openEnhancements();
 			ShowSoundSetting();
 			LoadPictures();
 		}
 
+		private static Button CreateButton() => new() { Margin = new Thickness(6), MinHeight = 44, MinWidth = 130, HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center, CornerRadius = new CornerRadius(10), FontSize = 16 };
+
 		/// <summary>
-		/// The setting can also be changed in the game
+		/// The settings can also be changed in the game
 		/// </summary>
-		public void ShowSoundSetting() => this.soundButton.Content = SoundOutput.Enabled ? "Sound: on" : "Sound: off";
+		public void ShowSoundSetting()
+		{
+			int count = EnhancementSettings.All.Count(info => EnhancementSettings.IsOn(info.Enhancement));
+
+			this.soundButton.Content = SoundOutput.Enabled ? "Sound: on" : "Sound: off";
+			this.enhancementsButton.Content = (count == 0) ? "Enhancements: off" : $"Enhancements: {count} on";
+		}
 
 		/// <summary>
 		/// Loads the pictures that are not loaded yet, the game files could be imported in the meantime

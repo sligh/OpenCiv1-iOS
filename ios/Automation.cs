@@ -6,7 +6,7 @@ namespace OpenCiv1.UI
 {
 	/// <summary>
 	/// Debug builds only: runs the commands from 'Documents/automation.txt', used to test the app in the simulator.
-	/// Commands: launch | tap x y | long x y | key code | text value | wait ms | landscape | background | state
+	/// Commands: launch | tap x y | long x y | key code | text value | wait ms | press button | landscape | background | state
 	/// </summary>
 	public static class Automation
 	{
@@ -68,6 +68,10 @@ namespace OpenCiv1.UI
 
 				case "text":
 					view.SimulateText(argument);
+					break;
+
+				case "press":
+					view.SimulateButton(argument);
 					break;
 
 				case "background":

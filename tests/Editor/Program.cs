@@ -113,6 +113,17 @@ namespace OpenCiv1.Tests
 				Run("plans", TestResearchPlans);
 				Run("science", () => TestScience(save));
 				Run("following a plan", TestFollowPlan);
+				Run("enhancement settings", TestEnhancementSettings);
+				Run("chance to win", TestBattleOdds);
+
+				foreach (EditorFile file in EditorFiles.ListSaves())
+				{
+					Run($"city list {file.Title}", () => TestCityOverview(file));
+				}
+
+				Run("same game with enhancements", TestSameGame);
+				Run("enhancements: disorder", TestDisorder);
+				Run("enhancements: attack", TestAttackQuestion);
 				Run("sharing", () => TestSharing(save));
 				Run("damaged shared files", () => TestDamagedSharing(save));
 			}
@@ -128,6 +139,10 @@ namespace OpenCiv1.Tests
 
 		private static void Run(string name, Action test)
 		{
+			// To repeat some of the tests: ONLY="city list" EditorTests ...
+			if (Environment.GetEnvironmentVariable("ONLY") is string only && !name.Contains(only))
+				return;
+
 			System.Diagnostics.Stopwatch time = System.Diagnostics.Stopwatch.StartNew();
 
 			try

@@ -1,0 +1,108 @@
+using OpenCiv1.Editor;
+using System.Text.Json;
+
+namespace OpenCiv1.Enhancements
+{
+	/// <summary>
+	/// Everything that isn't a part of the original game and can be switched on. The names are stored, so they must not change
+	/// </summary>
+	public enum Enhancement
+	{
+		CityList,
+		TurnCheck,
+		AttackOdds,
+		Vibration
+	}
+
+	public record EnhancementInfo(Enhancement Enhancement, string Name, string Description);
+
+	/// <summary>
+	/// The enhancements this device uses. All of them are off until the player wants them, then the game is the original one
+	/// </summary>
+	public static class EnhancementSettings
+	{
+		/// <summary>These only show more, the rules stay the same. They can be changed at any time, also during a game</summary>
+		public static readonly IReadOnlyList<EnhancementInfo> All = new EnhancementInfo[]
+		{
+			new(Enhancement.CityList, "City list", "The button 'City list' shows all your cities with their food, shields and what they build. Tap one to open it."),
+			new(Enhancement.TurnCheck, "Check before the turn ends", "The game stops at the end of the turn if a city has a new problem: disorder, hunger, no defender or an enemy nearby."),
+			new(Enhancement.AttackOdds, "Chance to win", "Shows your chance before you attack, and you can still cancel. Not in games with several people."),
+			new(Enhancement.Vibration, "Vibration", "The iPhone vibrates after your battles and when a city is captured. The iPad can't vibrate.")
+		};
+
+		private static readonly object fileLock = new();
+		private static HashSet<Enhancement>? enabled = null;
+
+		private static string FilePath => Path.Combine(OpenCiv1Game.MainPath, "Enhancements.json");
+
+		public static bool IsOn(Enhancement enhancement)
+		{
+			// The game thread asks too
+			lock (fileLock)
+			{
+				return (enabled ??= Load()).Contains(enhancement);
+			}
+		}
+
+		public static void Set(Enhancement enhancement, bool on) => Change(set =>
+		{
+			if (on) set.Add(enhancement); else set.Remove(enhancement);
+		});
+
+		public static void SetAll(bool on) => Change(set =>
+		{
+			set.Clear();
+
+			if (on) set.UnionWith(All.Select(info => info.Enhancement));
+		});
+
+		/// <summary>
+		/// Reads the file again when it's needed
+		/// </summary>
+		public static void Reload()
+		{
+			lock (fileLock)
+			{
+				enabled = null;
+			}
+		}
+
+		private static void Change(Action<HashSet<Enhancement>> change)
+		{
+			lock (fileLock)
+			{
+				HashSet<Enhancement> set = new(enabled ??= Load());
+
+				change(set);
+				enabled = set;
+				EditorFiles.Replace(FilePath, path => File.WriteAllText(path, JsonSerializer.Serialize(set.Select(item => item.ToString()).Order())));
+			}
+		}
+
+		private static HashSet<Enhancement> Load()
+		{
+			HashSet<Enhancement> set = new();
+
+			try
+			{
+				if (File.Exists(FilePath))
+				{
+					foreach (string name in JsonSerializer.Deserialize<string[]>(File.ReadAllText(FilePath)) ?? Array.Empty<string>())
+					{
+						// Names from a newer version are ignored
+						if (Enum.TryParse(name, out Enhancement enhancement) && Enum.IsDefined(enhancement))
+						{
+							set.Add(enhancement);
+						}
+					}
+				}
+			}
+			catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+			{
+				Console.WriteLine($"{FilePath}: {e.Message}");
+			}
+
+			return set;
+		}
+	}
+}
