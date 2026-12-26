@@ -52,7 +52,7 @@ namespace OpenCiv1
 		{
 			if (this.parent.InBackground)
 			{
-				this.parent.Multiplayer!.ReportDialog(message ?? "");
+				this.parent.Multiplayer?.ReportDialog(message ?? "");
 				return;
 			}
 

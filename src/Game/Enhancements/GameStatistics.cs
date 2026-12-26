@@ -29,6 +29,8 @@ namespace OpenCiv1.Enhancements
 		public int Wonders { get; set; }
 		public int Advances { get; set; }
 		public bool HouseRules { get; set; }
+		/// <summary>The file with the history on the map, see <see cref="MapFilm"/></summary>
+		public string? Film { get; set; }
 
 		/// <summary>The same percentage as in the hall of fame</summary>
 		[JsonIgnore]
@@ -81,6 +83,11 @@ namespace OpenCiv1.Enhancements
 
 			try
 			{
+				if (EnhancementSettings.IsOn(Enhancement.Films) && MapFilm.Create(game, true) is MapFilm film && film.HasHistory())
+				{
+					finished.Film = film.Store(finished.Time);
+				}
+
 				lock (fileLock)
 				{
 					List<FinishedGame> games = Load();

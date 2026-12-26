@@ -59,7 +59,7 @@ namespace OpenCiv1.UI
 			if (EnhancementSettings.IsOn(Enhancement.Statistics))
 			{
 				this.list.Children.Add(EditorUi.Heading("Your finished games"));
-				this.list.Children.AddRange(StatisticsControls.Create(GameStatistics.Load()));
+				this.list.Children.AddRange(StatisticsControls.Create(GameStatistics.Load(), name => ShowFilm(name, () => Open(backText, gameRules, this.goal))));
 			}
 
 			this.list.Children.Add(EditorUi.Heading("Automatic backup"));
@@ -77,6 +77,24 @@ namespace OpenCiv1.UI
 			this.list.Children.Add(EditorUi.Heading("House rules for new games"));
 			this.list.Children.Add(EditorUi.Text(RulesControls.Describe(rules) + " You choose them before a game starts. Games you have already started keep their rules."));
 			this.list.Children.AddRange(RulesControls.Create(rules, () => { rules.SaveForNewGames(); Open(backText); }));
+		}
+
+		private void ShowFilm(string name, Action back)
+		{
+			this.list.Children.Clear();
+			this.list.Children.Add(EditorUi.Row(EditorUi.Button("‹ Back", back)));
+
+			try
+			{
+				MapFilm film = MapFilm.Load(name);
+
+				this.list.Children.Add(EditorUi.Heading(film.Title));
+				this.list.Children.Add(new FilmPlayer(film));
+			}
+			catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+			{
+				this.list.Children.Add(EditorUi.Text($"The film can't be shown: {e.Message}"));
+			}
 		}
 
 		private Control CreateSwitch(EnhancementInfo info, string backText, GameRules? gameRules)

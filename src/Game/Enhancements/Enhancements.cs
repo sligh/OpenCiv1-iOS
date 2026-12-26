@@ -17,7 +17,8 @@ namespace OpenCiv1.Enhancements
 		Statistics,
 		Guide,
 		AutoSettlers,
-		Campaign
+		Campaign,
+		Films
 	}
 
 	public record EnhancementInfo(Enhancement Enhancement, string Name, string Description);
@@ -39,6 +40,7 @@ namespace OpenCiv1.Enhancements
 			new(Enhancement.AttackOdds, "Chance to win", "Shows your chance before you attack, and you can still cancel. Not in games with several people."),
 			new(Enhancement.Vibration, "Vibration", "The iPhone vibrates after your battles and when a city is captured. The iPad can't vibrate."),
 			new(Enhancement.Campaign, "Campaign and weekly challenge", "The scenarios one after the other, with a goal and medals, and a new challenge every week that's the same for everybody. You find them in 'Scenarios & Saves'."),
+			new(Enhancement.Films, "Film of a game", "Shows how the world has changed from the first city until today, and sends it as an animated picture. For your saved games in 'Scenarios & Saves' it shows what you know, for finished games in the statistics the whole world."),
 			new(Enhancement.Statistics, "Statistics of all games", "Remembers every game you finish alone, not only the best six like the hall of fame. You find the list on this page.")
 		};
 

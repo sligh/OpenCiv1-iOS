@@ -107,7 +107,7 @@ namespace OpenCiv1.Scenarios
 			document.Description = this.Summary;
 			document.Edit("Scenario", () =>
 			{
-				ScenarioBuilder builder = new(document, nations.OrderBy(nation => nation.PlayerID).ToArray());
+				ScenarioBuilder builder = new(document, nations.OrderBy(nation => nation.PlayerID).ToArray()) { Random = random };
 
 				document.SetTurn(this.Turn);
 				document.SetDifficulty(difficulty);

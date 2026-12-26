@@ -106,13 +106,35 @@ namespace OpenCiv1.UI
 			{
 				Button share = EditorUi.Button("Share", () => Try(() => Sharing.Send(SharedFile.Create(file)), "shared"));
 				AutomationProperties.SetName(share, $"Share {file.Title}");
-				controls.Add(EditorUi.ListItem(file.Title, file.Details.Length > 0 ? file.Details : file.Modified.ToString("g"), () => open(file), share));
+				controls.Add(EditorUi.ListItem(file.Title, file.Details.Length > 0 ? file.Details : file.Modified.ToString("g"), () => open(file), (EnhancementSettings.IsOn(Enhancement.Films) && file.Kind == EditorFileKind.Save) ? new Control[] { CreateFilmButton(file), share } : new Control[] { share }));
 			}
 
 			if (files.Count == 0)
 			{
 				controls.Add(EditorUi.Text(emptyText));
 			}
+		}
+
+		private Button CreateFilmButton(EditorFile file)
+		{
+			Button button = EditorUi.Button("Film", () => Try(() =>
+			{
+				MapFilm film = MapFilm.Create(EditorDocument.Open(file).Game, false);
+
+				if (!film.HasHistory())
+					throw new EditorException("not enough has happened in this game yet.");
+
+				this.showPage = ShowList;
+				ShowPage(film.Title, "Back", ShowList, new Control[]
+				{
+					new FilmPlayer(film),
+					EditorUi.Text("This is the part of the world you know. When the game has ended, the statistics have a film of the whole world.")
+				});
+			}, "shown"));
+
+			AutomationProperties.SetName(button, $"Film of {file.Title}");
+
+			return button;
 		}
 
 		/// <summary>

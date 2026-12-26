@@ -28,7 +28,7 @@ namespace OpenCiv1
 		public int ShowDialog(string text, int x, int y)
 		{
 			if (this.parent.InBackground)
-				return this.parent.Multiplayer!.ReportDialog(text);
+				return (this.parent.Multiplayer?.ReportDialog(text) ?? 0);
 
 			this.parent.Graphics.DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, this.parent.Var_19d4_Screen1_Rectangle, 0, 0);
 
@@ -52,7 +52,7 @@ namespace OpenCiv1
 		public int F0_2d05_0031_ShowMenuBox(string menuString, int x, int y, bool windowFrame, bool helpOption, bool emptyKeyboardAndMouse)
 		{
 			if (this.parent.InBackground)
-				return this.parent.Multiplayer!.ReportDialog(menuString);
+				return (this.parent.Multiplayer?.ReportDialog(menuString) ?? 0);
 
 			//this.oCPU.Log.EnterBlock($"F0_2d05_0031_ShowMenuBox(0x{stringPtr:x4}, {x}, {y}, {emptyKeyboardAndMouse})");
 
@@ -543,7 +543,7 @@ namespace OpenCiv1
 		public int ShowInlineDialog(string menuText, int x, int y)
 		{
 			if (this.parent.InBackground)
-				return this.parent.Multiplayer!.ReportDialog(menuText);
+				return (this.parent.Multiplayer?.ReportDialog(menuText) ?? 0);
 
 			//this.oCPU.Log.EnterBlock($"F6_0000_251d(0x{stringPtr:x4}, {x}, {y})");
 

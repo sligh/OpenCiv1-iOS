@@ -504,6 +504,8 @@ namespace OpenCiv1.Graphics
 		#endregion
 
 		#region Fonts
+		public GFont GetFont(int fontID) => this.fonts.GetValueByKey(fontID);
+
 		public int GetCharWidth(int fontID, byte ch)
 		{
 			return GetDrawStringSize(fontID, new string((char)ch, 1)).Width;

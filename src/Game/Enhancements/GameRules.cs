@@ -19,13 +19,15 @@ namespace OpenCiv1.Enhancements
 		public int TurnLimit { get; set; }
 		/// <summary>The civilizations can't attack each other in the first turns</summary>
 		public int PeaceTurns { get; set; }
+		/// <summary>The computer players defend and attack better, see <see cref="Enhancements.SmartOpponents"/></summary>
+		public bool SmartOpponents { get; set; }
 		/// <summary>The turn the game was started in, scenarios don't start with turn 0</summary>
 		public int StartTurn { get; set; }
 
-		public bool IsOriginal() => !this.NoNuclearWeapons && this.TurnLimit == 0 && this.PeaceTurns == 0;
+		public bool IsOriginal() => !this.NoNuclearWeapons && this.TurnLimit == 0 && this.PeaceTurns == 0 && !this.SmartOpponents;
 
 		public GameRules StartAt(int turn) => IsOriginal() ? new() :
-			new() { NoNuclearWeapons = this.NoNuclearWeapons, TurnLimit = this.TurnLimit, PeaceTurns = this.PeaceTurns, StartTurn = turn };
+			new() { NoNuclearWeapons = this.NoNuclearWeapons, TurnLimit = this.TurnLimit, PeaceTurns = this.PeaceTurns, SmartOpponents = this.SmartOpponents, StartTurn = turn };
 
 		/// <summary>The first turn that isn't played any more, or -1</summary>
 		public int GetEndTurn() => (this.TurnLimit > 0) ? this.StartTurn + this.TurnLimit : -1;
@@ -42,10 +44,11 @@ namespace OpenCiv1.Enhancements
 			if (this.NoNuclearWeapons) yield return "no nuclear weapons";
 			if (this.TurnLimit > 0) yield return $"{this.TurnLimit} turns";
 			if (this.PeaceTurns > 0) yield return $"peace for {this.PeaceTurns} turns";
+			if (this.SmartOpponents) yield return "stronger computer players";
 		}
 
 		#region Online games
-		private static readonly Regex nameSuffix = new(@"^(.*) \[(N)?(?:T([0-9]{1,4}))?(?:P([0-9]{1,4}))?\]$", RegexOptions.CultureInvariant);
+		private static readonly Regex nameSuffix = new(@"^(.*) \[(N)?(?:T([0-9]{1,4}))?(?:P([0-9]{1,4}))?(S)?\]$", RegexOptions.CultureInvariant);
 
 		/// <summary>The server only takes this many characters</summary>
 		private const int MaximumNameLength = 60;
@@ -58,7 +61,7 @@ namespace OpenCiv1.Enhancements
 			if (IsOriginal())
 				return mapName;
 
-			string suffix = $" [{(this.NoNuclearWeapons ? "N" : "")}{(this.TurnLimit > 0 ? $"T{this.TurnLimit}" : "")}{(this.PeaceTurns > 0 ? $"P{this.PeaceTurns}" : "")}]";
+			string suffix = $" [{(this.NoNuclearWeapons ? "N" : "")}{(this.TurnLimit > 0 ? $"T{this.TurnLimit}" : "")}{(this.PeaceTurns > 0 ? $"P{this.PeaceTurns}" : "")}{(this.SmartOpponents ? "S" : "")}]";
 
 			return mapName.Substring(0, Math.Min(mapName.Length, MaximumNameLength - suffix.Length)) + suffix;
 		}
@@ -68,14 +71,15 @@ namespace OpenCiv1.Enhancements
 			Match match = nameSuffix.Match(text);
 
 			// A map of a player could be called 'Island []'
-			if (!match.Success || (!match.Groups[2].Success && !match.Groups[3].Success && !match.Groups[4].Success))
+			if (!match.Success || (!match.Groups[2].Success && !match.Groups[3].Success && !match.Groups[4].Success && !match.Groups[5].Success))
 				return (text, new());
 
 			return (match.Groups[1].Value, new GameRules
 			{
 				NoNuclearWeapons = match.Groups[2].Success,
 				TurnLimit = match.Groups[3].Success ? int.Parse(match.Groups[3].Value) : 0,
-				PeaceTurns = match.Groups[4].Success ? int.Parse(match.Groups[4].Value) : 0
+				PeaceTurns = match.Groups[4].Success ? int.Parse(match.Groups[4].Value) : 0,
+				SmartOpponents = match.Groups[5].Success
 			});
 		}
 		#endregion

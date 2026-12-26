@@ -10,7 +10,7 @@ namespace OpenCiv1.UI
 	{
 		private static readonly string[] difficulties = { "Chieftain", "Warlord", "Prince", "King", "Emperor" };
 
-		public static IEnumerable<Control> Create(IReadOnlyList<FinishedGame> games)
+		public static IEnumerable<Control> Create(IReadOnlyList<FinishedGame> games, Action<string> showFilm)
 		{
 			if (games.Count == 0)
 			{
@@ -31,6 +31,11 @@ namespace OpenCiv1.UI
 
 				yield return EditorUi.Text($"{game.Rating}%   {game.Player}, {difficulty} of the {game.Nation}\n{Describe(game.Result)} in {game.YearText}, {game.Cities} cities, " +
 					$"{game.Wonders} wonders, {game.Advances} advances{(game.HouseRules ? ", house rules" : "")}, {game.Time:d}");
+
+				if (EnhancementSettings.IsOn(Enhancement.Films) && MapFilm.Exists(game.Film))
+				{
+					yield return EditorUi.Row(EditorUi.Button($"Film of {game.Player}", () => showFilm(game.Film!)));
+				}
 			}
 		}
 

@@ -94,6 +94,7 @@ namespace OpenCiv1
 			this.parent.Rules = this.parent.NewGameRules.StartAt(this.parent.GameData.TurnCount);
 			this.parent.BuildQueues.SetAll(null);
 			this.parent.AutoSettlers.SetAll(null);
+			this.parent.SmartOpponents.Reset();
 			this.parent.Mission = null;
 
 			StringBuilder tribeList = new();

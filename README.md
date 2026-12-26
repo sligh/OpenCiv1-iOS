@@ -15,8 +15,9 @@ A touch version of [OpenCivOne](https://codeberg.org/rhorvat/OpenCivOne), the op
 - Saved games, scenarios, maps and plans can be shared with friends as one file
 - Optional help that the original doesn't have, each with its own switch and all off at first: a guide for beginners, a map you can zoom and move, a city list, a check before the turn ends, build queues, automatic settlers, the chance to win before an attack, vibration, statistics of all your games
 - A campaign with medals through the scenarios, and a challenge every week that's the same for everybody
+- A film of each game on the map, to watch or to share as a GIF
 - Automatic backup of everything you have made to a folder you choose, for example in iCloud Drive
-- House rules for new games: no nuclear weapons, a turn limit, a peaceful start
+- House rules for new games: no nuclear weapons, a turn limit, a peaceful start, stronger computer players who defend threatened cities and attack over the sea
 - Saved games that also work in the original game and in the desktop version
 
 ## How close is it to the original?

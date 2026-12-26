@@ -19,7 +19,7 @@ namespace OpenCiv1.Enhancements
 		private const int Version = 1;
 		private const string InfoName = "Backup.json";
 		private const string GameFolder = "Game/";
-		private static readonly string[] folders = { "Maps", "Scenarios", "Multiplayer" };
+		private static readonly string[] folders = { "Maps", "Scenarios", "Multiplayer", "Films" };
 		private static readonly string[] settings = { "Plans.json", "Rules.json", "Enhancements.json", "Statistics.json", "Guide.json", "Medals.json" };
 		// The password of the server can be typed again, it doesn't belong in a file that's sent around
 		private const string PasswordName = "Multiplayer/password.txt";

@@ -22,12 +22,12 @@ namespace OpenCiv1.Tests
 
 			if (args.Length < 2)
 			{
-				Console.WriteLine("Usage: EditorTests <folder with the original game files> <folder with CIVIL*.SVE and CIVIL*.MAP> [folder for pictures | play <seed> | scenario <number> [nation]]");
+				Console.WriteLine("Usage: EditorTests <folder with the original game files> <folder with CIVIL*.SVE and CIVIL*.MAP> [folder for pictures | play <seed> | scenario <number> [nation] | tournament <number> <flags of the stronger players> <turns> <seed>]");
 				return 2;
 			}
 
 			bool play = args.Length > 2 && args[2] == "play";
-			pictureFolder = args.Length > 2 && !play && args[2] != "scenario" ? args[2] : null;
+			pictureFolder = args.Length > 2 && !play && args[2] != "scenario" && args[2] != "tournament" ? args[2] : null;
 			bool playScenario = args.Length > 3 && args[2] == "scenario";
 
 			if (playScenario)
@@ -60,6 +60,12 @@ namespace OpenCiv1.Tests
 					}
 
 					Console.WriteLine($"{passed} passed, {failed} failed");
+					return failed;
+				}
+
+				if (args.Length > 6 && args[2] == "tournament")
+				{
+					Run("tournament", () => PlayTournament(Scenario.All[int.Parse(args[3])], int.Parse(args[4]), int.Parse(args[5]), uint.Parse(args[6])));
 					return failed;
 				}
 
@@ -135,6 +141,8 @@ namespace OpenCiv1.Tests
 				Run("open city", TestOpenCity);
 				Run("rules in the name", TestRulesInName);
 				Run("automatic settlers", TestAutoSettlers);
+				Run("stronger computer players", TestSmartOpponents);
+				Run("film of a game", TestFilm);
 				Run("campaign", TestCampaign);
 				Run("campaign: a game", TestMissionGame);
 				Run("map to zoom", TestWorldMap);

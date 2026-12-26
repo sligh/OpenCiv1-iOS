@@ -12,6 +12,9 @@ namespace OpenCiv1.Scenarios
 		/// <summary>The civilizations that take part, in the order of the players</summary>
 		public readonly IReadOnlyList<ScenarioNation> Nations;
 
+		/// <summary>For everything that isn't the same in each game, a challenge gives it a fixed start</summary>
+		public Random Random { get; init; } = new();
+
 		public ScenarioBuilder(EditorDocument document, IReadOnlyList<ScenarioNation> nations)
 		{
 			this.Document = document;

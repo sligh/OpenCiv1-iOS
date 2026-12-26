@@ -89,6 +89,7 @@ namespace OpenCiv1
 					this.parent.Diplomacy.F0_2517_0004_UpdatePlayerGovernmentAndDiplomacy(i);
 					this.parent.AIEngine.RecalculateStatsAndPolicies(i);
 					this.parent.AIEngine.ClearUnitPoliciesAndReassignThem(i);
+					this.parent.SmartOpponents.Plan(i);
 
 					// Blink 'wait' status
 					// Instruction address 0x1238:0x01de, size: 5
@@ -1656,7 +1657,7 @@ namespace OpenCiv1
 		{
 			if (this.parent.InBackground)
 			{
-				this.parent.Multiplayer!.AddCityToVisit(cityID);
+				this.parent.Multiplayer?.AddCityToVisit(cityID);
 				return;
 			}
 

@@ -64,7 +64,7 @@ namespace OpenCiv1
 
 			if (this.parent.InBackground)
 			{
-				this.parent.Multiplayer!.AddMeeting(playerID, visitingPlayerID);
+				this.parent.Multiplayer?.AddMeeting(playerID, visitingPlayerID);
 				return;
 			}
 

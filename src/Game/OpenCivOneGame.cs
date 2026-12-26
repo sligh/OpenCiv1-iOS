@@ -224,6 +224,11 @@ namespace OpenCiv1
 		public AutoSettlers AutoSettlers { get; }
 
 		/// <summary>
+		/// The decisions of the computer players if the house rule is on
+		/// </summary>
+		public SmartOpponents SmartOpponents { get; }
+
+		/// <summary>
 		/// The map that can be zoomed
 		/// </summary>
 		public WorldMap WorldMap { get; }
@@ -241,10 +246,14 @@ namespace OpenCiv1
 			}
 		}
 
+		/// <summary>Only for tests: nothing waits for a person, and all questions answer themselves</summary>
+		public bool WithoutPlayer { get; set; }
+		private int answerIndex = 0;
+
 		/// <summary>
 		/// Nobody looks at the screen, because the other players of a multiplayer game move
 		/// </summary>
-		public bool InBackground => this.Multiplayer?.Background ?? false;
+		public bool InBackground => this.Multiplayer?.Background ?? this.WithoutPlayer;
 
 		public bool IsHumanPlayer(int playerID) => this.Multiplayer?.IsHuman(playerID) ?? (playerID == this.GameData.HumanPlayerID);
 		#endregion
@@ -255,6 +264,7 @@ namespace OpenCiv1
 			this.Assistant = new Assistant(this);
 			this.BuildQueues = new BuildQueues(this);
 			this.AutoSettlers = new AutoSettlers(this);
+			this.SmartOpponents = new SmartOpponents(this);
 			this.WorldMap = new WorldMap(this);
 			/*this.oLog = new LogWrapper($"{VCPU.AssemblyPath}Log.txt", enableLog);
 			this.oInterruptLog = new LogWrapper($"{VCPU.AssemblyPath}InterruptLog.txt", enableLog);
@@ -524,6 +534,10 @@ namespace OpenCiv1
 			{
 				throw new ApplicationExitException();
 			}
+
+			// Units and turns end with the space bar, and the pages of the palace need a number
+			if (this.WithoutPlayer)
+				return " \x1b\r41"[this.answerIndex++ % 5];
 
 			if (this.InBackground)
 				return 0x1b;

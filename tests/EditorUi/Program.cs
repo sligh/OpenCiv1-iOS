@@ -91,6 +91,7 @@ namespace OpenCiv1.Tests
 				Run("map to zoom", TestZoomMap);
 				Run("backup page", TestBackupPage);
 				Run("campaign page", TestCampaignPage);
+				Run("film page", TestFilmPage);
 				Run("house rules", TestRules);
 				Run("sharing", TestSharing);
 				Run("presence", TestPresence);
@@ -1120,6 +1121,76 @@ namespace OpenCiv1.Tests
 			public Task<(string Name, string Reference)?> ChooseAsync() => Task.FromResult<(string, string)?>(("iCloud Drive", "x"));
 
 			public void Access(string reference, Action<string> action) => action(this.Path);
+		}
+
+		private static void TestFilmPage()
+		{
+			string statistics = Path.Combine(WorkFolder, "Statistics.json");
+			string? sent = null;
+			Action<string>? showFile = Sharing.ShowFile;
+			ScenarioView page = new(() => { }, _ => { }, _ => { }, (_, _, _) => { }, () => { });
+
+			Sharing.ShowFile = path => sent = path;
+			window.Content = page;
+			page.Open();
+			Update();
+			string save = EditorFiles.ListSaves().First(file => MapFilm.Create(EditorDocument.Open(file).Game, false).HasHistory()).Title;
+			Expect(!HasButton($"Film of {save}"), "The film is there although it's off");
+			EnhancementSettings.Set(Enhancement.Films, true);
+			EnhancementSettings.Set(Enhancement.Statistics, true);
+
+			try
+			{
+				page.Open();
+				Update();
+				page.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == $"Film of {save}").BringIntoView();
+				Update();
+				Picture("film button");
+				Click($"Film of {save}");
+				FilmPlayer player = page.GetVisualDescendants().OfType<FilmPlayer>().Single();
+				Slider slider = player.GetVisualDescendants().OfType<Slider>().Single();
+				Expect(HasButton("Pause"), "It doesn't play");
+				// Timers don't run without a real window
+				player.Next();
+				player.Next();
+				Expect(slider.Value == 2 && HasButton("Pause"), "The pictures don't change");
+				while (HasButton("Pause")) { player.Next(); Update(); }
+				Expect(slider.Value == slider.Maximum, "It ends too early");
+				Click("Play");
+				Expect(slider.Value == 0 && HasButton("Pause"), "It doesn't start again");
+				slider.Value = slider.Maximum;
+				Update();
+				Expect(HasButton("Play"), "It plays on after the slider was moved");
+				Picture("film");
+				Click("Share");
+				Expect(sent != null && sent.EndsWith(".gif") && File.ReadAllBytes(sent).AsSpan(0, 6).SequenceEqual("GIF89a"u8), "Nothing was shared");
+				Click("‹ Back");
+
+				// Of a finished game
+				MapFilm film = MapFilm.Create(EditorDocument.Open(EditorFiles.ListSaves().First(file => file.Title == save)).Game, true);
+				string name = film.Store(DateTime.Now);
+				File.WriteAllText(statistics, $"[{{\"Player\":\"Anna\",\"Nation\":\"Romans\",\"Film\":\"{name}\"}},{{\"Player\":\"Ben\",\"Nation\":\"Zulus\",\"Film\":\"lost.film\"}}]");
+				EnhancementsView settings = new(() => { });
+				settings.Open("Start");
+				window.Content = settings;
+				Update();
+				Expect(!HasButton("Film of Ben"), "There is no such film");
+				settings.GetVisualDescendants().OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Film of Anna").BringIntoView();
+				Update();
+				Click("Film of Anna");
+				Expect(settings.GetVisualDescendants().OfType<FilmPlayer>().Any(), "The film of the finished game doesn't open");
+				Picture("film finished");
+				Click("‹ Back");
+				Expect(HasButton("Film of Anna"), "The page is gone");
+			}
+			finally
+			{
+				Sharing.ShowFile = showFile;
+				EnhancementSettings.Set(Enhancement.Films, false);
+				EnhancementSettings.Set(Enhancement.Statistics, false);
+				File.Delete(statistics);
+				if (Directory.Exists(Path.Combine(WorkFolder, "Films"))) Directory.Delete(Path.Combine(WorkFolder, "Films"), true);
+			}
 		}
 
 		private static void TestCampaignPage()

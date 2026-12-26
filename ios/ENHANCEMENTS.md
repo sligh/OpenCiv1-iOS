@@ -13,6 +13,7 @@ Everything that isn't a part of the original game has a switch on the page *Enha
 | Chance to win | Shown before an attack of the player, who can still cancel. Not with several people, because it would show the defenders of a city |
 | Vibration | After battles and captured cities of the player, only on the iPhone |
 | Campaign and weekly challenge | The eight scenarios one after the other, each with a goal in a limited time and three medals. A medal opens the next one, and the scenarios can still be played freely. The challenge of the week follows from the date alone: the same scenario, nation and difficulty for everybody, so points can be compared without a server. The goal is stored with the game, and the button 'Goal' shows how far it is |
+| Film of a game | The records which the original keeps for its replay become a film of the map: territories, cities, wars and wonders, with a slider and as an animated GIF to share. Saved games only show what the player knows. When a game ends, a film of the whole world is kept with the statistics |
 | Statistics of all games | Every game the player finishes alone, with its result, rating, cities, wonders and advances, in `Documents/Statistics.json` |
 
 ## Backup
@@ -28,6 +29,7 @@ These change the rules, so they are chosen before a game starts, on the same pag
 | Nuclear weapons | Nobody can build the Manhattan Project or nuclear weapons. Nuclear plants are still possible |
 | End of the game | After 50 to 400 turns. With several people the strongest civilization wins, alone the score counts and you can play on |
 | Peaceful start | No attacks between civilizations for 20 to 100 turns, also no theft, sabotage or revolts, and no barbarian landings. Barbarians from villages can still attack |
+| Computer players | 'Stronger' ones keep defenders where enemies are near, gather an army in a port, sail with full ships and attack a city together. They know nothing more and get nothing for free. `tests/README.md` has the results against the original ones |
 
 The rules, the build queues and the automatic settlers are written after the end of the original saved game (`SaveExtension`), where the original doesn't read any more. Without them the file is the same as before. A multiplayer game with house rules has another file ID, so older versions of the app refuse it instead of playing without the rules.
 
@@ -45,9 +47,11 @@ The rules, the build queues and the automatic settlers are written after the end
 | `src/Game/Enhancements/Assistant.cs` | The city list and the check of the turn |
 | `src/Game/Enhancements/AutoSettlers.cs` | Which work the settlers choose |
 | `src/Game/Enhancements/Missions.cs` | Goals, medals and the challenge of the week |
+| `src/Game/Enhancements/MapFilm.cs`, `GifWriter.cs`, `ios/Enhancements/FilmPlayer.cs` | The film of a game |
 | `src/Game/Enhancements/Guide.cs` | The tips and when they appear |
 | `src/Game/Enhancements/BattleOdds.cs` | The chance of an attack |
 | `src/Game/Enhancements/BuildQueue.cs`, `GameRules.cs` | The queues and the house rules |
+| `src/Game/Enhancements/SmartOpponents.cs` | The plans and moves of the stronger computer players |
 | `src/Game/Enhancements/SaveExtension.cs` | The part of a saved game the original doesn't have |
 | `src/Game/Enhancements/WorldMap.cs` | Draws the known world with the functions of the game on a screen of its own, and gives touches to the game as clicks |
 | `src/Game/Enhancements/GameBackup.cs`, `AutoBackup.cs`, `ios/BackupFolder.cs` | What is in a backup, when and where it's written, and the access to the folder on iOS |
@@ -57,6 +61,4 @@ The rules, the build queues and the automatic settlers are written after the end
 ## Next
 
 1. Multiplayer: immediate notifications, reminders, teams, spectators
-2. Better computer players
-3. Film of the whole game
-4. VoiceOver
+2. VoiceOver

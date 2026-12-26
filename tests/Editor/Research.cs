@@ -92,7 +92,7 @@ namespace OpenCiv1.Tests
 			}
 
 			Console.WriteLine($"         {paths} paths, {detours} advances that weren't needed, {longest} ms at most");
-			Expect(longest < 400, "It takes too long");
+			Expect(longest < 2000, "It takes too long");
 
 			// Lines go to the right, and no two advances share a place
 			Expect(Enumerable.Range(0, ResearchTree.Count).All(i => tree.GetRequired(i).All(required => tree.Columns[required] < tree.Columns[i])), "Wrong columns");

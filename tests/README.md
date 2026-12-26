@@ -37,3 +37,11 @@ Several people press random keys, in new games, saved games, and late games with
     dotnet run -c Release -- <original game files> <saved games> partner <port>
 
 Runs a stand-in for the game server, and a partner who joins and plays each new game, to try online games in the simulator. The app needs the address in `Multiplayer/server.txt`, and `NSAllowsLocalNetworking` in its Info.plist.
+
+## Tournament of the computer players
+
+The house rule "Stronger computer players" was measured in complete games without a person: the stronger civilizations against the original ones in the same game, and then with the sides swapped.
+
+    EditorTests <game files> <saved games> tournament <scenario 0-7> <flags> <turns> <seed>
+
+The flags have a bit for each stronger civilization, 170 and 84 are the two halves. 50 turns take a few seconds. In 80 games from the scenarios with armies (80 turns each) the stronger side captured 253 cities, 76 of them over the sea, and the original side 159 and 4. In 48 games from 4000 BC (260 turns) it had 25% more cities at the end.

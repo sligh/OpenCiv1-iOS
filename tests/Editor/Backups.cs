@@ -254,14 +254,14 @@ namespace OpenCiv1.Tests
 
 			foreach (string name in Scenario.All.Select(scenario => scenario.MapName).Append(new string('x', 60)).Append("My map [N]"))
 			{
-				GameRules rules = new() { NoNuclearWeapons = true, TurnLimit = 1000, PeaceTurns = 1000 };
+				GameRules rules = new() { NoNuclearWeapons = true, TurnLimit = 1000, PeaceTurns = 1000, SmartOpponents = true };
 				string text = rules.AddTo(name);
 				(string mapName, GameRules result) = GameRules.Split(text);
-				Expect(text.Length <= 60 && name.StartsWith(mapName) && (name.Length > 45 || mapName == name) && result.NoNuclearWeapons && result.TurnLimit == 1000 && result.PeaceTurns == 1000, $"'{text}' is wrong");
+				Expect(text.Length <= 60 && name.StartsWith(mapName) && (name.Length > 45 || mapName == name) && result.NoNuclearWeapons && result.SmartOpponents && result.TurnLimit == 1000 && result.PeaceTurns == 1000, $"'{text}' is wrong");
 			}
 
 			(_, GameRules one) = GameRules.Split(new GameRules { PeaceTurns = 20 }.AddTo("Earth"));
-			Expect(!one.NoNuclearWeapons && one.TurnLimit == 0 && one.PeaceTurns == 20, "One rule is wrong");
+			Expect(!one.NoNuclearWeapons && !one.SmartOpponents && one.TurnLimit == 0 && one.PeaceTurns == 20, "One rule is wrong");
 		}
 
 		private static void TestAutoSettlers()
@@ -415,12 +415,12 @@ namespace OpenCiv1.Tests
 			Expect(weeks.Count == 59, $"{weeks.Count} weeks");
 
 			// Two devices get the same game
-			for (int i = 0; i < Scenario.All.Count; i++)
+			for (int i = 0; i < Scenario.All.Count * 3; i++)
 			{
 				WeeklyChallenge week = WeeklyChallenge.Get(new DateTime(2026, 12, 26).AddDays(i * 7));
 				byte[] one = WriteGame(week.Create().Game), two = WriteGame(week.Create().Game);
 				Console.WriteLine($"         {week.ID}: {week.Scenario.Name}, {week.Nation.Nation}, difficulty {week.Difficulty}");
-				Expect(one.AsSpan().SequenceEqual(two), "The challenge isn't the same for everybody");
+				Expect(one.AsSpan().SequenceEqual(two), $"The challenge isn't the same for everybody, {string.Join(", ", Enumerable.Range(0, one.Length).Where(i => one[i] != two[i]).Take(20).Select(i => $"0x{i:x}: {one[i]} {two[i]}"))}");
 			}
 
 			// Medals

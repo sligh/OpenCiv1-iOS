@@ -255,7 +255,7 @@ namespace OpenCiv1.Editor
 		public static void FillStartPositions(OpenCiv1Game game, GPoint[] positions)
 		{
 			MapManagement map = game.MapManagement;
-			List<GPoint> land = new();
+			List<GPoint> land = new(), villages = new();
 
 			for (int y = 0; y < Height; y++)
 			{
@@ -263,11 +263,16 @@ namespace OpenCiv1.Editor
 				{
 					TerrainTypeEnum terrainType = map.GetTerrainType(x, y);
 
-					if (terrainType != TerrainTypeEnum.Water && terrainType != TerrainTypeEnum.Arctic && !map.CellHasMinorTribeHut(x, y, terrainType))
+					if (terrainType != TerrainTypeEnum.Water && terrainType != TerrainTypeEnum.Arctic)
 					{
-						land.Add(new GPoint(x, y));
+						(map.CellHasMinorTribeHut(x, y, terrainType) ? villages : land).Add(new GPoint(x, y));
 					}
 				}
+			}
+
+			if (land.Count == 0)
+			{
+				land = villages;
 			}
 
 			if (land.Count == 0)

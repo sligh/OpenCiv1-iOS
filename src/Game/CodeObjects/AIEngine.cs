@@ -500,6 +500,9 @@ namespace OpenCiv1
 
 			int playerIDBit = (0x1 << playerID);
 
+			if (this.parent.SmartOpponents.GetMove(playerID, unitID) is int smartMove)
+				return smartMove;
+
 			if (playerID == 0)
 			{
 				return MoveBarbarianUnit(playerID, unitID);

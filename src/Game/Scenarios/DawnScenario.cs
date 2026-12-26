@@ -37,7 +37,7 @@ namespace OpenCiv1.Scenarios
 		protected override void Build(ScenarioBuilder builder)
 		{
 			// Nobody has to be the one in the west because of the nation
-			(int, int)[] places = new[] { ScenarioMaps.IslandsPlaces["West"], ScenarioMaps.IslandsPlaces["East"] }.OrderBy(_ => Random.Shared.Next()).ToArray();
+			(int, int)[] places = new[] { ScenarioMaps.IslandsPlaces["West"], ScenarioMaps.IslandsPlaces["East"] }.OrderBy(_ => builder.Random.Next()).ToArray();
 
 			for (int i = 0; i < places.Length; i++)
 			{

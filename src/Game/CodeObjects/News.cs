@@ -17,7 +17,7 @@ namespace OpenCiv1
 		{
 			if (this.parent.InBackground)
 			{
-				this.parent.Multiplayer!.ReportDialog(newsText);
+				this.parent.Multiplayer?.ReportDialog(newsText);
 				return;
 			}
 

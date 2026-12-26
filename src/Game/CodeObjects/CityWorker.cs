@@ -60,7 +60,7 @@ namespace OpenCiv1
 			// The city screen has to wait until the player is back
 			if (flag == 1 && this.parent.InBackground && cityID >= 0 && cityID < 128)
 			{
-				this.parent.Multiplayer!.AddCityToVisit(cityID);
+				this.parent.Multiplayer?.AddCityToVisit(cityID);
 				return 0;
 			}
 
@@ -3678,6 +3678,9 @@ namespace OpenCiv1
 
 			// Instruction address 0x1ade:0x043f, size: 5
 			F0_1d12_0045_ProcessCityState(cityID, -1);
+
+			if (!this.listProductionChoices && this.parent.SmartOpponents.GetProduction(playerID, cityID) is int smartProduction)
+				return smartProduction;
 
 			while (true)
 			{
