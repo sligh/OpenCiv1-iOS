@@ -145,6 +145,8 @@ namespace OpenCiv1.UI
 				}
 			}
 
+			buttons.Add(("Share", null, () => Try(() => Sharing.Send(SharedFile.Create(file)))));
+
 			if (!file.ReadOnly)
 			{
 				buttons.Add(("Delete", EditorUi.DangerBrush, () => Confirm($"Delete {file.Title}?",

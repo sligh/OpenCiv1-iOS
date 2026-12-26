@@ -226,7 +226,7 @@ namespace OpenCiv1.Editor
 			return files;
 		}
 
-		private static string DescribeSave(string path)
+		public static string DescribeSave(string path)
 		{
 			try
 			{

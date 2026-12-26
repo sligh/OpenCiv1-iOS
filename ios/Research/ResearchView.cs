@@ -604,6 +604,18 @@ namespace OpenCiv1.UI
 						this.plan = copy;
 						SavePlan(name);
 					}),
+					EditorUi.Button("Share", () =>
+					{
+						try
+						{
+							Sharing.Send(SharedFile.Create(this.plan));
+						}
+						catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+						{
+							this.message = $"The plan can't be shared: {e.Message}";
+							Refresh();
+						}
+					}),
 					new HoldButton("Hold to delete", () => true, () =>
 					{
 						this.plans.Delete(this.plan);

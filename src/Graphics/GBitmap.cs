@@ -613,6 +613,32 @@ namespace OpenCiv1.Graphics
 			return false;
 		}
 
+		// A damaged file, or one from somebody else, must not fill the memory. The pictures of the game have 64000 pixels
+		private const int MaximumPictureSize = 4 * 1024 * 1024;
+
+		private class LimitedStream : MemoryStream
+		{
+			private void Check(int count)
+			{
+				if (this.Position + count > 2 * MaximumPictureSize)
+				{
+					throw new InvalidDataException("The picture is too large");
+				}
+			}
+
+			public override void WriteByte(byte value)
+			{
+				Check(1);
+				base.WriteByte(value);
+			}
+
+			public override void Write(byte[] buffer, int offset, int count)
+			{
+				Check(count);
+				base.Write(buffer, offset, count);
+			}
+		}
+
 		public static GBitmap? FromPICFile(string path, bool preferHiColor)
 		{
 			byte[] palette;
@@ -623,7 +649,7 @@ namespace OpenCiv1.Graphics
 		public static GBitmap? FromPICFile(string path, out byte[] palette, bool preferHiColor)
 		{
 			GBitmap? bitmap = null;
-			FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read);
+			using FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read);
 			List<BKeyValuePair<int, Color>> aPalette = new List<BKeyValuePair<int, Color>>();
 			palette = new byte[0];
 			
@@ -713,15 +739,15 @@ namespace OpenCiv1.Graphics
 							iHeight = ReadUInt16(blockReader);
 							iMaxBits = blockReader.ReadByte();
 
-							if (iWidth >= 0 && iHeight >= 0 && iMaxBits > 7)
+							if (iWidth >= 0 && iHeight >= 0 && iMaxBits > 7 && iMaxBits <= 16 && (long)iWidth * iHeight <= MaximumPictureSize)
 							{
 								// decode LZW
-								MemoryStream lzwOutput = new MemoryStream();
+								MemoryStream lzwOutput = new LimitedStream();
 								LZW.Decompress(lzwOutput, blockReader, 9, iMaxBits);
 								lzwOutput.Position = 0;
 
 								// decode RLE
-								MemoryStream rleOutput = new MemoryStream();
+								MemoryStream rleOutput = new LimitedStream();
 								RLE.Decompress(rleOutput, lzwOutput);
 								rleOutput.Position = 0;
 
@@ -765,15 +791,15 @@ namespace OpenCiv1.Graphics
 							iHeight = ReadUInt16(blockReader);
 							iMaxBits = blockReader.ReadByte();
 
-							if (iWidth >= 0 && iHeight >= 0 && iMaxBits > 7)
+							if (iWidth >= 0 && iHeight >= 0 && iMaxBits > 7 && iMaxBits <= 16 && (long)iWidth * iHeight <= MaximumPictureSize)
 							{
 								// decode LZW
-								MemoryStream lzwOutput = new MemoryStream();
+								MemoryStream lzwOutput = new LimitedStream();
 								LZW.Decompress(lzwOutput, blockReader, 9, iMaxBits);
 								lzwOutput.Position = 0;
 
 								// decode RLE
-								MemoryStream rleOutput = new MemoryStream();
+								MemoryStream rleOutput = new LimitedStream();
 								RLE.Decompress(rleOutput, lzwOutput);
 								rleOutput.Position = 0;
 

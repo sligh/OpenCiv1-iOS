@@ -24,6 +24,7 @@
     <Compile Include="..\..\ios\Editor\**\*.cs" LinkBase="App" />
     <Compile Include="..\..\ios\Multiplayer\**\*.cs" LinkBase="App" />
     <Compile Include="..\..\ios\Research\**\*.cs" LinkBase="App" />
+    <Compile Include="..\..\ios\Sharing\**\*.cs" LinkBase="App" />
     <Compile Include="..\..\src\API\**\*.cs" LinkBase="Shared\API" />
     <Compile Include="..\..\src\Game\**\*.cs" LinkBase="Shared\Game" />
     <Compile Include="..\..\src\Audio\**\*.cs" LinkBase="Shared\Audio" />

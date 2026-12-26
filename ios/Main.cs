@@ -38,6 +38,7 @@ namespace OpenCiv1
 #endif
 
 			TurnNotifications.Register();
+			Sharing.ShowFile = ShareSheet.Show;
 
 			GameView view = new GameView();
 
@@ -49,7 +50,17 @@ namespace OpenCiv1
 			if (this.TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activatable)
 			{
 				activatable.Deactivated += (_, e) => { if (e.Kind == ActivationKind.Background) view.OnBackground(); };
-				activatable.Activated += (_, e) => { if (e.Kind == ActivationKind.Background) view.OnForeground(); };
+				activatable.Activated += (_, e) =>
+				{
+					if (e is FileActivatedEventArgs files)
+					{
+						view.Receive(files.Files);
+					}
+					else if (e.Kind == ActivationKind.Background)
+					{
+						view.OnForeground();
+					}
+				};
 			}
 
 			base.OnFrameworkInitializationCompleted();

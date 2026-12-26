@@ -84,6 +84,7 @@ namespace OpenCiv1.Tests
 				Run("hold button", TestHoldButton);
 				Run("advances", TestResearch);
 				Run("advances in the game", TestResearchInGame);
+				Run("sharing", TestSharing);
 				Run("presence", TestPresence);
 				Run("multiplayer setup", TestMultiplayerSetup);
 				Run("multiplayer scenario", TestMultiplayerScenario);
@@ -961,6 +962,122 @@ namespace OpenCiv1.Tests
 			File.Delete(path);
 		}
 
+		private static void TestSharing()
+		{
+			string? sent = null;
+			bool chosen = false, closed = false;
+			int played = -1;
+			byte[] ReadSent() => File.ReadAllBytes(sent!);
+
+			Sharing.ShowFile = path => sent = path;
+			window.Width = 1180;
+			window.Height = 820;
+
+			// Sent from the list of the saved games
+			EditorFile save = EditorFiles.ListSaves()[0];
+			ScenarioView scenarios = new(() => { }, _ => { }, _ => { }, (_, _, _) => { }, () => chosen = true);
+			window.Content = scenarios;
+			scenarios.Open();
+			Click($"Share {save.Title}");
+			Expect(sent != null && SharedFile.Read(ReadSent()).Title == save.Details, "The saved game wasn't sent");
+			Picture("share");
+			Click("Open a shared file…");
+			Expect(chosen, "The file can't be chosen");
+			byte[] shared = ReadSent();
+
+			// From the editor
+			sent = null;
+			window.Content = view;
+			view.Open();
+			Click($"More for {save.Title}");
+			Click("Share");
+			Expect(sent != null, "The editor doesn't send the file");
+
+			// Received: first with a free slot, then without one
+			string[] slots = Enumerable.Range(0, 4).Select(EditorFiles.GetSlotPath).ToArray();
+			Dictionary<string, byte[]> old = slots.SelectMany(path => new[] { path, EditorFiles.GetSavePath(path) }).Where(File.Exists).ToDictionary(path => path, File.ReadAllBytes);
+			foreach (string path in slots)
+			{
+				File.Copy(save.Path, path + ".new", true);
+				File.Copy(EditorFiles.GetSavePath(save.Path), path + ".newsave", true);
+			}
+			foreach (string path in slots)
+			{
+				File.Move(path + ".new", path, true);
+				File.Move(path + ".newsave", EditorFiles.GetSavePath(path), true);
+			}
+			File.Delete(slots[2]);
+			File.Delete(EditorFiles.GetSavePath(slots[2]));
+
+			ReceivedView received = new(() => closed = true, slot => played = slot);
+			window.Content = received;
+			ReceivedFiles.Add(new[] { ("Game.openciv1", shared) });
+			received.Open();
+			Picture("received game");
+			Click("Save as Save 3");
+			Expect(File.Exists(slots[2]) && ReceivedFiles.List().Count == 0, "The game isn't stored");
+			Click("Play now");
+			Expect(played == 2, "The game isn't started");
+
+			ReceivedFiles.Add(new[] { ("Game.openciv1", shared) });
+			received.Open();
+			Expect(Find<Button>("Save as Save 3") == null, "A used slot looks free");
+			Picture("received game without a free place");
+			int backups = EditorFiles.ListBackups().Count;
+			Click("Replace Save 2");
+			Click("Cancel");
+			Expect(EditorFiles.ListBackups().Count == backups, "Cancel replaced the game");
+			Click("Replace Save 2");
+			Click("Replace");
+			Expect(EditorFiles.ListBackups()[0].Title.EndsWith("CIVIL1"), "The replaced game isn't in the backups");
+			Click("Done");
+			Expect(closed, "The page isn't closed");
+
+			// Two at once, one of them damaged, on a phone
+			window.Width = 402;
+			window.Height = 780;
+			ResearchPlan plan = new() { Name = "Early wonders" };
+			plan.SetGoals(new[] { 5, 9 });
+			ReceivedFiles.Add(new[] { ("Damaged.openciv1", new byte[500]) });
+			ReceivedFiles.Add(new[] { ("Plan.openciv1", SharedFile.Create(plan).Write()) });
+			received.Open();
+			Update();
+			Expect(Shows("damaged"), "There is no message");
+			Click("OK");
+			Picture("received plan");
+			Click("Save");
+			Expect(ResearchPlans.Load().Find("Early wonders") != null, "The plan isn't stored");
+			ReceivedFiles.Add(new[] { ("Game.openciv1", shared) });
+			Click("Done");
+			Picture("received game phone");
+			Click("Don't keep it");
+			Expect(ReceivedFiles.List().Count == 0, "The file is still there");
+			received.ShowWaiting();
+			Update();
+			Expect(Find<Button>("Back to the game") != null, "The page can't be closed");
+
+			// A plan is sent from its page
+			sent = null;
+			ResearchView research = new(() => { });
+			window.Width = 1180;
+			window.Height = 820;
+			window.Content = research;
+			research.Open();
+			Choose("Plan", "Early wonders");
+			Click("Share");
+			Expect(sent != null && SharedFile.Read(ReadSent()).Plan?.Goals.Count == 2, "The plan wasn't sent");
+
+			File.Delete(Path.Combine(WorkFolder, "Plans.json"));
+			foreach (string path in slots.SelectMany(path => new[] { path, EditorFiles.GetSavePath(path) }))
+			{
+				File.Delete(path);
+			}
+			foreach ((string path, byte[] data) in old)
+			{
+				File.WriteAllBytes(path, data);
+			}
+		}
+
 		private static void TestHoldButton()
 		{
 			int count = 0;
@@ -1040,7 +1157,7 @@ namespace OpenCiv1.Tests
 			int slot = -1;
 			bool closed = false;
 			(Scenario Scenario, int NationalityID, bool Online)? others = null;
-			ScenarioView scenarios = new(() => closed = true, value => slot = value, value => game = value, (scenario, nation, online) => others = (scenario, nation, online));
+			ScenarioView scenarios = new(() => closed = true, value => slot = value, value => game = value, (scenario, nation, online) => others = (scenario, nation, online), () => { });
 			window.Content = scenarios;
 
 			OpenCiv1Game Load()

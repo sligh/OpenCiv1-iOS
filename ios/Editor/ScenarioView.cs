@@ -25,6 +25,7 @@ namespace OpenCiv1.UI
 		private readonly Action<int> playSave;
 		private readonly Action<(byte[] Save, GBitmap Map)> playGame;
 		private readonly Action<Scenario, int, bool> playWithOthers;
+		private readonly Action openReceived;
 
 		// The page is shown again after a game
 		private Action showPage;
@@ -38,12 +39,14 @@ namespace OpenCiv1.UI
 		/// <param name="playSave">Continues the saved game from the slot</param>
 		/// <param name="playGame">Starts a game that isn't in a slot</param>
 		/// <param name="playWithOthers">Prepares a multiplayer game with the scenario and the own nation, online or on this device</param>
-		public ScenarioView(Action close, Action<int> playSave, Action<(byte[] Save, GBitmap Map)> playGame, Action<Scenario, int, bool> playWithOthers)
+		/// <param name="openReceived">Lets the player choose a file from somebody else</param>
+		public ScenarioView(Action close, Action<int> playSave, Action<(byte[] Save, GBitmap Map)> playGame, Action<Scenario, int, bool> playWithOthers, Action openReceived)
 		{
 			this.close = close;
 			this.playSave = playSave;
 			this.playGame = playGame;
 			this.playWithOthers = playWithOthers;
+			this.openReceived = openReceived;
 			this.showPage = ShowList;
 			this.Background = EditorUi.WindowBrush;
 		}
@@ -82,14 +85,20 @@ namespace OpenCiv1.UI
 			controls.Add(EditorUi.Heading("Saved games"));
 			AddFiles(controls, EditorFiles.ListSaves(), "There are no saved games yet.", file => this.playSave(file.Slot));
 
+			controls.Add(EditorUi.Heading("From a friend"));
+			controls.Add(EditorUi.Text("A shared file opens by itself when you tap it, for example in Messages. You can also choose it here, or the two files of a saved game from the original game."));
+			controls.Add(EditorUi.Button("Open a shared file…", this.openReceived));
+
 			ShowPage("Scenarios & Saves", "Start", this.close, controls);
 		}
 
-		private static void AddFiles(List<Control> controls, List<EditorFile> files, string emptyText, Action<EditorFile> open)
+		private void AddFiles(List<Control> controls, List<EditorFile> files, string emptyText, Action<EditorFile> open)
 		{
 			foreach (EditorFile file in files)
 			{
-				controls.Add(EditorUi.ListItem(file.Title, file.Details.Length > 0 ? file.Details : file.Modified.ToString("g"), () => open(file)));
+				Button share = EditorUi.Button("Share", () => Try(() => Sharing.Send(SharedFile.Create(file)), "shared"));
+				AutomationProperties.SetName(share, $"Share {file.Title}");
+				controls.Add(EditorUi.ListItem(file.Title, file.Details.Length > 0 ? file.Details : file.Modified.ToString("g"), () => open(file), share));
 			}
 
 			if (files.Count == 0)
@@ -101,7 +110,7 @@ namespace OpenCiv1.UI
 		/// <summary>
 		/// Shows the list with a message if a file can't be used
 		/// </summary>
-		private void Try(Action action)
+		private void Try(Action action, string verb = "started")
 		{
 			try
 			{
@@ -110,7 +119,7 @@ namespace OpenCiv1.UI
 			catch (Exception e) when (e is IOException or InvalidDataException or EditorException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException)
 			{
 				this.showPage = ShowList;
-				ShowPage("Scenarios & Saves", "Back", ShowList, new Control[] { EditorUi.Text($"This can't be started: {e.Message}") });
+				ShowPage("Scenarios & Saves", "Back", ShowList, new Control[] { EditorUi.Text($"This can't be {verb}: {e.Message}") });
 			}
 		}
 
@@ -198,7 +207,7 @@ namespace OpenCiv1.UI
 		/// <summary>
 		/// The whole map, like in the editor
 		/// </summary>
-		private static Control CreatePicture(EditorDocument document)
+		public static Control CreatePicture(EditorDocument document)
 		{
 			// Two pixels for one are enough for the size of the page, and need less memory
 			const int width = PictureWidth / 2, height = PictureHeight / 2;

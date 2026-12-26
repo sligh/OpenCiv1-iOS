@@ -12,6 +12,7 @@ A touch version of [OpenCivOne](https://codeberg.org/rhorvat/OpenCivOne), the op
 - A map of all advances, which finds the quickest way to the ones you want and saves it as a plan
 - Eight scenarios, from 4000 BC to 1962
 - Multiplayer for 2 to 7 people, on one device or online with your own small server
+- Saved games, scenarios, maps and plans can be shared with friends as one file
 - Saved games that also work in the original game and in the desktop version
 
 ## How close is it to the original?

@@ -113,6 +113,8 @@ namespace OpenCiv1.Tests
 				Run("plans", TestResearchPlans);
 				Run("science", () => TestScience(save));
 				Run("following a plan", TestFollowPlan);
+				Run("sharing", () => TestSharing(save));
+				Run("damaged shared files", () => TestDamagedSharing(save));
 			}
 			finally
 			{

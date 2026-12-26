@@ -53,6 +53,12 @@ The button on the start screen and the sound option in the game change the same 
 
 `ios/Audio` is an own assembly, because it's also compiled to machine code in Debug. Start the app with the environment variable `OPENCIV1_SOUND_TEST` to measure its speed.
 
+## Sharing
+
+*Share* beside a saved game or an own scenario, in the menu of a file in the editor and at a plan for the advances sends one `.openciv1` file with AirDrop, Messages, Mail or Files. Tapping such a file opens the app, which shows what it is. Nothing is stored before the player chooses it, a game goes to a free slot, and a replaced one is kept in the backups. While a game is running the file waits in `Received`.
+
+The file is a ZIP file (`src/Game/Editor/SharedFile.cs`) with `CIVIL0.SVE` and `CIVIL0.MAP`, so it can also be unpacked for the original game. The other direction works with *Open a shared file…* and both files of a saved game. It never contains files of the original game. A received file is limited in size and opened completely before it's offered, a damaged one is refused.
+
 ## Recovery
 
 `CIVIL10` is written at the start of each turn and when the app goes to the background. It is the 'Resume' item in the

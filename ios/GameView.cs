@@ -54,6 +54,8 @@ namespace OpenCiv1.UI
 		private readonly MultiplayerView multiplayer;
 		// The advances, over the start screen or the running game
 		private readonly ResearchView research;
+		// Files from other players, above every other page
+		private readonly ReceivedView received;
 		private int[]? researchChoices = null;
 		private int nextResearch = -1;
 
@@ -152,11 +154,12 @@ namespace OpenCiv1.UI
 
 			this.launcher = new LauncherView(StartOrShowSetup, () => CheckFiles(ShowMultiplayer), () => CheckFiles(ShowEditor), () => CheckFiles(ShowScenarios), () => CheckFiles(ShowResearch));
 			this.editor = new EditorView(ShowLauncher, slot => StartGameFromEditor(null, slot), map => StartGameFromEditor(map, -1)) { IsVisible = false };
-			this.scenarios = new ScenarioView(ShowLauncher, slot => StartGameFromScenarios(null, slot), game => StartGameFromScenarios(game, -1), PlayScenarioWithOthers) { IsVisible = false };
+			this.scenarios = new ScenarioView(ShowLauncher, slot => StartGameFromScenarios(null, slot), game => StartGameFromScenarios(game, -1), PlayScenarioWithOthers, ChooseReceivedFiles) { IsVisible = false };
 			this.multiplayer = new MultiplayerView(ShowLauncher, StartMultiplayerGame, TurnNotifications.Ask) { IsVisible = false };
 			this.research = new ResearchView(HideResearch) { IsVisible = false };
+			this.received = new ReceivedView(HideReceived, PlayReceived) { IsVisible = false };
 
-			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.research, this.chatPanel, this.overlay } };
+			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.research, this.chatPanel, this.received, this.overlay } };
 
 			this.longPressTimer = new DispatcherTimer { Interval = LongPressTime };
 			this.longPressTimer.Tick += this.LongPressTimer_Tick;
@@ -165,6 +168,8 @@ namespace OpenCiv1.UI
 			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); };
 
 			this.KeyDown += this.GameView_KeyDown;
+			// Files from the last time which were not answered
+			this.Loaded += (_, _) => ShowReceived();
 #if DEBUG
 			Automation.Start(this);
 #endif
@@ -562,7 +567,116 @@ namespace OpenCiv1.UI
 			{
 				ShowLauncher();
 			}
+
+			ShowReceived();
 		}
+
+		#region Files from other players
+		/// <summary>
+		/// The files the player opened with this app
+		/// </summary>
+		public async void Receive(IEnumerable<IStorageItem> items)
+		{
+			try
+			{
+				List<(string, byte[])> files = new();
+
+				foreach (IStorageFile file in items.OfType<IStorageFile>())
+				{
+					using Stream stream = await file.OpenReadAsync();
+					byte[] buffer = new byte[SharedFile.MaximumLength + 1];
+					int length = await stream.ReadAtLeastAsync(buffer, buffer.Length, false);
+
+					files.Add((file.Name, buffer[..length]));
+				}
+
+				ReceivedFiles.Add(files);
+
+				// iOS copies the files from other apps to this folder and doesn't remove them
+				string inbox = Path.Combine(OpenCiv1Game.MainPath, "Inbox");
+
+				if (Directory.Exists(inbox))
+				{
+					Directory.Delete(inbox, true);
+				}
+
+				ShowReceived();
+			}
+			catch (Exception e)
+			{
+				Console.WriteLine(e);
+				CancelTouch();
+				this.received.ShowMessage(e.Message);
+				this.received.IsVisible = true;
+			}
+		}
+
+		private async void ChooseReceivedFiles()
+		{
+			if (TopLevel.GetTopLevel(this) is TopLevel topLevel)
+			{
+				IReadOnlyList<IStorageFile> files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = "Shared file", AllowMultiple = true });
+
+				if (files.Count > 0)
+				{
+					Receive(files);
+				}
+			}
+		}
+
+		private void ShowReceived()
+		{
+			if (ReceivedFiles.List().Count == 0)
+				return;
+
+			if (this.started)
+			{
+				// The running game isn't disturbed
+				CancelTouch();
+				this.received.ShowWaiting();
+				this.received.IsVisible = true;
+				return;
+			}
+
+			CheckFiles(() =>
+			{
+				HideOverlay();
+				this.received.IsVisible = true;
+				this.received.Open();
+			});
+		}
+
+		private void HideReceived()
+		{
+			this.received.IsVisible = false;
+
+			if (this.started)
+			{
+				Focus();
+			}
+			else if (this.editor.IsVisible)
+			{
+				this.editor.Open();
+			}
+			else if (this.scenarios.IsVisible)
+			{
+				this.scenarios.Open();
+			}
+			else if (this.research.IsVisible)
+			{
+				this.research.Open();
+			}
+		}
+
+		private void PlayReceived(int slot)
+		{
+			this.received.IsVisible = false;
+			this.editor.IsVisible = false;
+			this.multiplayer.IsVisible = false;
+			this.research.IsVisible = false;
+			StartGameFromScenarios(null, slot);
+		}
+		#endregion
 
 		private void ShowLauncher()
 		{
@@ -795,7 +909,7 @@ namespace OpenCiv1.UI
 
 		private void GameView_KeyDown(object? sender, KeyEventArgs e)
 		{
-			if (this.started && !this.overlay.IsVisible && !this.chatPanel.IsVisible && !this.research.IsVisible && KeyMap.Translate(e) is int code)
+			if (this.started && !this.overlay.IsVisible && !this.chatPanel.IsVisible && !this.research.IsVisible && !this.received.IsVisible && KeyMap.Translate(e) is int code)
 			{
 				SendKey(code);
 				e.Handled = true;
