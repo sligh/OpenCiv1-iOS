@@ -3,7 +3,7 @@
  * The OpenCiv1 game server: keeps multiplayer games and passes them from player to player.
  * The devices do all the playing, the server never looks into a game. See ../README.md
  *
- * Needs PHP 7.4 or later, no database and no extensions.
+ * Needs PHP 7.4 or later, no database. The extensions curl and openssl are only needed for push notifications.
  */
 declare(strict_types=1);
 
@@ -17,6 +17,9 @@ const KEPT_MESSAGES = 300;
 const DAY = 86400;
 // By the length of the file: the game is open, the player has the turn, the app shows the list of games
 const ACTIVITIES = [1 => 'open', 2 => 'playing', 3 => 'online'];
+const MAXIMUM_LIMIT = 336;            // hours for a turn
+// What newer apps can use, they also work with older servers
+const FEATURES = ['limit', 'watch', 'push'];
 const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 $config = array_merge([
@@ -29,6 +32,7 @@ $config = array_merge([
 	'maximum_new_games' => 20,      // per address and hour
 	'maximum_wrong_passwords' => 60, // per game and hour, from all addresses together
 	'maximum_messages' => 600,      // per address and hour
+	'push' => null,                 // ['key' => path of the .p8 file, 'key_id' => '', 'team_id' => '', 'topic' => ID of the app]
 ], is_file(__DIR__ . '/config.php') ? (array)(require __DIR__ . '/config.php') : []);
 
 class ApiError extends Exception
@@ -296,6 +300,21 @@ class Game
 		}
 	}
 
+	/** Whether the request has the code for watching. Somebody who only watches can't change anything */
+	private function watching(): bool
+	{
+		$key = $_SERVER['HTTP_X_WATCH_KEY'] ?? '';
+		$watch = $this->state['watch'] ?? '';
+
+		return is_string($key) && $watch !== '' && hash_equals($watch, strtoupper($key));
+	}
+
+	/** Returns the index of the player who sent the request, or -1 for somebody who watches */
+	public function viewer(): int
+	{
+		return $this->watching() ? -1 : $this->member();
+	}
+
 	/** Returns the index of the player who sent the request */
 	public function member(): int
 	{
@@ -354,6 +373,10 @@ class Game
 		}
 
 		unset($state['host'], $state['submission'], $state['password']);
+		$state['limit'] = $this->state['limit'] ?? 0;
+		$state['overdue'] = $this->overdue();
+		// Only the host gives it to others
+		$state['watch'] = $member >= 0 && $member === $this->state['host'] ? ($this->state['watch'] ?? '') : '';
 
 		if ($member >= 0) {
 			$messages = $this->messages($member, 0);
@@ -364,6 +387,19 @@ class Game
 		$state['moves'] = $this->moves_size($state['version']);
 
 		return $state;
+	}
+
+	/** The others don't have to wait any longer for the player who has the turn */
+	public function overdue(): bool
+	{
+		$limit = $this->state['limit'] ?? 0;
+
+		return $limit > 0 && $this->state['status'] === 'playing' && time() - $this->state['turnstarted'] >= $limit * 3600;
+	}
+
+	public function push_path(int $id): string
+	{
+		return $this->folder . '/push-' . $id . '.json';
 	}
 
 	public function moves_path(int $version): string
@@ -423,8 +459,8 @@ class Game
 		return $result;
 	}
 
-	/** It isn't a change of the game, so the revision stays the same */
-	public function add_message(int $member, int $to, string $text, string $submission): void
+	/** It isn't a change of the game, so the revision stays the same. Returns false for a repeated message */
+	public function add_message(int $member, int $to, string $text, string $submission): bool
 	{
 		$player = $this->state['players'][$member];
 		$chat = $this->read_chat();
@@ -432,7 +468,7 @@ class Game
 		foreach ($chat['messages'] as $message) {
 			// The answer to the first attempt was lost
 			if ($submission !== '' && $message['from'] === $player['id'] && $message['submission'] === $submission) {
-				return;
+				return false;
 			}
 		}
 
@@ -441,6 +477,8 @@ class Game
 		];
 		$chat['messages'] = array_slice($chat['messages'], -KEPT_MESSAGES);
 		$this->write_chat($chat);
+
+		return true;
 	}
 
 	/** Somebody else can get the place of a player who leaves before the start, but not the messages */
@@ -522,7 +560,7 @@ function handle(string $action): void
 
 	switch ($action) {
 		case 'info':
-			send_json(['service' => 'OpenCiv1', 'protocol' => PROTOCOL]);
+			send_json(['service' => 'OpenCiv1', 'protocol' => PROTOCOL, 'features' => FEATURES]);
 			break;
 
 		case 'create':
@@ -547,6 +585,7 @@ function handle(string $action): void
 				'name' => text_value($data['name'] ?? null, 40, 'Game'), 'status' => 'lobby', 'revision' => 0, 'version' => 0,
 				'difficulty' => int_value($data['difficulty'] ?? null, 0, 4, 'difficulty'), 'civilizations' => $civilizations,
 				'map' => text_value($data['map'] ?? null, 60, 'Random'),
+				'limit' => int_value($data['limit'] ?? 0, 0, MAXIMUM_LIMIT, 'limit'), 'watch' => '',
 				'current' => 0, 'turn' => 0, 'year' => -4000, 'result' => '', 'created' => time(), 'updated' => time(), 'turnstarted' => time(),
 				'host' => 0, 'submission' => '', 'password' => $password === '' ? '' : password_hash($password, PASSWORD_DEFAULT), 'players' => []
 			];
@@ -590,14 +629,18 @@ function handle(string $action): void
 
 		case 'state':
 			$game = Game::open(query('code'));
-			$member = $game->member();
-			$game->seen($member, query('activity'));
+			$member = $game->viewer();
+
+			if ($member >= 0) {
+				$game->seen($member, query('activity'));
+			}
+
 			send_json(['game' => $game->describe($member)]);
 			break;
 
 		case 'file':
 			$game = Game::open(query('code'));
-			$game->member();
+			$game->viewer();
 			$version = int_value(query('version'), 1, 999999999, 'version');
 			$path = $game->folder . '/' . $version . '.bin';
 
@@ -631,7 +674,7 @@ function handle(string $action): void
 			}
 
 			$game = Game::open(query('code'));
-			$game->member();
+			$game->viewer();
 			$version = int_value(query('version'), 1, 999999999, 'version');
 			$start = int_value(query('start'), 0, MAXIMUM_MOVES_SIZE, 'start');
 			$path = $game->moves_path($version);
@@ -666,7 +709,15 @@ function handle(string $action): void
 				}
 
 				count_event('message', $config['maximum_messages'], true);
-				$game->add_message($member, $to, $text, text_value($data['submission'] ?? null, 64, ''));
+
+				if ($game->add_message($member, $to, $text, text_value($data['submission'] ?? null, 64, ''))) {
+					foreach ($game->state['players'] as $index => $player) {
+						if ($index !== $member && !$player['left'] && ($to === 0 || $to === $player['id'])) {
+							// The text is only for the players, not for Apple
+							prepare_push($game, $player['id'], 'New message from ' . $game->state['players'][$member]['name'] . '.');
+						}
+					}
+				}
 			}
 
 			send_json(['messages' => $game->messages($member, int_value(query('after'), 0, 999999999, 'after'))]);
@@ -703,6 +754,7 @@ function handle(string $action): void
 			$game->add_file($file);
 			$game->state['submission'] = $submission;
 			$game->save();
+			push_turn($game, $member);
 			send_json(['game' => $game->describe($member)]);
 			break;
 
@@ -718,7 +770,10 @@ function handle(string $action): void
 				break;
 			}
 
-			if ($member !== $game->actor()) {
+			// The computer has played for somebody who took too long
+			$skip = query('skip') === '1' && $game->overdue() && !$game->state['players'][$member]['left'];
+
+			if ($member !== $game->actor() && !$skip) {
 				throw new ApiError(409, 'turn', 'It is not your turn.');
 			}
 
@@ -730,6 +785,7 @@ function handle(string $action): void
 			$game->add_file($file);
 			$game->state['submission'] = $submission;
 			$game->save();
+			push_turn($game, $member);
 			send_json(['game' => $game->describe($member)]);
 			break;
 
@@ -743,6 +799,7 @@ function handle(string $action): void
 					delete_game($game->folder);
 				} else {
 					@unlink($game->folder . '/seen-' . $game->state['players'][$member]['id']);
+					@unlink($game->push_path($game->state['players'][$member]['id']));
 					$game->remove_messages($game->state['players'][$member]['id']);
 					array_splice($game->state['players'], $member, 1);
 					$game->save();
@@ -765,6 +822,45 @@ function handle(string $action): void
 
 			delete_game($game->folder);
 			send_json(['deleted' => true]);
+			break;
+
+		case 'watch':
+			// The code for people who only watch. A new one makes the old one useless
+			need_post();
+			$game = Game::open(query('code'));
+			$member = $game->member();
+
+			if ($member !== $game->state['host']) {
+				throw new ApiError(403, 'host', 'Only the player who created the game can invite others to watch.');
+			}
+
+			$game->state['watch'] = '';
+
+			for ($i = 0; $i < 8 && query('off') !== '1'; $i++) {
+				$game->state['watch'] .= CODE_LETTERS[random_int(0, strlen(CODE_LETTERS) - 1)];
+			}
+
+			$game->save();
+			send_json(['game' => $game->describe($member)]);
+			break;
+
+		case 'push':
+			// Where the player gets notifications, nothing to stop them
+			need_post();
+			$data = read_json();
+			$game = Game::open(query('code'));
+			$path = $game->push_path($game->state['players'][$game->member()]['id']);
+			$token = $data['token'] ?? '';
+
+			if ($token === '') {
+				@unlink($path);
+			} elseif (is_string($token) && preg_match('/^[0-9a-f]{64,200}$/D', $token) === 1) {
+				replace_file($path, (string)json_encode(['token' => $token, 'sandbox' => ($data['sandbox'] ?? false) === true]));
+			} else {
+				throw new ApiError(400, 'request', 'The device is not valid.');
+			}
+
+			send_json(['push' => $token !== '' && $config['push'] !== null]);
 			break;
 
 		case 'replace':
@@ -792,12 +888,123 @@ function handle(string $action): void
 	}
 }
 
+/** Tells the next player about the turn, or everybody about the end of the game */
+function push_turn(Game $game, int $member): void
+{
+	$finished = $game->state['status'] === 'finished';
+	$actor = $game->actor();
+
+	foreach ($game->state['players'] as $index => $player) {
+		if ($index !== $member && !$player['left'] && ($finished || $index === $actor)) {
+			prepare_push($game, $player['id'], $finished ? 'The game is finished.' : "It's your turn.");
+		}
+	}
+}
+
+$pushes = [];
+
+/** It's sent when the answer is on its way, nobody waits for Apple */
+function prepare_push(Game $game, int $id, string $text): void
+{
+	global $config, $pushes;
+
+	$path = $game->push_path($id);
+	$device = $config['push'] !== null && is_file($path) ? json_decode((string)@file_get_contents($path), true) : null;
+
+	if (is_array($device)) {
+		$pushes[] = ['path' => $path, 'device' => $device, 'code' => $game->state['code'], 'title' => $game->state['name'], 'text' => $text];
+	}
+}
+
+function base64_url(string $data): string
+{
+	return rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+}
+
+/** The proof for Apple that this server belongs to the app. It must be used for a while */
+function push_authorization(array $push): string
+{
+	global $config;
+
+	$path = $config['data'] . '/push-authorization.json';
+	$stored = json_decode((string)@file_get_contents($path), true);
+
+	if (is_array($stored) && $stored['time'] > time() - 2400 && $stored['key'] === $push['key_id']) {
+		return $stored['value'];
+	}
+
+	$value = base64_url((string)json_encode(['alg' => 'ES256', 'kid' => $push['key_id']])) . '.' . base64_url((string)json_encode(['iss' => $push['team_id'], 'iat' => time()]));
+	$key = openssl_pkey_get_private((string)@file_get_contents($push['key']));
+
+	if ($key === false || !openssl_sign($value, $signature, $key, OPENSSL_ALGO_SHA256)) {
+		throw new RuntimeException("The key for push notifications doesn't work");
+	}
+
+	$value .= '.' . base64_url(raw_signature($signature));
+	replace_file($path, (string)json_encode(['time' => time(), 'key' => $push['key_id'], 'value' => $value]));
+
+	return $value;
+}
+
+/** OpenSSL gives two numbers in a structure, Apple wants 32 bytes for each of them */
+function raw_signature(string $der): string
+{
+	$position = 2;
+	$result = '';
+
+	for ($i = 0; $i < 2; $i++) {
+		$length = ord($der[$position + 1]);
+		$result .= str_pad(ltrim(substr($der, $position + 2, $length), "\0"), 32, "\0", STR_PAD_LEFT);
+		$position += 2 + $length;
+	}
+
+	return $result;
+}
+
+function send_pushes(): void
+{
+	global $config, $pushes;
+
+	if (count($pushes) === 0) {
+		return;
+	}
+
+	if (function_exists('fastcgi_finish_request')) {
+		fastcgi_finish_request();
+	} elseif (function_exists('litespeed_finish_request')) {
+		litespeed_finish_request();
+	}
+
+	$push = $config['push'];
+	$authorization = push_authorization($push);
+
+	foreach ($pushes as $item) {
+		$host = $push['server'] ?? ($item['device']['sandbox'] ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com');
+		$request = curl_init($host . '/3/device/' . $item['device']['token']);
+		curl_setopt_array($request, [
+			CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_2_0, CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_TIMEOUT => 6,
+			CURLOPT_HTTPHEADER => ['authorization: bearer ' . $authorization, 'apns-topic: ' . $push['topic'], 'apns-push-type: alert', 'apns-collapse-id: ' . $item['code'], 'apns-expiration: ' . (time() + 3 * DAY)],
+			CURLOPT_POSTFIELDS => json_encode(['aps' => ['alert' => ['title' => $item['title'], 'body' => $item['text']], 'sound' => 'default', 'thread-id' => $item['code']], 'code' => $item['code']], JSON_UNESCAPED_UNICODE)
+		]);
+		$answer = curl_exec($request);
+		$status = (int)curl_getinfo($request, CURLINFO_RESPONSE_CODE);
+
+		if ($status === 410 || ($status === 400 && strpos((string)$answer, 'BadDeviceToken') !== false)) {
+			// The app was removed from the device
+			@unlink($item['path']);
+		} elseif ($status !== 200) {
+			error_log("OpenCiv1: push notification: $status " . ($answer === false ? curl_error($request) : $answer));
+		}
+	}
+}
+
 function remove_player(Game $game, int $index): void
 {
 	if ($game->state['players'][$index]['left']) {
 		return;
 	}
 
+	$waiting = $index === $game->actor();
 	$game->state['players'][$index]['left'] = true;
 	$others = array_filter($game->state['players'], function ($player) { return !$player['left']; });
 
@@ -811,6 +1018,10 @@ function remove_player(Game $game, int $index): void
 	}
 
 	$game->save();
+
+	if ($waiting) {
+		push_turn($game, $index);
+	}
 }
 
 ini_set('display_errors', '0');
@@ -826,6 +1037,13 @@ try {
 			'<body style="font:18px system-ui;background:#0e0e12;color:#ddd;text-align:center;padding-top:20vh"><h1>OpenCiv1</h1><p>The game server is running. Join a game with its code in the app.</p>';
 	} else {
 		handle($action);
+
+		try {
+			send_pushes();
+		} catch (Throwable $e) {
+			// The answer is already complete
+			error_log('OpenCiv1: ' . $e->getMessage());
+		}
 	}
 } catch (ApiError $e) {
 	send_json(['error' => $e->type, 'message' => $e->getMessage()], $e->getCode());

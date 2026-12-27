@@ -1770,14 +1770,14 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
-		/// The house rule of a peaceful start: no attacks on units and cities of other civilizations
+		/// The house rules of a peaceful start and of teams: no attacks on units and cities of other civilizations
 		/// </summary>
 		private bool IsStoppedByPeace(Unit unit, int playerID, int otherPlayerID, bool isCity)
 		{
 			GameData data = this.parent.GameData;
 
 			// Trade and embassies are still possible
-			if (!this.parent.Rules.IsPeace(data.TurnCount, playerID, otherPlayerID) || (isCity && unit.UnitType is (UnitTypeEnum.Caravan or UnitTypeEnum.Diplomat)))
+			if (!this.parent.IsAttackForbidden(playerID, otherPlayerID) || (isCity && unit.UnitType is (UnitTypeEnum.Caravan or UnitTypeEnum.Diplomat)))
 				return false;
 
 			unit.GoToDestination = OpenCiv1Game.InvalidPosition;
@@ -1786,7 +1786,8 @@ namespace OpenCiv1
 			{
 				int turns = this.parent.Rules.GetPeaceTurnsLeft(data.TurnCount);
 
-				this.parent.MenuBoxDialog.ShowDialog($"Peace is a rule of this game.\nYou can attack in {turns} turn{((turns != 1) ? "s" : "")}.\n", 80, 80);
+				this.parent.MenuBoxDialog.ShowDialog((this.parent.Multiplayer?.IsAlly(playerID, otherPlayerID) ?? false) ?
+					$"The {data.Players[otherPlayerID].Nation} are our allies.\nWe can't attack them.\n" : $"Peace is a rule of this game.\nYou can attack in {turns} turn{((turns != 1) ? "s" : "")}.\n", 80, 80);
 			}
 			else
 			{

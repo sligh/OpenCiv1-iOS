@@ -1,5 +1,6 @@
 using BackgroundTasks;
 using Foundation;
+using OpenCiv1.Enhancements;
 using OpenCiv1.Multiplayer;
 using UserNotifications;
 
@@ -40,6 +41,8 @@ namespace OpenCiv1.UI
 		/// </summary>
 		public static void Schedule()
 		{
+			UpdateReminders();
+
 			if (!registered || !MultiplayerEntry.List().Any(entry => entry.IsOnline && !entry.Gone && entry.State is not { Finished: true }))
 				return;
 
@@ -51,6 +54,37 @@ namespace OpenCiv1.UI
 				Console.WriteLine($"Background check: {error?.LocalizedDescription}");
 			}
 #pragma warning restore CA1422
+		}
+
+		/// <summary>
+		/// The device itself reminds of the turns that are known now, so it works without a connection
+		/// </summary>
+		private static void UpdateReminders()
+		{
+			try
+			{
+				foreach (MultiplayerEntry entry in MultiplayerEntry.List().Where(entry => entry.IsOnline))
+				{
+					string identifier = $"{entry.Code}-reminder";
+
+					if (EnhancementSettings.IsOn(Enhancement.Reminders) && TurnReminder.Create(entry, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) is TurnReminder reminder)
+					{
+						UNMutableNotificationContent content = new() { Title = entry.Name, Body = reminder.Text, Sound = UNNotificationSound.Default };
+
+						// The same identifier replaces the old one
+						UNUserNotificationCenter.Current.AddNotificationRequest(UNNotificationRequest.FromIdentifier(identifier, content,
+							UNTimeIntervalNotificationTrigger.CreateTrigger(reminder.Seconds, false)), null);
+					}
+					else
+					{
+						UNUserNotificationCenter.Current.RemovePendingNotificationRequests(new[] { identifier });
+					}
+				}
+			}
+			catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+			{
+				Console.WriteLine($"Reminders: {e.Message}");
+			}
 		}
 
 		private static async Task CheckAsync(BGTask task)
@@ -84,6 +118,8 @@ namespace OpenCiv1.UI
 					await UNUserNotificationCenter.Current.AddNotificationRequestAsync(UNNotificationRequest.FromIdentifier(entry.Code, content, null));
 				}
 
+				// Also for the turns that have just arrived
+				UpdateReminders();
 				Complete(true);
 			}
 			catch (Exception e)

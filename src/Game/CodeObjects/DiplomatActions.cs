@@ -66,7 +66,7 @@ namespace OpenCiv1
 						this.parent.Var_b276_MenuBoxDisabledOptions |= 0x20;
 					}
 
-					if (this.parent.Rules.IsPeace(this.parent.GameData.TurnCount, diplomatPlayerID, cityPlayerID))
+					if (this.parent.IsAttackForbidden(diplomatPlayerID, cityPlayerID))
 					{
 						// Only the embassy, a look at the city and the meeting
 						this.parent.Var_b276_MenuBoxDisabledOptions |= 0x1c;
@@ -83,7 +83,7 @@ namespace OpenCiv1
 					selectedAction = 2; // + this.oParent.CAPI.RNG.Next(2);
 
 					if (barbariansInvolved || this.parent.GameData.Players[diplomatPlayerID].Diplomacy[cityPlayerID].HasFlag(DiplomacyFlagsEnum.Peace) ||
-						this.parent.Rules.IsPeace(this.parent.GameData.TurnCount, diplomatPlayerID, cityPlayerID))
+						this.parent.IsAttackForbidden(diplomatPlayerID, cityPlayerID))
 					{
 						// Instruction address 0x0000:0x0141, size: 5
 						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);

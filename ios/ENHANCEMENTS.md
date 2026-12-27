@@ -14,6 +14,7 @@ Everything that isn't a part of the original game has a switch on the page *Enha
 | Vibration | After battles and captured cities of the player, only on the iPhone |
 | Campaign and weekly challenge | The eight scenarios one after the other, each with a goal in a limited time and three medals. A medal opens the next one, and the scenarios can still be played freely. The challenge of the week follows from the date alone: the same scenario, nation and difficulty for everybody, so points can be compared without a server. The goal is stored with the game, and the button 'Goal' shows how far it is |
 | Film of a game | The records which the original keeps for its replay become a film of the map: territories, cities, wars and wonders, with a slider and as an animated GIF to share. Saved games only show what the player knows. When a game ends, a film of the whole world is kept with the statistics |
+| Reminder of your turn | When an online game waits a day for the player, or before the time limit of the game is over, the device shows a notification |
 | Statistics of all games | Every game the player finishes alone, with its result, rating, cities, wonders and advances, in `Documents/Statistics.json` |
 
 ## Backup
@@ -30,8 +31,16 @@ These change the rules, so they are chosen before a game starts, on the same pag
 | End of the game | After 50 to 400 turns. With several people the strongest civilization wins, alone the score counts and you can play on |
 | Peaceful start | No attacks between civilizations for 20 to 100 turns, also no theft, sabotage or revolts, and no barbarian landings. Barbarians from villages can still attack |
 | Computer players | 'Stronger' ones keep defenders where enemies are near, gather an army in a port, sail with full ships and attack a city together. They know nothing more and get nothing for free. `tests/README.md` has the results against the original ones |
+| Teams | Only with several people: all of them together against the computer, or two teams in the order of the players. Allies can't attack each other, begin with peace and embassies, learn at the beginning of each turn what the others see, and win together. If somebody leaves, the computer leads an ally |
 
-The rules, the build queues and the automatic settlers are written after the end of the original saved game (`SaveExtension`), where the original doesn't read any more. Without them the file is the same as before. A multiplayer game with house rules has another file ID, so older versions of the app refuse it instead of playing without the rules.
+The rules, the build queues and the automatic settlers are written after the end of the original saved game (`SaveExtension`), where the original doesn't read any more. Without them the file is the same as before. A multiplayer game with house rules or teams has another file ID, so older versions of the app refuse it instead of playing without the rules.
+
+## Online games
+
+These need the current version of the server (`server/README.md`). With an older one the app doesn't show them.
+
+- Time for a turn: from one day to one week, chosen for a new game. When it is over, nothing happens by itself, but each of the others can let the computer play that one turn. It builds and defends, but attacks nobody, and doesn't change taxes or the government. The player who was late continues with the next turn.
+- Watching: the player who created the game makes a longer code for people who only watch. They choose whose eyes they see the world with, and get the moves live and the new world after each turn. The server only lets them read. The code can be removed at any time.
 
 ## Rules for new ones
 
@@ -60,5 +69,5 @@ The rules, the build queues and the automatic settlers are written after the end
 
 ## Next
 
-1. Multiplayer: immediate notifications, reminders, teams, spectators
+1. Immediate notifications for online games
 2. VoiceOver

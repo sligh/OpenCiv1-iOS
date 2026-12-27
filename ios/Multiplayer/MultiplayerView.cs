@@ -377,7 +377,7 @@ namespace OpenCiv1.UI
 			if (state.Finished)
 				return $"Finished: {state.Result.Replace('\n', ' ')}";
 
-			string status = entry.HasOutbox ? "Your turn is not sent yet" : state.YourTurn ? "Your turn" : $"Waiting for {state.Actor?.Name}";
+			string status = entry.IsWatching ? $"Watching, turn of {state.Actor?.Name}" : entry.HasOutbox ? "Your turn is not sent yet" : state.CanSkip ? $"{state.Actor?.Name} takes too long" : state.YourTurn ? "Your turn" : $"Waiting for {state.Actor?.Name}";
 
 			return $"{status}, {DescribeTurn(state.Turn, state.Year)}";
 		}
@@ -404,6 +404,10 @@ namespace OpenCiv1.UI
 		private string setupPassword = "";
 		private MapChoice map = randomMap;
 		private bool nationsChosen = false;
+		// What the server can do, null as long as it isn't known
+		private IReadOnlyList<string>? serverFeatures = null;
+		private StackPanel turnTimePanel = new();
+		private static readonly (int, string)[] turnTimes = { (0, "No limit"), (24, "1 day"), (48, "2 days"), (72, "3 days"), (168, "1 week") };
 
 		private static int GetPlayerID(int nationalityID) => nationalityID & 7;
 
@@ -423,6 +427,41 @@ namespace OpenCiv1.UI
 
 			this.showPage = ShowSetupPage;
 			ShowSetupPage();
+
+			if (online && this.serverFeatures == null)
+			{
+				LoadFeatures();
+			}
+		}
+
+		private void FillTurnTime()
+		{
+			this.turnTimePanel.Children.Clear();
+
+			if (this.setupOnline && (this.serverFeatures?.Contains("limit") ?? false))
+			{
+				this.turnTimePanel.Children.Add(EditorUi.Select("Time for a turn", turnTimes, this.setup.TurnHours, value => { this.setup.TurnHours = value; FillTurnTime(); }));
+
+				if (this.setup.TurnHours > 0)
+				{
+					this.turnTimePanel.Children.Add(EditorUi.Text("When somebody takes longer, the others can let the computer play that turn. It only builds and defends, and the player continues with the next turn."));
+				}
+			}
+		}
+
+		private async void LoadFeatures()
+		{
+			try
+			{
+				this.serverFeatures = await new OnlineClient(ServerAddress).GetFeaturesAsync();
+
+				// The player may be typing, so the rest of the page stays as it is
+				FillTurnTime();
+			}
+			catch (OnlineException e)
+			{
+				Console.WriteLine($"Features of the server: {e.Message}");
+			}
 		}
 
 		/// <summary>
@@ -532,7 +571,7 @@ namespace OpenCiv1.UI
 			for (int i = 0; i < setup.Players.Count; i++)
 			{
 				MultiplayerPlayerSetup player = setup.Players[i];
-				string label = this.setupOnline ? "Your name" : $"Player {i + 1}";
+				string label = this.setupOnline ? "Your name" : $"Player {i + 1}" + ((setup.Rules.Teams == TeamRule.TwoTeams) ? $", team {setup.Rules.GetTeam(i)}" : "");
 
 				Grid row = new() { ColumnDefinitions = new ColumnDefinitions("3*,2*,Auto") };
 				Control name = EditorUi.LiveTextInput(label, player.Name, MultiplayerGame.MaximumNameLength, value => player.Name = value);
@@ -585,8 +624,11 @@ namespace OpenCiv1.UI
 				controls.Add(EditorUi.Select("Civilizations", Enumerable.Range(minimum, 8 - minimum).Select(count => (count, count.ToString())).ToList(), setup.CivilizationCount, value => setup.CivilizationCount = value));
 			}
 
+			this.turnTimePanel = new() { Spacing = 6 };
+			FillTurnTime();
+			controls.Add(this.turnTimePanel);
 			controls.Add(EditorUi.Heading("House rules"));
-			controls.AddRange(RulesControls.Create(setup.Rules, ShowSetupPage));
+			controls.AddRange(RulesControls.Create(setup.Rules, ShowSetupPage, true));
 			controls.Add(EditorUi.Text(this.setupOnline ?
 				"The computer plays the civilizations nobody has joined. You start the game when everybody is there." :
 				"The computer plays the civilizations without a person."));
@@ -678,8 +720,8 @@ namespace OpenCiv1.UI
 
 			List<Control> controls = new()
 			{
-				EditorUi.Text("Ask the player who created the game for the code and the password."),
-				EditorUi.LiveTextInput("Code", this.joinCode, 12, value => { this.joinCode = value.ToUpperInvariant(); this.joinState = null; }, LookUpCode),
+				EditorUi.Text("Ask the player who created the game for the code and the password. A code for watching is longer and needs no password."),
+				EditorUi.LiveTextInput("Code", this.joinCode, 20, value => { this.joinCode = value.ToUpperInvariant(); this.joinState = null; }, LookUpCode),
 				EditorUi.LiveTextInput("Password", this.joinPassword, OnlineClient.MaximumPasswordLength, value => { this.joinPassword = value; this.joinState = null; }, LookUpCode)
 			};
 
@@ -729,6 +771,13 @@ namespace OpenCiv1.UI
 				return;
 
 			this.joinState = null;
+
+			if (OnlineClient.SplitWatchCode(this.joinCode, out _, out _))
+			{
+				Work("Looking for the game", async () => ShowGame(await MultiplayerEntry.WatchAsync(ServerAddress, this.joinCode)));
+				return;
+			}
+
 			Work("Looking for the game", async () =>
 			{
 				this.joinState = await new OnlineClient(ServerAddress).LookAsync(this.joinCode, this.joinPassword);
@@ -776,7 +825,7 @@ namespace OpenCiv1.UI
 		{
 			OnlineState state = entry.State!;
 			int unread = entry.UnreadMessages.Count();
-			string shown = $"{state.Revision} {entry.HasGame} {entry.HasLook} {entry.HasOutbox} {this.connectionError} {state.CanReplace} {state.Chat != null} {unread} {string.Join("|", state.Players.Select(player => OnlineTurn.DescribePresence(player, state.Now)))}";
+			string shown = $"{state.Revision} {entry.HasGame} {entry.HasLook} {entry.HasOutbox} {this.connectionError} {state.CanReplace} {state.CanSkip} {state.TimeLeft / 3600} {state.Chat != null} {unread} {string.Join("|", state.Players.Select(player => OnlineTurn.DescribePresence(player, state.Now)))}";
 
 			if (this.shownState == shown)
 				return;
@@ -796,6 +845,11 @@ namespace OpenCiv1.UI
 			{
 				controls.Add(EditorUi.Heading(state.InLobby ? "The new world is being sent" : "Your turn is being sent"));
 				controls.Add(EditorUi.Text("It's safe on this device, and sent as soon as the server can be reached."));
+			}
+			else if (state.InLobby && entry.IsWatching)
+			{
+				controls.Add(EditorUi.Heading("The game hasn't started yet"));
+				controls.Add(EditorUi.Text("You can watch as soon as it starts."));
 			}
 			else if (state.InLobby)
 			{
@@ -824,6 +878,21 @@ namespace OpenCiv1.UI
 				controls.Add(EditorUi.Text(state.Result));
 				controls.Add(EditorUi.Button("Show the result", () => PlayTurn(entry), EditorUi.AccentBrush));
 			}
+			else if (entry.IsWatching)
+			{
+				OnlinePlayer[] people = state.Players.Where(player => !player.Left).ToArray();
+
+				controls.Add(EditorUi.Heading("You are watching"));
+				controls.Add(EditorUi.Text($"{state.Actor?.Name} has the turn. You see the world with the eyes of one player, and can't change anything."));
+
+				if (people.All(player => player.Id != entry.PlayerID))
+				{
+					entry.PlayerID = people.FirstOrDefault()?.Id ?? entry.PlayerID;
+				}
+
+				controls.Add(EditorUi.Select("Watch", people.Select(player => (player.Id, player.Name)).ToList(), entry.PlayerID, value => { entry.PlayerID = value; entry.SaveEntry(); }));
+				controls.Add(EditorUi.Button("Open the game", () => Look(entry), EditorUi.AccentBrush));
+			}
 			else if (state.You == null || state.You.Left)
 			{
 				controls.Add(EditorUi.Heading("The computer plays for you"));
@@ -842,6 +911,12 @@ namespace OpenCiv1.UI
 
 				controls.Add(EditorUi.Button("Open the game", () => Look(entry), EditorUi.AccentBrush));
 				controls.Add(EditorUi.Text("Look around in your world, and begin your turn there as soon as it arrives."));
+
+				if (state.CanSkip)
+				{
+					controls.Add(EditorUi.Text($"{state.Actor?.Name} has taken longer than {DescribeHours(state.Limit)}. The computer can play this turn, so the game goes on. {state.Actor?.Name} stays in the game."));
+					controls.Add(EditorUi.Button("Let the computer play this turn", () => ConfirmSkip(entry)));
+				}
 			}
 
 			if (state.Chat != null && (state.Others.Any() || entry.Chat.Messages.Count > 0))
@@ -865,7 +940,7 @@ namespace OpenCiv1.UI
 
 			foreach (OnlinePlayer player in state.Players.OrderBy(player => player.Id))
 			{
-				string details = string.Join(", ", new[] { player.You ? "you" : "", player.Host ? "created the game" : "", player.Left ? "replaced by the computer" : "", player.Actor ? "has the turn" : "", player.You ? "" : OnlineTurn.DescribePresence(player, state.Now).Replace(player.Name + " ", "") }.Where(text => text.Length > 0));
+				string details = string.Join(", ", new[] { player.You ? "you" : "", (state.Rules.Teams == TeamRule.TwoTeams) ? $"team {state.Rules.GetTeam(state.Players.IndexOf(player))}" : "", player.Host ? "created the game" : "", player.Left ? "replaced by the computer" : "", player.Actor ? "has the turn" : "", player.You ? "" : OnlineTurn.DescribePresence(player, state.Now).Replace(player.Name + " ", "") }.Where(text => text.Length > 0));
 				DockPanel row = new() { MinHeight = 44 };
 
 				if (state.CanReplace && !player.You && !player.Left)
@@ -885,6 +960,27 @@ namespace OpenCiv1.UI
 			if (!state.Rules.IsOriginal())
 			{
 				controls.Add(EditorUi.Text(RulesControls.Describe(state.Rules)));
+			}
+
+			if (state.Limit > 0)
+			{
+				controls.Add(EditorUi.Text($"Time for a turn: {DescribeHours(state.Limit)}." + (!state.Playing || state.Overdue ? "" : $" {(state.YourTurn ? "You have" : $"{state.Actor?.Name} has")} {DescribeHours((int)(state.TimeLeft / 3600))} left.")));
+			}
+
+			if (host && state.Watch != null && !state.Finished)
+			{
+				controls.Add(EditorUi.Heading("Watching"));
+
+				if (state.Watch.Length > 0)
+				{
+					controls.Add(new SelectableTextBlock { Text = $"{FormatCode(state.Code)}-{state.Watch}", FontSize = 20, Foreground = Brushes.White, Margin = new Thickness(2) });
+					controls.Add(EditorUi.Text("With this code others can watch the game, with 'Join with a code'. They see everything the players see, so only give it to people who don't tell."));
+					controls.Add(EditorUi.Button("Stop watching", () => Work("Removing the code", () => ChangeWatchers(entry, false))));
+				}
+				else
+				{
+					controls.Add(EditorUi.Button("Let others watch", () => Work("Making a code", () => ChangeWatchers(entry, true))));
+				}
 			}
 
 			controls.Add(EditorUi.Button((state.InLobby && host) ? "Cancel this game" : (state.Playing && state.You is { Left: false }) ? "Leave the game" : "Remove from the list", () => ConfirmLeave(entry), EditorUi.DangerBrush));
@@ -919,6 +1015,24 @@ namespace OpenCiv1.UI
 					ShowError(e);
 				}
 			}));
+
+		private async Task ChangeWatchers(MultiplayerEntry entry, bool on)
+		{
+			await entry.InviteWatchersAsync(on);
+			HideDialog();
+			ShowGame(entry);
+		}
+
+		private static string DescribeHours(int hours) => (hours >= 48) ? $"{hours / 24} days{((hours % 24 > 0) ? $" and {hours % 24} hours" : "")}" : (hours == 24) ? "1 day" : (hours == 1) ? "1 hour" : (hours == 0) ? "less than an hour" : $"{hours} hours";
+
+		private void ConfirmSkip(MultiplayerEntry entry) => ShowDialog("Let the computer play?", $"It plays one turn for {entry.State!.Actor?.Name}: it builds and defends, but doesn't attack anybody.",
+			("Wait", null, () => { }), ("Play this turn", EditorUi.AccentBrush, () => Work("Loading the game", async () =>
+			{
+				MultiplayerSession session = await entry.CreateSkipSessionAsync();
+				HideDialog();
+				this.playAfterStart = true;
+				Play(session);
+			})));
 
 		private void ConfirmReplace(MultiplayerEntry entry, OnlinePlayer player) => ShowDialog($"Replace {player.Name}?", $"The computer plays for the {GetNationName(entry.State!.Map, player.Nation)} from now on. {player.Name} can't come back.",
 			("Cancel", null, () => { }), ("Replace", EditorUi.DangerBrush, () => Work("Replacing the player", async () => { await entry.ReplaceAsync(player.Id); this.nextPoll = DateTime.MinValue; })));

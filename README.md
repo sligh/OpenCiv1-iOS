@@ -17,7 +17,8 @@ A touch version of [OpenCivOne](https://codeberg.org/rhorvat/OpenCivOne), the op
 - A campaign with medals through the scenarios, and a challenge every week that's the same for everybody
 - A film of each game on the map, to watch or to share as a GIF
 - Automatic backup of everything you have made to a folder you choose, for example in iCloud Drive
-- House rules for new games: no nuclear weapons, a turn limit, a peaceful start, stronger computer players who defend threatened cities and attack over the sea
+- House rules for new games: no nuclear weapons, a turn limit, a peaceful start, stronger computer players who defend threatened cities and attack over the sea, teams who win together
+- In online games: a time limit for turns, reminders, and a code for people who only watch
 - Saved games that also work in the original game and in the desktop version
 
 ## How close is it to the original?

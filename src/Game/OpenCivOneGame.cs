@@ -206,6 +206,10 @@ namespace OpenCiv1
 		/// </summary>
 		public GameRules Rules = new();
 
+		/// <summary>The house rules of a peaceful start and of teams. The computer also starts no fights for somebody who is only late</summary>
+		public bool IsAttackForbidden(int playerID, int otherPlayerID) => this.Rules.IsPeace(this.GameData.TurnCount, playerID, otherPlayerID) ||
+			(this.Multiplayer != null && (this.Multiplayer.IsAlly(playerID, otherPlayerID) || (playerID != otherPlayerID && otherPlayerID > 0 && this.Multiplayer.IsSkipping(playerID))));
+
 		/// <summary>
 		/// For a game that starts from the beginning
 		/// </summary>

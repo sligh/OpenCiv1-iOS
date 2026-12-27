@@ -296,7 +296,7 @@ namespace OpenCiv1.Multiplayer
 			}
 
 			int index = Select("Send an offer to...", others.Select(id =>
-				$"{DescribePlayer(id)}, {(this.Players[playerID].Diplomacy[id].HasFlag(DiplomacyFlagsEnum.Peace) ? "peace" : "war")}").ToList());
+				$"{DescribePlayer(id)}, {(this.Players[playerID].Diplomacy[id].HasFlag(DiplomacyFlagsEnum.Peace) ? (IsAlly(playerID, id) ? "ally" : "peace") : "war")}").ToList());
 
 			if (index != -1)
 			{

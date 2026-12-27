@@ -254,10 +254,10 @@ namespace OpenCiv1.Tests
 
 			foreach (string name in Scenario.All.Select(scenario => scenario.MapName).Append(new string('x', 60)).Append("My map [N]"))
 			{
-				GameRules rules = new() { NoNuclearWeapons = true, TurnLimit = 1000, PeaceTurns = 1000, SmartOpponents = true };
+				GameRules rules = new() { NoNuclearWeapons = true, TurnLimit = 1000, PeaceTurns = 1000, SmartOpponents = true, Teams = TeamRule.TwoTeams };
 				string text = rules.AddTo(name);
 				(string mapName, GameRules result) = GameRules.Split(text);
-				Expect(text.Length <= 60 && name.StartsWith(mapName) && (name.Length > 45 || mapName == name) && result.NoNuclearWeapons && result.SmartOpponents && result.TurnLimit == 1000 && result.PeaceTurns == 1000, $"'{text}' is wrong");
+				Expect(text.Length <= 60 && name.StartsWith(mapName) && (name.Length > 43 || mapName == name) && result.NoNuclearWeapons && result.SmartOpponents && result.Teams == TeamRule.TwoTeams && result.TurnLimit == 1000 && result.PeaceTurns == 1000, $"'{text}' is wrong");
 			}
 
 			(_, GameRules one) = GameRules.Split(new GameRules { PeaceTurns = 20 }.AddTo("Earth"));

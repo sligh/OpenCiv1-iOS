@@ -4,6 +4,15 @@ using System.Text.RegularExpressions;
 
 namespace OpenCiv1.Enhancements
 {
+	public enum TeamRule
+	{
+		None,
+		/// <summary>All people against the computer</summary>
+		Together,
+		/// <summary>The first, third... player against the second, fourth...</summary>
+		TwoTeams
+	}
+
 	/// <summary>
 	/// Changes of the original rules. They are chosen before a game starts, stored with it, and stay the same until it ends
 	/// </summary>
@@ -21,13 +30,24 @@ namespace OpenCiv1.Enhancements
 		public int PeaceTurns { get; set; }
 		/// <summary>The computer players defend and attack better, see <see cref="Enhancements.SmartOpponents"/></summary>
 		public bool SmartOpponents { get; set; }
+		/// <summary>People who win together, only in games with several people</summary>
+		public TeamRule Teams { get; set; }
 		/// <summary>The turn the game was started in, scenarios don't start with turn 0</summary>
 		public int StartTurn { get; set; }
 
-		public bool IsOriginal() => !this.NoNuclearWeapons && this.TurnLimit == 0 && this.PeaceTurns == 0 && !this.SmartOpponents;
+		public bool IsOriginal() => !this.NoNuclearWeapons && this.TurnLimit == 0 && this.PeaceTurns == 0 && !this.SmartOpponents && this.Teams == TeamRule.None;
 
 		public GameRules StartAt(int turn) => IsOriginal() ? new() :
-			new() { NoNuclearWeapons = this.NoNuclearWeapons, TurnLimit = this.TurnLimit, PeaceTurns = this.PeaceTurns, SmartOpponents = this.SmartOpponents, StartTurn = turn };
+			new() { NoNuclearWeapons = this.NoNuclearWeapons, TurnLimit = this.TurnLimit, PeaceTurns = this.PeaceTurns, SmartOpponents = this.SmartOpponents, Teams = this.Teams, StartTurn = turn };
+
+		/// <param name="index">The position in the list of people, or -1 for the computer</param>
+		/// <returns>1 or 2, or 0 without a team</returns>
+		public int GetTeam(int index) => (index < 0) ? 0 : this.Teams switch
+		{
+			TeamRule.Together => 1,
+			TeamRule.TwoTeams => 1 + (index % 2),
+			_ => 0
+		};
 
 		/// <summary>The first turn that isn't played any more, or -1</summary>
 		public int GetEndTurn() => (this.TurnLimit > 0) ? this.StartTurn + this.TurnLimit : -1;
@@ -45,10 +65,12 @@ namespace OpenCiv1.Enhancements
 			if (this.TurnLimit > 0) yield return $"{this.TurnLimit} turns";
 			if (this.PeaceTurns > 0) yield return $"peace for {this.PeaceTurns} turns";
 			if (this.SmartOpponents) yield return "stronger computer players";
+			if (this.Teams == TeamRule.Together) yield return "the people play together against the computer";
+			if (this.Teams == TeamRule.TwoTeams) yield return "two teams";
 		}
 
 		#region Online games
-		private static readonly Regex nameSuffix = new(@"^(.*) \[(N)?(?:T([0-9]{1,4}))?(?:P([0-9]{1,4}))?(S)?\]$", RegexOptions.CultureInvariant);
+		private static readonly Regex nameSuffix = new(@"^(.*) \[(N)?(?:T([0-9]{1,4}))?(?:P([0-9]{1,4}))?(S)?(?:G([12]))?\]$", RegexOptions.CultureInvariant);
 
 		/// <summary>The server only takes this many characters</summary>
 		private const int MaximumNameLength = 60;
@@ -61,7 +83,7 @@ namespace OpenCiv1.Enhancements
 			if (IsOriginal())
 				return mapName;
 
-			string suffix = $" [{(this.NoNuclearWeapons ? "N" : "")}{(this.TurnLimit > 0 ? $"T{this.TurnLimit}" : "")}{(this.PeaceTurns > 0 ? $"P{this.PeaceTurns}" : "")}{(this.SmartOpponents ? "S" : "")}]";
+			string suffix = $" [{(this.NoNuclearWeapons ? "N" : "")}{(this.TurnLimit > 0 ? $"T{this.TurnLimit}" : "")}{(this.PeaceTurns > 0 ? $"P{this.PeaceTurns}" : "")}{(this.SmartOpponents ? "S" : "")}{(this.Teams != TeamRule.None ? $"G{(int)this.Teams}" : "")}]";
 
 			return mapName.Substring(0, Math.Min(mapName.Length, MaximumNameLength - suffix.Length)) + suffix;
 		}
@@ -71,7 +93,7 @@ namespace OpenCiv1.Enhancements
 			Match match = nameSuffix.Match(text);
 
 			// A map of a player could be called 'Island []'
-			if (!match.Success || (!match.Groups[2].Success && !match.Groups[3].Success && !match.Groups[4].Success && !match.Groups[5].Success))
+			if (!match.Success || (!match.Groups[2].Success && !match.Groups[3].Success && !match.Groups[4].Success && !match.Groups[5].Success && !match.Groups[6].Success))
 				return (text, new());
 
 			return (match.Groups[1].Value, new GameRules
@@ -79,7 +101,8 @@ namespace OpenCiv1.Enhancements
 				NoNuclearWeapons = match.Groups[2].Success,
 				TurnLimit = match.Groups[3].Success ? int.Parse(match.Groups[3].Value) : 0,
 				PeaceTurns = match.Groups[4].Success ? int.Parse(match.Groups[4].Value) : 0,
-				SmartOpponents = match.Groups[5].Success
+				SmartOpponents = match.Groups[5].Success,
+				Teams = match.Groups[6].Success ? (TeamRule)int.Parse(match.Groups[6].Value) : TeamRule.None
 			});
 		}
 		#endregion
@@ -89,7 +112,7 @@ namespace OpenCiv1.Enhancements
 		/// </summary>
 		public void Validate()
 		{
-			if (this.TurnLimit is < 0 or > MaximumTurns || this.PeaceTurns is < 0 or > MaximumTurns || this.StartTurn is < 0 or > short.MaxValue)
+			if (this.TurnLimit is < 0 or > MaximumTurns || this.PeaceTurns is < 0 or > MaximumTurns || this.StartTurn is < 0 or > short.MaxValue || !Enum.IsDefined(this.Teams))
 				throw new InvalidDataException("The rules of the game are damaged.");
 		}
 

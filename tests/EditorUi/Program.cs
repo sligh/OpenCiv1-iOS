@@ -99,6 +99,7 @@ namespace OpenCiv1.Tests
 				Run("multiplayer scenario", TestMultiplayerScenario);
 				Run("no server", TestNoServer);
 				Run("online game", TestOnline);
+				Run("time limit and watching", TestLimitAndWatching);
 				Run("watching a turn", TestOnlineTurn);
 			}
 			finally
@@ -1638,6 +1639,96 @@ namespace OpenCiv1.Tests
 			Expect(slot == save.Slot, "The saved game wasn't started");
 			Click("‹ Start");
 			Expect(closed, "Not closed");
+		}
+
+		private static void TestLimitAndWatching()
+		{
+			using TestServer server = new();
+			Directory.CreateDirectory(MultiplayerEntry.MainFolder);
+			File.WriteAllText(Path.Combine(MultiplayerEntry.MainFolder, "server.txt"), server.Address);
+
+			MultiplayerView multiplayer = ShowMultiplayer();
+			Click("Online");
+			Wait(() => Find<ComboBox>("Time for a turn") != null, "There is no time limit");
+			Type("Name of the game", "Fast");
+			Type("Password", "tiger");
+			Choose("Your name nation", "Zulus");
+			Choose("Time for a turn", "1 day");
+			Choose("Teams", "Two teams");
+			Find<ComboBox>("Teams")!.BringIntoView();
+			Picture("teams and limit");
+			Click("Create the game");
+			Wait(() => HasText("Code for the other players"), "The game was not created");
+			Expect(HasText("Time for a turn: 1 day.") && HasText("team 1") && HasText("two teams"), "The lobby doesn't show the rules");
+
+			MultiplayerEntry entry = MultiplayerEntry.List().Single(entry => entry.Name == "Fast");
+			OnlineClient client = new(server.Address);
+			(_, string key) = client.JoinAsync(entry.Code, "Ben", 1, "tiger").Result;
+			Wait(() => HasText("team 2"), "The team of the other one isn't shown");
+			Click("Let others watch");
+			Wait(() => Find<Button>("Stop watching") != null, "There is no code for watching");
+			string code = $"{entry.Code}-{client.GetStateAsync(entry.Code, entry.Key).Result.Watch}";
+			Expect(window.GetVisualDescendants().OfType<SelectableTextBlock>().Any(block => block.Text == code), "The code isn't shown");
+			Picture("online watch code");
+
+			// The other one has the first turn and doesn't play
+			Click("Start the game");
+			Click("Start");
+			Play();
+			session = null;
+			multiplayer.Open();
+			Wait(() => session is { LookOnly: true }, "The game doesn't open");
+			session = null;
+			multiplayer.Open();
+			Wait(() => HasText("Waiting for Ben"), "It isn't the turn of Ben");
+			Expect((HasText("Ben has 23 hours left") || HasText("Ben has 1 day left")) && Find<Button>("Let the computer play this turn") == null, "Ben still has time");
+			server.PassTime(entry.Code, 25);
+			Wait(() => Find<Button>("Let the computer play this turn") != null, "The turn can't be skipped");
+			Picture("online too late");
+			Click("Let the computer play this turn");
+			Click("Play this turn");
+			Wait(() => session is { SkippedPlayer: 1 }, "The computer doesn't play");
+			Play();
+			session = null;
+			multiplayer.Open();
+			Wait(() => session is { LookOnly: false }, "The own turn doesn't start");
+			session = null;
+
+			// Watching on another device
+			multiplayer = ShowMultiplayer();
+			Click("Join with a code");
+			Type("Code", code.ToLowerInvariant());
+			Wait(() => HasText("You are watching"), "Can't watch");
+			Choose("Watch", "Ben");
+			Picture("online watching");
+			Click("Open the game");
+			Wait(() => session is { LookOnly: true, StayOpen: true } && session.LocalPlayers!.Single() == 1, "The game doesn't open");
+			MultiplayerSession watching = session!;
+			session = null;
+			OnlineTurn turn = new(watching, () => true);
+			onlineTurns.Add(turn);
+			Wait(() => turn.Text.StartsWith("Watching Ben") && turn.Text.Contains("'s turn, turn 1"), $"Wrong text {turn.Text}");
+
+			// The next world comes after the last moves of the old one
+			MultiplayerMove move = new() { PlayerID = 2, UnitType = UnitTypeEnum.Militia, From = new GPoint(10, 11), To = new GPoint(11, 11) };
+			int version = client.GetStateAsync(entry.Code, entry.Key).Result.Version;
+			client.SendMovesAsync(entry.Code, entry.Key, version, LiveMoves.Write(new[] { (1, move) })).Wait();
+			byte[] file = client.GetFileAsync(entry.Code, entry.Key, version).Result;
+			client.SendTurnAsync(entry.Code, entry.Key, version, "next", file).Wait();
+			Wait(() => watching.IncomingMoves.Count == 1, "The move doesn't arrive");
+			Thread.Sleep(300);
+			Update();
+			Expect(watching.Next == null, "The new world is too early");
+			watching.IncomingMoves.Clear();
+			turn.Resume();
+			Wait(() => watching.Next is { LookOnly: true }, "The new world doesn't arrive");
+			turn.Suspend();
+			onlineTurns.Clear();
+
+			foreach (MultiplayerEntry item in MultiplayerEntry.List().Where(item => item.Code == entry.Code))
+			{
+				item.Delete();
+			}
 		}
 
 		private static void TestOnline()

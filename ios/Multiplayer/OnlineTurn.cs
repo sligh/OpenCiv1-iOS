@@ -34,6 +34,8 @@ namespace OpenCiv1.UI
 		private int lastRevision = -1;
 		private string error = "";
 		private MultiplayerSession? next = null;
+		// The world on the screen of somebody who watches
+		private int watchedVersion = 0;
 
 		// The version whose moves are received, and how much of them
 		private int liveVersion = 0;
@@ -48,6 +50,7 @@ namespace OpenCiv1.UI
 			this.session = session;
 			this.entry = session.Entry!;
 			this.isWaiting = isWaiting;
+			this.watchedVersion = this.entry.State?.Version ?? 0;
 			this.timer.Tick += (_, _) => Tick();
 			this.timer.Start();
 		}
@@ -170,11 +173,11 @@ namespace OpenCiv1.UI
 		{
 			if (this.liveVersion == 0)
 			{
-				this.liveVersion = state.Version;
+				this.liveVersion = this.entry.IsWatching ? this.watchedVersion : state.Version;
 				this.liveLength = 0;
 			}
 
-			while (this.liveVersion <= state.Version)
+			while (this.liveVersion <= (this.entry.IsWatching ? this.watchedVersion : state.Version))
 			{
 				bool complete = this.liveVersion < state.Version;
 
@@ -239,6 +242,14 @@ namespace OpenCiv1.UI
 					}
 				}
 
+				// Somebody who watches gets each new world without asking, after the last moves of the old one
+				if (this.entry.IsWatching && waiting && this.isWaiting() && !state.Finished && this.session.Next == null && state.Version != this.watchedVersion && this.session.IncomingMoves.IsEmpty)
+				{
+					this.session.Next = await this.entry.CreateLookSessionAsync();
+					this.watchedVersion = this.liveVersion = state.Version;
+					this.liveLength = 0;
+				}
+
 				// The engine still has the old turn until it waits
 				if (waiting && this.isWaiting() && this.next == null && this.session.Next == null && !this.entry.HasOutbox && (state.YourTurn || state.Finished))
 				{
@@ -301,6 +312,9 @@ namespace OpenCiv1.UI
 
 			if (state.Finished)
 				return "The game is finished";
+
+			if (this.entry.IsWatching)
+				return $"Watching {state.Players.Find(player => player.Id == this.entry.PlayerID)?.Name} · {state.Actor?.Name}'s turn, {turn}";
 
 			if (state.You is not { Left: false })
 				return "The computer plays for you now";

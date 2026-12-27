@@ -67,10 +67,14 @@ namespace OpenCiv1.Tests
 					Run("elimination and victory", TestElimination);
 					Run("games on this device", TestLocalEntry);
 					Run("house rules", TestHouseRules);
+					Run("teams", TestTeams);
 					Run("moves of the others", TestMoves);
 					Run("staying in the game", TestStaying);
 					Run("online rules", TestOnlineRules);
 					Run("password and messages", TestMessages);
+					Run("watching", TestWatching);
+					Run("time limit", TestTimeLimit);
+					Run("skipped turn", TestSkippedTurn);
 
 					foreach (Scenario scenario in Scenario.All)
 					{
@@ -757,6 +761,266 @@ namespace OpenCiv1.Tests
 			Expect(!device.Press(keys, () => false, 40) && device.Finished, "The game doesn't end");
 			device.Stop();
 		}
+
+		/// <summary>
+		/// Also with a real server
+		/// </summary>
+		private static void TestWatching()
+		{
+			using TestServer server = new();
+			string address = Environment.GetEnvironmentVariable("SERVER") ?? server.Address;
+			OnlineClient client = new(address);
+			byte[] file = FromSavedGame(0, GetCandidates(0, 2));
+
+			if (!client.GetFeaturesAsync().Result.Contains("watch"))
+			{
+				Console.WriteLine("         the server is too old");
+				return;
+			}
+
+			(OnlineState state, string key1) = client.CreateAsync("Watch", 3, 3, "Earth", "Anna", 1, "secret").Result;
+			string code = state.Code;
+			(_, string key2) = client.JoinAsync(code, "Ben", 3, "secret").Result;
+			Expect(state is { Watch: "", Limit: 0, Overdue: false }, "Somebody can watch a new game");
+			ExpectRefused("host", () => client.InviteWatchersAsync(code, key2, true));
+			state = client.InviteWatchersAsync(code, key1, true).Result;
+			string first = state.Watch!;
+			Expect(first.Length == 8 && client.GetStateAsync(code, key2).Result.Watch == "", "Wrong code");
+			state = client.StartAsync(code, key1, state.Revision, "s1", file).Result;
+
+			// Somebody who watches can read, but not write
+			string watch = OnlineClient.WatchPrefix + first.ToLowerInvariant();
+			watch = (address == server.Address) ? OnlineClient.WatchPrefix + first : watch;
+			OnlineState watched = client.GetStateAsync(code, watch, "open").Result;
+			Expect(watched is { You: null, YourTurn: false, Chat: null, Watch: "", CanSkip: false, CanReplace: false, Version: 1 } && client.GetFileAsync(code, watch, 1).Result.SequenceEqual(file), "Nothing to see");
+			client.SendMovesAsync(code, key1, 1, new byte[] { 1, 2, 3 }).Wait();
+			Expect(client.GetMovesAsync(code, watch, 1, 1).Result.SequenceEqual(new byte[] { 2, 3 }), "No live moves");
+			ExpectRefused("key", () => client.SendTurnAsync(code, watch, 1, "s2", file));
+			ExpectRefused("key", () => client.SendTurnAsync(code, watch, 1, "s2", file, true));
+			ExpectRefused("key", () => client.SendMovesAsync(code, watch, 1, new byte[] { 1 }));
+			ExpectRefused("key", () => client.SendMessageAsync(code, watch, 0, "Hello", "m1", 0));
+			ExpectRefused("key", () => client.GetMessagesAsync(code, watch, 0));
+			ExpectRefused("key", () => client.InviteWatchersAsync(code, watch, true));
+			ExpectRefused("key", () => client.ReplaceAsync(code, watch, 3));
+			ExpectRefused("key", () => client.LeaveAsync(code, watch));
+			ExpectRefused("key", () => client.DeleteAsync(code, watch));
+
+			// The entry on the device
+			Expect(!OnlineClient.SplitWatchCode(code, out _, out _) && !OnlineClient.SplitWatchCode("AAAA-BBBB", out _, out _), "A usual code is one for watching");
+			MultiplayerEntry entry = MultiplayerEntry.WatchAsync(address, $"{code}-{first}").Result;
+			Expect(entry is { IsWatching: true, PlayerID: 1, IsOnline: true } && MultiplayerEntry.WatchAsync(address, $"{code}{first}").Result.Folder == entry.Folder, "Wrong entry");
+			Expect(TurnReminder.Create(entry, DateTimeOffset.UtcNow.ToUnixTimeSeconds()) == null && MultiplayerEntry.FindNewsAsync().Result.All(news => news.Entry.Code != code), "Somebody who watches gets notifications");
+
+			// The next world replaces the one on the screen
+			int[] humans = GetCandidates(0, 2);
+			entry.PlayerID = humans[1];
+			MultiplayerSession session = entry.CreateLookSessionAsync().Result;
+			Device device = new(session);
+			Expect(device.Press(Array.Empty<int>(), () => device.Game.OrdersUnitID == 128, 30) && device.Game.GameData.HumanPlayerID == humans[1], $"The world isn't open {device.Error}");
+			OpenCiv1Game changed = NewEngine();
+			MultiplayerState next = MultiplayerState.Load(changed, file);
+			changed.GameData.Players[humans[1]].Coins = 4321;
+			next.Info.CurrentPlayerID = 3;
+			client.SendTurnAsync(code, key1, 1, "s3", next.Save(changed)).Wait();
+			entry.RefreshAsync().Wait();
+			session.Next = entry.CreateLookSessionAsync().Result;
+			Expect(device.Press(Array.Empty<int>(), () => device.Game.GameData.Players[humans[1]].Coins == 4321 && session.Next == null, 30), $"The next world doesn't arrive {device.Error}");
+			Thread.Sleep(300);
+			Expect(device.Game.Multiplayer!.LookOnly && !device.Finished && device.Saves.Count == 0, "Somebody who watches can play");
+			device.Stop();
+
+			// Leaving doesn't change the game, and a removed code is useless
+			entry.LeaveAsync().Wait();
+			Expect(client.GetStateAsync(code, key1).Result.Players.All(player => !player.Left), "A player has left");
+			client.InviteWatchersAsync(code, key1, false).Wait();
+			ExpectRefused("key", () => client.GetStateAsync(code, watch));
+			string second = client.InviteWatchersAsync(code, key1, true).Result.Watch!;
+			Expect(second != first && client.GetStateAsync(code, OnlineClient.WatchPrefix + second).Result.Playing, "The new code doesn't work");
+			client.DeleteAsync(code, key1).Wait();
+		}
+
+		private static void TestTimeLimit()
+		{
+			using TestServer server = new();
+			string address = Environment.GetEnvironmentVariable("SERVER") ?? server.Address;
+			OnlineClient client = new(address);
+
+			if (!client.GetFeaturesAsync().Result.Contains("limit"))
+			{
+				Console.WriteLine("         the server is too old");
+				return;
+			}
+
+			byte[] file = FromSavedGame(0, GetCandidates(0, 2));
+
+			if (address != server.Address)
+			{
+				ExpectRefused("request", () => client.CreateAsync("Limit", 3, 3, "Earth", "Anna", 1, "", 1000));
+			}
+
+			(OnlineState state, string key1) = client.CreateAsync("Limit", 3, 3, "Earth", "Anna", 1, "", 24).Result;
+			(_, string key2) = client.JoinAsync(state.Code, "Ben", 3).Result;
+			state = client.StartAsync(state.Code, key1, client.GetStateAsync(state.Code, key1).Result.Revision, "s1", file).Result;
+			Expect(state is { Limit: 24, Overdue: false, CanSkip: false } && state.TimeLeft is > 86000 and <= 86400, $"Wrong limit {state.Limit}, {state.TimeLeft}");
+			ExpectRefused("turn", () => client.SendTurnAsync(state.Code, key2, 1, "s2", file, true));
+
+			if (address == server.Address)
+			{
+				server.PassTime(state.Code, 25);
+				Expect(client.GetStateAsync(state.Code, key2).Result is { Overdue: true, CanSkip: true, TimeLeft: 0 } && !client.GetStateAsync(state.Code, key1).Result.CanSkip, "The time isn't over");
+				ExpectRefused("turn", () => client.SendTurnAsync(state.Code, key2, 1, "s2", file));
+				ExpectRefused("version", () => client.SendTurnAsync(state.Code, key2, 7, "s2", file, true));
+				state = client.SendTurnAsync(state.Code, key2, 1, "s2", file, true).Result;
+				Expect(state is { Version: 2, Overdue: false }, "The turn wasn't skipped");
+			}
+
+			client.DeleteAsync(state.Code, key1).Wait();
+
+			// The reminder on the device
+			long now = 1000000;
+			OnlineState waiting = new() { Status = "playing", Time = now + 500, Received = now, TurnStarted = now + 500 - 3600, Limit = 0,
+				Players = { new() { Id = 1, Name = "Anna", You = true, Actor = true }, new() { Id = 3, Name = "Ben" } } };
+			MultiplayerEntry entry = new() { State = waiting };
+			Expect(TurnReminder.Create(entry, now) is { Seconds: 82800, Text: "Ben waits for your turn." }, "Wrong reminder");
+			waiting.Limit = 24;
+			Expect(TurnReminder.Create(entry, now + 3600) is { Seconds: 57600, Text: "Ben waits for your turn. In 6 hours the computer can play it." }, "Wrong reminder with a limit");
+			waiting.Limit = 168;
+			Expect(TurnReminder.Create(entry, now) is { Seconds: 82800 } && TurnReminder.Create(entry, now + 90000) == null, "Wrong reminder with a long limit");
+			waiting.Players[0].Actor = false;
+			Expect(TurnReminder.Create(entry, now) == null, "A reminder of the turn of somebody else");
+		}
+
+		private static void TestSkippedTurn()
+		{
+			using TestServer server = new();
+			MultiplayerSetup setup = NewSetup(1);
+			setup.TurnHours = 24;
+			MultiplayerEntry host = MultiplayerEntry.CreateOnlineAsync(server.Address, setup, "Random", "").Result;
+			MultiplayerEntry guest = MultiplayerEntry.JoinAsync(server.Address, host.Code, "Ben", 3).Result;
+			host.RefreshAsync().Wait();
+			Finish(host.CreateStartSession(), idleKeys);
+			host.RefreshAsync().Wait();
+			guest.RefreshAsync().Wait();
+			Expect(host.State!.YourTurn, "The first player doesn't begin");
+
+			ExpectRefused("turn", () => guest.CreateSkipSessionAsync());
+			server.PassTime(host.Code, 24);
+			byte[] before = new OnlineClient(server.Address).GetFileAsync(host.Code, host.Key, host.State.Version).Result;
+			Finish(guest.CreateSkipSessionAsync().Result, idleKeys);
+			guest.RefreshAsync().Wait();
+			Expect(guest.State!.YourTurn && !guest.HasOutbox && guest.State.Version == host.State.Version + 1, "The turn didn't go on");
+
+			OpenCiv1Game game = NewEngine();
+			MultiplayerState state = MultiplayerState.Load(game, new OnlineClient(server.Address).GetFileAsync(guest.Code, guest.Key, guest.State.Version).Result);
+			OpenCiv1Game old = NewEngine();
+			MultiplayerState.Load(old, before);
+			Expect(state.Info.GetSeat(1)!.IsHuman && state.Info.CurrentPlayerID == 3 && state.Reports[1].Any(report => report.Text.Contains("computer has played")), "The player isn't in the game any more");
+			Expect(game.GameData.Players[1].TaxRate == old.GameData.Players[1].TaxRate && game.GameData.Players[1].GovernmentType == old.GameData.Players[1].GovernmentType, "The computer has changed the country");
+			Expect(game.GameData.Cities.Any(city => city.Status != CityStatusEnum.Invalid && city.PlayerID == 1) || game.GameData.Players[1].Units[0].Position != old.GameData.Players[1].Units[0].Position, "The computer didn't do anything");
+			Expect(!game.IsAttackForbidden(1, 1) && !game.IsAttackForbidden(1, 3), "The player can't fight any more");
+
+			// The one who was late plays on, a turn that was already begun doesn't count
+			Expect(!host.RefreshAsync().Result.YourTurn, "Two players have the turn");
+			host.Delete();
+			guest.Delete();
+		}
+
+		private static void TestTeams()
+		{
+			// Allies know each other and the same world
+			int[] humans = GetCandidates(0, 3);
+			(OpenCiv1Game game, MultiplayerGame multiplayer, _) = Open(FromSavedGame(0, humans), humans[0]);
+			GameData data = game.GameData;
+			(int me, int enemy, int ally) = (humans[0], humans[1], humans[2]);
+			int computer = Enumerable.Range(1, 7).First(id => !humans.Contains(id) && (data.ActiveCivilizations & (1 << id)) != 0);
+
+			Expect(!multiplayer.IsAlly(me, ally) && multiplayer.GetTeam(me) == 0, "There are teams without the rule");
+			game.Rules = new GameRules { Teams = TeamRule.TwoTeams }.StartAt(data.TurnCount);
+			Expect(multiplayer.IsAlly(me, ally) && !multiplayer.IsAlly(me, enemy) && !multiplayer.IsAlly(me, computer) && !multiplayer.IsAlly(me, me) && !multiplayer.IsAlly(0, computer), "Wrong teams");
+
+			foreach (int id in humans)
+			{
+				data.Players[me].Diplomacy[id] = data.Players[id].Diplomacy[me] = DiplomacyFlagsEnum.None;
+			}
+
+			bool Sees(GPoint cell) => (data.MapVisibility[cell.X, cell.Y] & (1 << me)) != 0;
+
+			for (int y = 0; y < 50; y++)
+			{
+				for (int x = 0; x < 80; x++) data.MapVisibility[x, y] &= (ushort)~(1 << me);
+			}
+
+			City hidden = data.Cities.First(city => city.Status != CityStatusEnum.Invalid && city.PlayerID == ally);
+			hidden.ActualSize = 9;
+			(int enemyUnit, int allyUnit) = PlaceUnits(game, enemy, ally, UnitTypeEnum.Armor, UnitTypeEnum.Militia);
+			Unit seen = data.Players[enemy].Units[enemyUnit];
+			seen.VisibleByPlayer = (ushort)((1 << enemy) | (1 << ally));
+			data.Players[ally].Units[allyUnit].VisibleByPlayer = (ushort)(1 << ally);
+			// Something only the enemy knows
+			GPoint secret = new(-1, -1);
+
+			for (int y = 5; y < 45 && secret.X < 0; y++)
+			{
+				for (int x = 0; x < 80 && secret.X < 0; x++) if ((data.MapVisibility[x, y] & (1 << ally)) == 0) secret = new(x, y);
+			}
+
+			Invoke(multiplayer, "ShareVision", me);
+			Expect(Sees(hidden.Position) && hidden.VisibleSize == 9, "The city of the ally isn't visible");
+			Expect(secret.X < 0 || !Sees(secret), "Too much is visible");
+			Expect((seen.VisibleByPlayer & (1 << me)) != 0 && (data.Players[ally].Units[allyUnit].VisibleByPlayer & (1 << me)) != 0, "The units aren't visible");
+			Expect(data.Players[me].Diplomacy[ally].HasFlag(DiplomacyFlagsEnum.Peace | DiplomacyFlagsEnum.EmbassyEstablished | DiplomacyFlagsEnum.Contact) &&
+				data.Players[ally].Diplomacy[me].HasFlag(DiplomacyFlagsEnum.Peace) && data.Players[me].Diplomacy[enemy] == DiplomacyFlagsEnum.None, "Wrong treaties");
+			Expect(game.IsAttackForbidden(me, ally) && !game.IsAttackForbidden(me, enemy) && !game.IsAttackForbidden(0, me), "Wrong enemies");
+
+			// The rule stays with the game, and older apps refuse it
+			byte[] file = multiplayer.State.Save(game);
+			Expect(Encoding.ASCII.GetString(file, 0, 8) == "OCIVMP03", "Older versions would play without teams");
+			OpenCiv1Game copy = NewEngine();
+			MultiplayerState.Load(copy, file);
+			Expect(copy.Rules.Teams == TeamRule.TwoTeams, "The teams are lost");
+
+			// The last two are allies, or enemies
+			foreach (bool allies in new[] { true, false })
+			{
+				(game, multiplayer, _) = Open(FromSavedGame(0, humans), me);
+				game.Rules = new GameRules { Teams = TeamRule.TwoTeams }.StartAt(game.GameData.TurnCount);
+				game.GameData.ActiveCivilizations = (short)((1 << me) | (1 << (allies ? ally : enemy)) | 1);
+				multiplayer.State.Info.CurrentPlayerID = me;
+				multiplayer.State.Info.TurnStarted = true;
+				Device last = new(new MultiplayerSession { File = multiplayer.State.Save(game) });
+				bool stopped = last.Press(idleKeys.Append(0x1b).ToArray(), () => !allies && last.Saves.Any(save => save.Info.CurrentPlayerID == enemy), 60);
+				last.Stop();
+				MultiplayerInfo info = last.Saves[^1].Info;
+				Expect(allies ? !stopped && info.Finished && info.Result.Contains("have conquered") && info.Result.Contains($"Player {me} (") && info.Result.Contains($"Player {ally} (") :
+					stopped && !info.Finished, $"Allies {allies}, finished {info.Finished}: {info.Result} {last.Error}");
+			}
+
+			// A new game against the computer. The host and the third one to join are a team, whatever they play
+			MultiplayerSetup setup = NewSetup(1, 2);
+			setup.Rules = new GameRules { Teams = TeamRule.Together };
+			Device device = new(new MultiplayerSession { Setup = setup });
+			Expect(device.Press(idleKeys, () => device.Game.GameData.TurnCount >= 3, 60), $"The game doesn't continue {device.Error}");
+			device.Stop();
+			Expect(device.Game.Multiplayer!.IsAlly(1, 2) && device.Game.GameData.Players[1].Diplomacy[2].HasFlag(DiplomacyFlagsEnum.Peace), "They aren't allies");
+
+			using TestServer server = new();
+			setup = NewSetup(6);
+			setup.Rules = new GameRules { Teams = TeamRule.TwoTeams };
+			MultiplayerEntry host = MultiplayerEntry.CreateOnlineAsync(server.Address, setup, "Random", "").Result;
+
+			foreach (int nation in new[] { 1, 2 })
+			{
+				MultiplayerEntry.JoinAsync(server.Address, host.Code, $"Player {nation}", nation).Result.Delete();
+			}
+
+			host.RefreshAsync().Wait();
+			host = MultiplayerEntry.List().Single(item => item.Folder == host.Folder);
+			Expect(host.CreateStartSession().Setup!.Players.Select(player => player.NationalityID).SequenceEqual(new[] { 6, 1, 2 }) && host.State!.Rules.Teams == TeamRule.TwoTeams, "The teams depend on the nations");
+			host.Delete();
+		}
+
+		private static void Invoke(MultiplayerGame multiplayer, string method, params object[] values) =>
+			typeof(MultiplayerGame).GetMethod(method, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(multiplayer, values);
 
 		private static void TestHouseRules()
 		{

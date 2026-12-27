@@ -71,6 +71,7 @@ namespace OpenCiv1.Multiplayer
 				LoadGame(scenarioSetup.Scenario.CreateMultiplayer(scenarioSetup), Array.Empty<int>());
 				this.parent.Rules = scenarioSetup.Rules.StartAt(this.Data.TurnCount);
 				this.Data.PlayerFlags = this.HumanFlags;
+				ConnectAllies();
 
 				return false;
 			}
@@ -236,6 +237,7 @@ namespace OpenCiv1.Multiplayer
 
 			this.Info.CurrentPlayerID = 0;
 			this.Info.TurnStarted = false;
+			ConnectAllies();
 		}
 
 		public const int MaximumNameLength = 13;
@@ -509,7 +511,11 @@ namespace OpenCiv1.Multiplayer
 					if (!IsActive(i))
 						continue;
 
-					if (!IsHuman(i))
+					if (IsHuman(i) && this.session.SkippedPlayer == i)
+					{
+						SkipTurn(i);
+					}
+					else if (!IsHuman(i))
 					{
 						ComputerTurn(i);
 					}
@@ -600,6 +606,7 @@ namespace OpenCiv1.Multiplayer
 		private void ComputerTurn(int playerID)
 		{
 			EnterBackground();
+			ConnectAllies();
 			SwitchView(GetFocusPlayer(playerID));
 			this.Data.PlayerFlags = this.HumanFlags;
 
@@ -619,6 +626,52 @@ namespace OpenCiv1.Multiplayer
 			{
 				this.parent.PlayerTurn.F0_1403_000e_PlayerTurn(playerID);
 			}
+		}
+
+		private int skippingPlayerID = 0;
+
+		public bool IsSkipping(int playerID) => playerID > 0 && playerID == this.skippingPlayerID;
+
+		/// <summary>
+		/// The computer plays one turn for somebody who took too long. It doesn't change how the country is led
+		/// </summary>
+		private void SkipTurn(int playerID)
+		{
+			MultiplayerSeat seat = this.Info.GetSeat(playerID)!;
+			Player player = this.Players[playerID];
+			(int taxRate, int scienceTaxRate, GovernmentTypeEnum government) = (player.TaxRate, player.ScienceTaxRate, player.GovernmentType);
+			City[] automatic = this.Data.Cities.Where(city => city.PlayerID == playerID && city.Status != CityStatusEnum.Invalid && city.Status.HasFlag(CityStatusEnum.AutoProduction)).ToArray();
+
+			this.session.SkippedPlayer = 0;
+			this.skippingPlayerID = playerID;
+			seat.IsHuman = false;
+
+			foreach (City city in automatic)
+			{
+				city.ClearStatusFlags(CityStatusEnum.AutoProduction);
+			}
+
+			try
+			{
+				ComputerTurn(playerID);
+			}
+			finally
+			{
+				seat.IsHuman = true;
+				this.skippingPlayerID = 0;
+				this.Data.PlayerFlags = this.HumanFlags;
+			}
+
+			player.TaxRate = (short)taxRate;
+			player.ScienceTaxRate = (short)scienceTaxRate;
+			player.GovernmentType = government;
+
+			foreach (City city in automatic.Where(city => city.PlayerID == playerID && city.Status != CityStatusEnum.Invalid))
+			{
+				city.Status |= CityStatusEnum.AutoProduction;
+			}
+
+			this.state.AddReport(playerID, MenuBoxReportTypeEnum.DomesticAdvisorReport, "Your time was over.\nThe computer has played\na turn for you.");
 		}
 
 		/// <returns>False if the game doesn't continue on this device</returns>
@@ -671,6 +724,8 @@ namespace OpenCiv1.Multiplayer
 			{
 				int oldCoins = player.Coins;
 
+				ShareVision(playerID);
+				ShowAllies(playerID);
 				OfferPlayback(playerID);
 				ShowReports(playerID);
 				// The score still contains the wonders and the pollution of the last round
@@ -902,7 +957,12 @@ namespace OpenCiv1.Multiplayer
 			int winnerID = -1;
 			string result = "";
 
-			if (active.Length <= 1)
+			if (active.Length > 1 && active.All(id => id == active[0] || IsAlly(id, active[0])))
+			{
+				winnerID = active[0];
+				result = $"{GetTeamNames(winnerID)}\nhave conquered\nthe entire planet!";
+			}
+			else if (active.Length <= 1)
 			{
 				winnerID = (active.Length == 1) ? active[0] : -1;
 				result = (winnerID == -1) ? "Nobody has survived." : $"{GetLeaderName(winnerID)}\nhas conquered\nthe entire planet!";
@@ -934,6 +994,11 @@ namespace OpenCiv1.Multiplayer
 				{
 					result = "All players have left the game.";
 				}
+			}
+
+			if (winnerID != -1 && active.Length > 1 && GetAllies(winnerID).Length > 0 && !result.Contains("have conquered"))
+			{
+				result += $"\n{GetTeamNames(winnerID)}\nwin together.";
 			}
 
 			if (result.Length == 0)

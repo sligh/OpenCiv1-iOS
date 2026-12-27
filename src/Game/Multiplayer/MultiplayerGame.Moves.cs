@@ -493,6 +493,17 @@ namespace OpenCiv1.Multiplayer
 		/// The player can look at everything, but not change it
 		/// </summary>
 		/// <returns>True if the next turn was loaded</returns>
+		private void PrepareLook(int playerID)
+		{
+			this.Data.PlayerFlags = this.HumanFlags;
+			this.parent.Var_6b90_CurrentPlayer = playerID;
+
+			foreach (Unit unit in this.Players[playerID].Units)
+			{
+				unit.RemainingMoves = 0;
+			}
+		}
+
 		private bool LookAround()
 		{
 			int playerID = GetScreenPlayer();
@@ -510,11 +521,7 @@ namespace OpenCiv1.Multiplayer
 			this.parent.CommonTools.StartPaletteCycleSlots();
 			CenterMap(playerID);
 			this.parent.CommonTools.ClearKeyboardAndMouseEvents();
-
-			foreach (Unit unit in this.Players[playerID].Units)
-			{
-				unit.RemainingMoves = 0;
-			}
+			PrepareLook(playerID);
 
 			if (!this.session.StayOpen)
 			{
@@ -535,6 +542,17 @@ namespace OpenCiv1.Multiplayer
 				{
 					this.session.Next = null;
 					this.session.TurnReady = false;
+
+					if (next.LookOnly)
+					{
+						// Somebody who watches gets the latest world, and the map stays where it is
+						this.overlay = null;
+						LoadGame(next.File!, next.ReplacedPlayers);
+						playerID = GetScreenPlayer();
+						PrepareLook(playerID);
+						continue;
+					}
+
 					this.session.LookOnly = false;
 					this.looking = false;
 					this.lastScreenPlayerID = -1;

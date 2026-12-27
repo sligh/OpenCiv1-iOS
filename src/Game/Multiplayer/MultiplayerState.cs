@@ -1,3 +1,4 @@
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 using IRB.RNG;
 using System.IO.Compression;
@@ -205,6 +206,7 @@ namespace OpenCiv1.Multiplayer
 		private static readonly byte[] fileID = Encoding.ASCII.GetBytes("OCIVMP01");
 		// Older versions of the app don't know the rules, and must not play such a game
 		private static readonly byte[] fileIDWithRules = Encoding.ASCII.GetBytes("OCIVMP02");
+		private static readonly byte[] fileIDWithTeams = Encoding.ASCII.GetBytes("OCIVMP03");
 		private const int MaximumFileSize = 4 * 1024 * 1024;
 		private const int MaximumReports = 200;
 		private const int MaximumMoves = 500;
@@ -281,7 +283,7 @@ namespace OpenCiv1.Multiplayer
 			this.Info.Turn = data.TurnCount;
 			this.Info.Year = data.Year;
 
-			stream.Write(game.Rules.IsOriginal() ? fileID : fileIDWithRules);
+			stream.Write((game.Rules.Teams != TeamRule.None) ? fileIDWithTeams : game.Rules.IsOriginal() ? fileID : fileIDWithRules);
 
 			using (BinaryWriter writer = new(stream, Encoding.UTF8, true))
 			{
@@ -527,7 +529,7 @@ namespace OpenCiv1.Multiplayer
 
 			byte[] id = reader.ReadBytes(fileID.Length);
 
-			if (!id.AsSpan().SequenceEqual(fileID) && !id.AsSpan().SequenceEqual(fileIDWithRules))
+			if (!id.AsSpan().SequenceEqual(fileID) && !id.AsSpan().SequenceEqual(fileIDWithRules) && !id.AsSpan().SequenceEqual(fileIDWithTeams))
 				throw new InvalidDataException("This is not a multiplayer game of this version.");
 
 			this.Info.Name = reader.ReadString();

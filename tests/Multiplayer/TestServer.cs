@@ -45,6 +45,9 @@ namespace OpenCiv1.Tests
 			public string Password = "";
 			public List<(string Submission, OnlineMessage Message)> Messages = new();
 			public int NextMessage = 1;
+			public string Watch = "";
+			public int Limit = 0;
+			public bool Overdue => this.Limit > 0 && this.Status == "playing" && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - (long)this.State["turnstarted"]! >= this.Limit * 3600;
 
 			public OnlineMessage[] MessagesFor(Player player, int after) => this.Messages.Select(item => item.Message)
 				.Where(message => message.Id > after && (message.To == 0 || message.To == player.ID || message.From == player.ID)).ToArray();
@@ -96,6 +99,12 @@ namespace OpenCiv1.Tests
 		public string GetPassword(string code)
 		{
 			lock (this.games) return this.games[code].Password;
+		}
+
+		/// <summary>Moves the beginning of the turn into the past</summary>
+		public void PassTime(string code, int hours)
+		{
+			lock (this.games) this.games[code].State["turnstarted"] = (long)this.games[code].State["turnstarted"]! - (hours * 3600);
 		}
 
 		public void Dispose() => this.listener.Close();
@@ -163,6 +172,10 @@ namespace OpenCiv1.Tests
 				["seen"] = player.Seen, ["activity"] = player.Activity
 			}).ToArray());
 
+			state["limit"] = game.Limit;
+			state["overdue"] = game.Overdue;
+			state["watch"] = (you != null && you == game.Host) ? game.Watch : "";
+
 			if (you != null)
 			{
 				state["chat"] = game.MessagesFor(you, 0).LastOrDefault()?.Id ?? 0;
@@ -214,6 +227,9 @@ namespace OpenCiv1.Tests
 		{
 			string Query(string name) => request.QueryString[name] ?? "";
 
+			if (action == "info")
+				return Encoding.UTF8.GetBytes("{\"service\":\"OpenCiv1\",\"protocol\":1,\"features\":[\"limit\",\"watch\"]}");
+
 			if (action == "create")
 			{
 				JsonObject data = JsonNode.Parse(body)!.AsObject();
@@ -222,7 +238,7 @@ namespace OpenCiv1.Tests
 				if (password.Length is > 0 and < 4)
 					throw new Refused(400, "request");
 
-				Game newGame = new() { Code = ((password.Length > 0) ? $"T{100 + this.games.Count}" : $"TEST{1000 + this.games.Count}").Replace('0', 'A').Replace('1', 'B'), Password = password };
+				Game newGame = new() { Code = ((password.Length > 0) ? $"T{100 + this.games.Count}" : $"TEST{1000 + this.games.Count}").Replace('0', 'A').Replace('1', 'B'), Password = password, Limit = (int?)data["limit"] ?? 0 };
 				newGame.State = new JsonObject
 				{
 					["name"] = (string)data["name"]!, ["status"] = "lobby", ["revision"] = 0, ["version"] = 0, ["difficulty"] = (int)data["difficulty"]!,
@@ -257,12 +273,13 @@ namespace OpenCiv1.Tests
 				return Describe(game, player, player.Key);
 			}
 
-			Player member = game.Players.Find(player => player.Key == request.Headers["X-Player-Key"]) ?? throw new Refused(403, "key");
+			bool watching = game.Watch.Length > 0 && request.Headers["X-Watch-Key"] == game.Watch && (action is "state" or "file" || (action == "moves" && request.HttpMethod == "GET"));
+			Player member = game.Players.Find(player => player.Key == request.Headers["X-Player-Key"]) ?? (watching ? null! : throw new Refused(403, "key"));
 
 			switch (action)
 			{
 				case "state":
-					if (Query("activity") is "open" or "playing" or "online")
+					if (member != null && Query("activity") is "open" or "playing" or "online")
 					{
 						member.Seen = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 						member.Activity = Query("activity");
@@ -312,6 +329,15 @@ namespace OpenCiv1.Tests
 
 					return JsonSerializer.SerializeToUtf8Bytes(new { messages = game.MessagesFor(member, int.Parse(Query("after"))) });
 
+				case "watch":
+					if (member != game.Host)
+						throw new Refused(403, "host");
+
+					game.Watch = (Query("off") == "1") ? "" : Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+					game.Change();
+
+					return Describe(game, member);
+
 				case "delete":
 					if (member != game.Host)
 						throw new Refused(403, "host");
@@ -336,7 +362,7 @@ namespace OpenCiv1.Tests
 
 						game.Status = "playing";
 					}
-					else if (member != game.Actor)
+					else if (member != game.Actor && !(Query("skip") == "1" && game.Overdue && !member.Left))
 					{
 						throw new Refused(409, "turn");
 					}
@@ -348,6 +374,7 @@ namespace OpenCiv1.Tests
 					game.State["current"] = int.Parse(Query("next"));
 					game.State["turn"] = int.Parse(Query("turn"));
 					game.State["year"] = int.Parse(Query("year"));
+					game.State["turnstarted"] = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
 
 					if (Query("finished") == "1")
 					{

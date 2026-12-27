@@ -34,6 +34,8 @@ namespace OpenCiv1.Multiplayer
 		public Scenario? Scenario = null;
 		public List<MultiplayerPlayerSetup> Players = new();
 		public GameRules Rules = new();
+		/// <summary>After this time the others can let the computer play the turn of somebody, 0 without a limit. Only online</summary>
+		public int TurnHours = 0;
 	}
 
 	/// <summary>
@@ -51,6 +53,9 @@ namespace OpenCiv1.Multiplayer
 
 		/// <summary>Players that are replaced by the computer</summary>
 		public HashSet<int> ReplacedPlayers = new();
+
+		/// <summary>The computer plays one turn for this player, who took too long. Then the game goes to the next player</summary>
+		public int SkippedPlayer = 0;
 
 		/// <summary>Nothing is changed or saved</summary>
 		public bool LookOnly = false;

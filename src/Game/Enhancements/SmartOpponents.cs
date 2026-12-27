@@ -54,7 +54,7 @@ namespace OpenCiv1.Enhancements
 		#region What they know
 		private UnitDefinition Define(UnitTypeEnum unitType) => this.Data.Units[(int)unitType];
 
-		private bool IsHostile(int playerID, int otherID) => otherID >= 0 && playerID != otherID && !this.parent.Rules.IsPeace(this.Data.TurnCount, playerID, otherID) &&
+		private bool IsHostile(int playerID, int otherID) => otherID >= 0 && playerID != otherID && !this.parent.IsAttackForbidden(playerID, otherID) &&
 			(otherID == 0 || (this.Data.Players[playerID].Diplomacy[otherID] & (DiplomacyFlagsEnum.Peace | DiplomacyFlagsEnum.PeaceTreaty)) != DiplomacyFlagsEnum.Peace);
 
 		/// <summary>

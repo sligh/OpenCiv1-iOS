@@ -30,6 +30,8 @@ namespace OpenCiv1.Multiplayer
 		/// <summary>The players of the lobby the new world was created for</summary>
 		public int Revision { get; set; }
 		public string Submission { get; set; } = "";
+		/// <summary>The outbox is the turn of somebody who took too long</summary>
+		public bool Skipped { get; set; }
 		/// <summary>The player has given up in the game, tell it to the server after the turn is sent</summary>
 		public bool GaveUp { get; set; }
 		/// <summary>The version with the last notification about the turn</summary>
@@ -45,6 +47,8 @@ namespace OpenCiv1.Multiplayer
 
 		public string Folder => this.folder;
 		public bool IsOnline => this.Code.Length > 0;
+		/// <summary>This device only watches, and sees the world of the player PlayerID</summary>
+		public bool IsWatching => this.Key.StartsWith(OnlineClient.WatchPrefix, StringComparison.Ordinal);
 		public string GamePath => Path.Combine(this.folder, "game.bin");
 		public string LookPath => Path.Combine(this.folder, "look.bin");
 		public string OutboxPath => Path.Combine(this.folder, "outbox.bin");
@@ -156,7 +160,7 @@ namespace OpenCiv1.Multiplayer
 		public static async Task<MultiplayerEntry> CreateOnlineAsync(string address, MultiplayerSetup setup, string mapName, string mapPath, string password = "")
 		{
 			MultiplayerPlayerSetup player = setup.Players[0];
-			(OnlineState state, string key) = await new OnlineClient(address).CreateAsync(setup.Name, setup.DifficultyLevel, setup.CivilizationCount, setup.Rules.AddTo(mapName), player.Name, player.NationalityID, password).ConfigureAwait(false);
+			(OnlineState state, string key) = await new OnlineClient(address).CreateAsync(setup.Name, setup.DifficultyLevel, setup.CivilizationCount, setup.Rules.AddTo(mapName), player.Name, player.NationalityID, password, setup.TurnHours).ConfigureAwait(false);
 
 			return Add(address, state, key, mapPath, password, setup.Rules);
 		}
@@ -166,6 +170,30 @@ namespace OpenCiv1.Multiplayer
 			(OnlineState state, string key) = await new OnlineClient(address).JoinAsync(code, name, nationalityID, password).ConfigureAwait(false);
 
 			return Add(address, state, key, "", password, new());
+		}
+
+		/// <param name="text">The code of the game and the one for watching</param>
+		public static async Task<MultiplayerEntry> WatchAsync(string address, string text)
+		{
+			if (!OnlineClient.SplitWatchCode(text, out string code, out string watch))
+				throw new OnlineException("game", "This is not a code for watching.");
+
+			string key = OnlineClient.WatchPrefix + watch;
+			OnlineState state = await new OnlineClient(address).GetStateAsync(code, key).ConfigureAwait(false);
+			MultiplayerEntry entry = List().Find(entry => entry.Code == state.Code && entry.IsWatching) ?? Add(address, state, key, "", "", new());
+
+			entry.Key = key;
+			entry.Gone = false;
+			entry.State = state;
+
+			if (entry.PlayerID == 0)
+			{
+				entry.PlayerID = state.Players.OrderBy(player => player.Left).First().Id;
+			}
+
+			entry.SaveEntry();
+
+			return entry;
 		}
 
 		private static MultiplayerEntry Add(string address, OnlineState state, string key, string mapPath, string password, GameRules rules)
@@ -222,7 +250,7 @@ namespace OpenCiv1.Multiplayer
 				{
 					this.State = (this.Version == 0) ?
 						await this.Client.StartAsync(this.Code, this.Key, this.Revision, this.Submission, file).ConfigureAwait(false) :
-						await this.Client.SendTurnAsync(this.Code, this.Key, this.Version, this.Submission, file).ConfigureAwait(false);
+						await this.Client.SendTurnAsync(this.Code, this.Key, this.Version, this.Submission, file, this.Skipped).ConfigureAwait(false);
 				}
 				catch (OnlineException e) when (!e.Temporary)
 				{
@@ -320,7 +348,8 @@ namespace OpenCiv1.Multiplayer
 					Scenario = scenario,
 					EarthMap = state.MapName == EarthMapName && this.MapPath.Length == 0,
 					Map = (this.MapPath.Length > 0) ? CustomMap.Load(this.MapPath) : null,
-					Players = state.Players.OrderBy(player => player.Id).Select(player => new MultiplayerPlayerSetup { Name = player.Name, NationalityID = player.Nation }).ToList()
+					// The order is important for the teams
+					Players = state.Players.Select(player => new MultiplayerPlayerSetup { Name = player.Name, NationalityID = player.Nation }).ToList()
 				},
 				LocalPlayers = new()
 			});
@@ -372,11 +401,12 @@ namespace OpenCiv1.Multiplayer
 				LocalPlayers = new() { this.PlayerID },
 				Entry = this,
 				StayOpen = true,
+				ReplacedPlayers = this.IsWatching ? this.ReplacedPlayers : new(),
 				LookOnly = true
 			});
 		}
 
-		private MultiplayerSession CreateOnlineSession(MultiplayerSession session)
+		private MultiplayerSession CreateOnlineSession(MultiplayerSession session, bool skip = false)
 		{
 			session.Save = (file, info, type) =>
 			{
@@ -392,6 +422,7 @@ namespace OpenCiv1.Multiplayer
 
 					case MultiplayerSaveType.HandOver:
 						this.Submission = Guid.NewGuid().ToString("N");
+						this.Skipped = skip;
 						this.GaveUp = !info.Finished && !(info.GetSeat(this.PlayerID)?.IsHuman ?? true);
 						SaveEntry();
 						Write(this.OutboxPath, file);
@@ -401,6 +432,32 @@ namespace OpenCiv1.Multiplayer
 			};
 
 			return session;
+		}
+
+		/// <summary>
+		/// The computer plays the turn of the player who took too long. It ends at once, because the server gets the game before the next turn
+		/// </summary>
+		public async Task<MultiplayerSession> CreateSkipSessionAsync()
+		{
+			OnlineState state = await RefreshAsync().ConfigureAwait(false);
+
+			if (!state.CanSkip || state.Actor == null)
+				throw new OnlineException("turn", "The turn was played in the meantime.");
+
+			byte[] file = await this.Client.GetFileAsync(this.Code, this.Key, state.Version).ConfigureAwait(false);
+
+			MultiplayerState.ReadInfo(file);
+			this.Version = state.Version;
+			SaveEntry();
+
+			return CreateOnlineSession(new MultiplayerSession { File = file, LocalPlayers = new(), SkippedPlayer = state.Actor.Id, ReplacedPlayers = this.ReplacedPlayers }, true);
+		}
+
+		/// <param name="on">Makes a new code, the old one can't be used any more</param>
+		public async Task InviteWatchersAsync(bool on)
+		{
+			this.State = await this.Client.InviteWatchersAsync(this.Code, this.Key, on).ConfigureAwait(false);
+			SaveEntry();
 		}
 
 		public async Task ReplaceAsync(int playerID)
@@ -416,7 +473,7 @@ namespace OpenCiv1.Multiplayer
 		{
 			try
 			{
-				if (this.State is not { Finished: true } && !this.Gone)
+				if (this.State is not { Finished: true } && !this.Gone && !this.IsWatching)
 				{
 					await this.Client.LeaveAsync(this.Code, this.Key).ConfigureAwait(false);
 				}
@@ -451,7 +508,7 @@ namespace OpenCiv1.Multiplayer
 		{
 			List<(MultiplayerEntry, string)> result = new();
 
-			foreach (MultiplayerEntry entry in List().Where(entry => entry.IsOnline && !entry.Gone && entry.State is not { Finished: true }))
+			foreach (MultiplayerEntry entry in List().Where(entry => entry.IsOnline && !entry.IsWatching && !entry.Gone && entry.State is not { Finished: true }))
 			{
 				try
 				{

@@ -76,6 +76,12 @@ namespace OpenCiv1.Multiplayer
 		public int Turn { get; set; }
 		public int Year { get; set; }
 		public string Result { get; set; } = "";
+		/// <summary>Hours for a turn, 0 without a limit</summary>
+		public int Limit { get; set; }
+		/// <summary>The time for this turn is over</summary>
+		public bool Overdue { get; set; }
+		/// <summary>The code for people who only watch, the server gives it only to the host. Null on older servers</summary>
+		public string? Watch { get; set; }
 		public long TurnStarted { get; set; }
 		public long Time { get; set; }
 		/// <summary>Length of the live moves of this version</summary>
@@ -97,6 +103,12 @@ namespace OpenCiv1.Multiplayer
 		public bool Finished => this.Status == "finished";
 		public bool YourTurn => this.Playing && (this.You?.Actor ?? false);
 
+		/// <summary>The computer can play this turn, because the player took too long</summary>
+		public bool CanSkip => this.Playing && this.Overdue && !this.YourTurn && this.You is { Left: false };
+
+		/// <summary>Seconds until the others can skip the turn</summary>
+		public long TimeLeft => Math.Max(0, this.TurnStarted + (this.Limit * 3600L) - this.Now);
+
 		/// <summary>The others can replace somebody who doesn't play for a week, the host can always do it</summary>
 		public bool CanReplace => this.Playing && this.You is { Left: false } you && (you.Host || this.Time - this.TurnStarted >= 7 * 86400);
 	}
@@ -110,6 +122,9 @@ namespace OpenCiv1.Multiplayer
 		public const int MinimumPasswordLength = 4;
 		public const int MaximumPasswordLength = 24;
 		public const int MaximumMessageLength = 500;
+		/// <summary>Before the key of somebody who only watches</summary>
+		public const string WatchPrefix = "watch:";
+		private const int WatchLength = 8;
 		private const int MaximumLength = 4 * 1024 * 1024;
 
 		private static readonly JsonSerializerOptions options = new() { PropertyNameCaseInsensitive = true };
@@ -124,6 +139,7 @@ namespace OpenCiv1.Multiplayer
 			public string? Key { get; set; }
 			public OnlineState? Game { get; set; }
 			public List<OnlineMessage>? Messages { get; set; }
+			public List<string>? Features { get; set; }
 		}
 
 		public OnlineClient(string address)
@@ -131,9 +147,9 @@ namespace OpenCiv1.Multiplayer
 			this.address = address;
 		}
 
-		public async Task<(OnlineState State, string Key)> CreateAsync(string name, int difficulty, int civilizations, string map, string playerName, int nation, string password = "")
+		public async Task<(OnlineState State, string Key)> CreateAsync(string name, int difficulty, int civilizations, string map, string playerName, int nation, string password = "", int limit = 0)
 		{
-			Answer answer = await SendAsync("create", "", null, "", Json(new { name, difficulty, civilizations, map, nation, player = playerName, password = Normalize(password) })).ConfigureAwait(false);
+			Answer answer = await SendAsync("create", "", null, "", Json(new { name, difficulty, civilizations, map, nation, player = playerName, password = Normalize(password), limit })).ConfigureAwait(false);
 
 			return (GetState(answer), answer.Key ?? throw Damaged());
 		}
@@ -149,6 +165,20 @@ namespace OpenCiv1.Multiplayer
 			Answer answer = await SendAsync("join", code, null, "", Json(new { nation, player = playerName, password = Normalize(password) })).ConfigureAwait(false);
 
 			return (GetState(answer), answer.Key ?? throw Damaged());
+		}
+
+		/// <summary>
+		/// The code for watching is the code of the game with the watch code behind it
+		/// </summary>
+		public static bool SplitWatchCode(string text, out string code, out string watch)
+		{
+			text = text.Replace("-", "").Replace(" ", "").ToUpperInvariant();
+
+			bool valid = text.Length is 4 + WatchLength or 8 + WatchLength;
+			code = valid ? text[..^WatchLength] : "";
+			watch = valid ? text[^WatchLength..] : "";
+
+			return valid;
 		}
 
 		/// <summary>
@@ -187,8 +217,19 @@ namespace OpenCiv1.Multiplayer
 		/// Gives the game to the next player. Version is the one the turn started with.
 		/// Can be repeated with the same submission text if there was no answer
 		/// </summary>
-		public async Task<OnlineState> SendTurnAsync(string code, string key, int version, string submission, byte[] file) =>
-			GetState(await SendAsync("turn", code, key, $"&version={version}{Describe(submission, file)}", new ByteArrayContent(file)).ConfigureAwait(false));
+		public async Task<OnlineState> SendTurnAsync(string code, string key, int version, string submission, byte[] file, bool skip = false) =>
+			GetState(await SendAsync("turn", code, key, $"&version={version}{(skip ? "&skip=1" : "")}{Describe(submission, file)}", new ByteArrayContent(file)).ConfigureAwait(false));
+
+		/// <summary>
+		/// What the server can do: limit, watch, push. Older servers know nothing of it
+		/// </summary>
+		public async Task<IReadOnlyList<string>> GetFeaturesAsync() => (await SendAsync("info", "", null, "", null).ConfigureAwait(false)).Features ?? new();
+
+		/// <summary>
+		/// Makes a new code for people who only watch, or removes it. Only for the host
+		/// </summary>
+		public async Task<OnlineState> InviteWatchersAsync(string code, string key, bool on) =>
+			GetState(await SendAsync("watch", code, key, on ? "" : "&off=1", new ByteArrayContent(Array.Empty<byte>())).ConfigureAwait(false));
 
 		public async Task LeaveAsync(string code, string key) => await SendAsync("leave", code, key, "", new ByteArrayContent(Array.Empty<byte>())).ConfigureAwait(false);
 
@@ -245,7 +286,9 @@ namespace OpenCiv1.Multiplayer
 
 			if (key != null)
 			{
-				request.Headers.Add("X-Player-Key", key);
+				bool watching = key.StartsWith(WatchPrefix, StringComparison.Ordinal);
+
+				request.Headers.Add(watching ? "X-Watch-Key" : "X-Player-Key", watching ? key[WatchPrefix.Length..] : key);
 			}
 
 			HttpStatusCode status;
