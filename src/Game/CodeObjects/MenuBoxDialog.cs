@@ -558,6 +558,46 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The box with the words of a leader is as far from the right edge as from the left one. Longer lines would end below its frame
+		/// </summary>
+		public string WrapInlineText(string text, int x, int y)
+		{
+			int maxWidth = this.parent.ScreenSize.Width - (2 * x);
+			List<string> lines = new();
+
+			foreach (string line in text.Split('\n'))
+			{
+				string rest = line;
+
+				// The options stay in one line, they are counted
+				while (!line.StartsWith(' ') && !line.StartsWith('_') && GetWidth(rest) > maxWidth)
+				{
+					int end = rest.LastIndexOf(' ');
+
+					while (end > 0 && GetWidth(rest[..end]) > maxWidth)
+					{
+						end = rest.LastIndexOf(' ', end - 1);
+					}
+
+					if (end <= 0)
+						break;
+
+					lines.Add(rest[..end]);
+					rest = rest[(end + 1)..];
+				}
+
+				lines.Add(rest);
+			}
+
+			// Too many lines would cut off the options at the end
+			int lineHeight = (this.parent.Var_3936 != -1) ? 8 : this.parent.Graphics.GetTextHeight(this.parent.Var_aa_Screen0_Rectangle.FontID);
+
+			return (lines.Count(line => line.Length > 0) * lineHeight <= this.parent.ScreenSize.Height - y) ? string.Join('\n', lines) : text;
+
+			int GetWidth(string value) => this.parent.Graphics.GetDrawStringSize(this.parent.Var_aa_Screen0_Rectangle.FontID, value).Width;
+		}
+
+		/// <summary>
 		/// Shows the inline menu with options to choose from
 		/// </summary>
 		/// <param name="stringPtr"></param>
@@ -576,7 +616,7 @@ namespace OpenCiv1
 			this.parent.Graphics.DrawImage(this.parent.Var_aa_Screen0_Rectangle, 0, 128, 320, 72, this.parent.Var_19d4_Screen1_Rectangle, 0, 128);
 
 			// Instruction address 0x0000:0x2567, size: 5
-			int selectedChoice = F0_2d05_0031_ShowMenuBox(menuText, x, y, false, false, true);
+			int selectedChoice = F0_2d05_0031_ShowMenuBox(WrapInlineText(menuText, x, y), x, y, false, false, true);
 
 			// Instruction address 0x0000:0x2595, size: 5
 			this.parent.Graphics.DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 128, 320, 72, this.parent.Var_aa_Screen0_Rectangle, 0, 128);

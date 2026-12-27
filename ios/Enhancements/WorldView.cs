@@ -50,6 +50,17 @@ namespace OpenCiv1.UI
 			Border bar = new() { Background = EditorUi.PanelBrush, Height = 40, Padding = new Thickness(10, 0, 4, 0), Child = new DockPanel { Children = { original, showMenus, this.playerText, this.unitText } } };
 			DockPanel.SetDock(bar, Dock.Top);
 
+			// Two lines on a phone, otherwise the unit is cut off
+			this.SizeChanged += (_, e) =>
+			{
+				bool narrow = e.NewSize.Width < 600;
+
+				DockPanel.SetDock(this.playerText, narrow ? Dock.Bottom : Dock.Right);
+				this.playerText.Margin = narrow ? new Thickness(0, 0, 0, 3) : new Thickness(10, 0);
+				this.playerText.FontSize = narrow ? 12 : 14;
+				this.unitText.FontSize = narrow ? 14 : 15;
+			};
+
 			this.Canvas.CellTapped += cell => touch(cell, false);
 			this.Canvas.CellHeld += cell => touch(cell, true);
 			this.Content = new DockPanel { Children = { bar, new Panel { Children = { this.Canvas, new Border { Background = EditorUi.PanelBrush, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Child = menus } } } } };

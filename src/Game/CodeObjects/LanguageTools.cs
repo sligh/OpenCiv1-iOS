@@ -310,7 +310,10 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2f4d_044f(0x{stringPtr:x4})");
 
 			// function body
-			return F0_2f4d_0000_AdjustTextBlockWidth(F0_2f4d_0471_ReplaceKeywords(F0_2f4d_01ad_GetTextBySectionAndKey("KING", topic)), maxWidth);
+			// The lines are joined, so there is no space after a hyphen at the end of a line, and "civilization" isn't split any more
+			string text = Regex.Replace(F0_2f4d_01ad_GetTextBySectionAndKey("KING", topic), @"(?<=[a-z])-\^?\n(?=[a-z])", "-").Replace("civil-ization", "civilization");
+
+			return F0_2f4d_0000_AdjustTextBlockWidth(F0_2f4d_0471_ReplaceKeywords(text), maxWidth);
 		}
 
 		private static readonly string[] Array_30ae = { "$US", "$THEM", "$BUCKS", "$RPLC1", "$RPLC2" };

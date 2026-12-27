@@ -59,6 +59,9 @@ namespace OpenCiv1.Enhancements
 		/// </summary>
 		private static string RemoveSymbols(string text) => new(text.Where(c => c == '\n' || (c >= ' ' && c is not (>= '\x7f' and < '\xa0'))).ToArray());
 
+		/// <summary>A name follows on the next line</summary>
+		private static readonly string[] connectingWords = { "the", "a", "an", "of", "from", "with", "to", "by", "in", "and", "our", "your" };
+
 		/// <summary>
 		/// Joins the lines of a sentence. Headlines and lists stay on their own lines
 		/// </summary>
@@ -68,7 +71,7 @@ namespace OpenCiv1.Enhancements
 
 			foreach (string line in lines)
 			{
-				bool sameSentence = result.Length > 0 && result[^1] is not ('.' or '!' or '?' or ':') && (char.IsLower(line[0]) || char.IsDigit(line[0]));
+				bool sameSentence = result.Length > 0 && result[^1] is not ('.' or '!' or '?' or ':') && (char.IsLower(line[0]) || char.IsDigit(line[0]) || connectingWords.Contains(result[(result.LastIndexOfAny(new[] { ' ', '\n' }) + 1)..]));
 
 				result += ((result.Length == 0) ? "" : sameSentence ? " " : "\n") + line;
 			}

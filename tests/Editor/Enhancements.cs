@@ -335,6 +335,48 @@ namespace OpenCiv1.Tests
 		}
 
 		/// <summary>
+		/// Everything a leader says fits into the box, in all their letters
+		/// </summary>
+		private static void TestLeaderTexts()
+		{
+			OpenCiv1Game game = EditorDocument.NewMap("").Game;
+			string[] topics = { "EXCHANGE", "CANCEL", "TRIBUTE", "TAKECIV", "PROVOKE", "REJECT", "RID", "PEACE", "TREATY", "GIVECIV", "GIVECASH", "GROVEL", "MOBILIZE", "ATTITUDE", "THREAT",
+				"GIVEMORE", "NOCONTACT", "MERCENARY", "UNFORTUNATE", "ATWAR", "GAPE", "HELPME", "CRUSADE" };
+			int wrapped = 0;
+
+			for (int i = 0; i < game.Array_30b8.Length; i++)
+			{
+				game.Array_30b8[i] = (i == 2) ? "1000" : "Carthaginians";
+			}
+
+			foreach (int font in game.Array_36fa_0_LeaderFontID.Select(id => id + 8).Append(3).Distinct())
+			{
+				game.Var_aa_Screen0_Rectangle.FontID = font;
+				// Like during a talk
+				game.Var_3936 = 1;
+
+				foreach (string topic in topics)
+				{
+					string text = game.LanguageTools.F0_2f4d_044f_GetTextFromKingSection("*" + topic);
+					string[] lines = game.MenuBoxDialog.WrapInlineText(text, 36, 139).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+					Expect(!text.Contains("- "), $"There is a split word: {text}");
+					Expect(string.Join(" ", lines).Replace("  ", " ") == text.Trim().Replace('\n', ' ').Replace("  ", " "), $"The text has changed: {topic}");
+					Expect(lines.Where(line => !line.StartsWith(' ') && !line.StartsWith('_')).All(line => game.Graphics.GetDrawStringSize(font, line).Width <= 248), $"{topic} is too wide in font {font}: {string.Join("|", lines)}");
+					Expect(lines.Length <= 61 / 8, $"{topic} has {lines.Length} lines in font {font}: {text}");
+					game.Var_3936 = -1;
+					int height = game.Graphics.GetTextHeight(font);
+					int count = game.MenuBoxDialog.WrapInlineText(text, 36, 139).Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+					Expect(count * height <= 61 || count == text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length, $"The options of {topic} would be cut off");
+					game.Var_3936 = 1;
+					wrapped += (lines.Length > text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length) ? 1 : 0;
+				}
+			}
+
+			Expect(game.LanguageTools.F0_2f4d_044f_GetTextFromKingSection("*EXCHANGE").Contains("primitive civilization") && wrapped > 0, "Nothing had to be wrapped");
+		}
+
+		/// <summary>
 		/// The question before an attack, and a city that's opened from the list
 		/// </summary>
 		private static void TestAttackQuestion()

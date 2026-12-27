@@ -445,11 +445,6 @@ namespace OpenCiv1.UI
 				ForEachCopy(cell, area => context.FillRectangle(previewBrush, area));
 			}
 
-			foreach ((GPoint cell, string text, IBrush background) in this.Labels)
-			{
-				ForEachCopy(cell, area => DrawLabel(context, area, text, background));
-			}
-
 			if (this.Selection is GPoint selection)
 			{
 				ForEachCopy(selection, area =>
@@ -457,6 +452,12 @@ namespace OpenCiv1.UI
 					context.DrawRectangle(null, selectionBorderPen, area);
 					context.DrawRectangle(null, selectionPen, area);
 				});
+			}
+
+			// Above the frame of the selection, which would hide the top of a name
+			foreach ((GPoint cell, string text, IBrush background) in this.Labels)
+			{
+				ForEachCopy(cell, area => DrawLabel(context, area, text, background));
 			}
 
 			if (this.IsMiniMapVisible)
@@ -519,7 +520,7 @@ namespace OpenCiv1.UI
 
 			double size = this.LabelsInsideCells ? Math.Clamp(this.scale * 0.8, 13, 32) : Math.Clamp(this.scale * 0.4, 10, 15);
 			FormattedText formatted = new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, size, Brushes.White);
-			Point position = new(area.Center.X - (formatted.Width / 2), this.LabelsInsideCells ? area.Center.Y - (formatted.Height / 2) : area.Bottom + 1);
+			Point position = new(area.Center.X - (formatted.Width / 2), this.LabelsInsideCells ? area.Center.Y - (formatted.Height / 2) : area.Bottom + 3);
 
 			context.DrawRectangle(background, null, new Rect(position.X - 4, position.Y, formatted.Width + 8, formatted.Height), 4, 4);
 			context.DrawText(formatted, position);
