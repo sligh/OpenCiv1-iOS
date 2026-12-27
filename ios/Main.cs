@@ -29,6 +29,11 @@ namespace OpenCiv1
 			this.RequestedThemeVariant = ThemeVariant.Dark;
 		}
 
+		/// <summary>
+		/// The body text of iOS has 17 points in the usual size
+		/// </summary>
+		private static double GetTextScale() => (UIFont.PreferredBody?.PointSize ?? 17) / 17;
+
 		public override void OnFrameworkInitializationCompleted()
 		{
 			// The maps and scenarios from the project folder
@@ -40,6 +45,14 @@ namespace OpenCiv1
 
 			TurnNotifications.Register();
 			Sharing.ShowFile = ShareSheet.Show;
+			TextSize.GetDeviceScale = GetTextScale;
+			MessageView.Announce = text =>
+			{
+				if (UIAccessibility.IsVoiceOverRunning)
+				{
+					UIAccessibility.PostNotification(UIAccessibilityPostNotification.Announcement, new NSString(text));
+				}
+			};
 			AutoBackup.Folder = new BackupFolder();
 			AutoBackup.DeviceName = UIDevice.CurrentDevice.Model;
 

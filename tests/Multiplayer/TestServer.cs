@@ -80,6 +80,8 @@ namespace OpenCiv1.Tests
 		/// <summary>The next answer to this action is lost after the server has done its work</summary>
 		public string LoseAnswer = "";
 		public bool Offline = false;
+		/// <summary>The answer to this action waits until it's changed</summary>
+		public volatile string HoldAnswer = "";
 
 		public TestServer(int port = 0)
 		{
@@ -127,6 +129,11 @@ namespace OpenCiv1.Tests
 				string action = context.Request.QueryString["action"] ?? "";
 				int status = 200;
 				byte[] answer;
+
+				while (this.HoldAnswer == action && action.Length > 0 && this.listener.IsListening)
+				{
+					await Task.Delay(10);
+				}
 
 				if (this.Offline)
 				{

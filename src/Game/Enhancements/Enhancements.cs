@@ -19,7 +19,9 @@ namespace OpenCiv1.Enhancements
 		AutoSettlers,
 		Campaign,
 		Films,
-		Reminders
+		Reminders,
+		LargerText,
+		ReadableMessages
 	}
 
 	public record EnhancementInfo(Enhancement Enhancement, string Name, string Description);
@@ -43,6 +45,8 @@ namespace OpenCiv1.Enhancements
 			new(Enhancement.Campaign, "Campaign and weekly challenge", "The scenarios one after the other, with a goal and medals, and a new challenge every week that's the same for everybody. You find them in 'Scenarios & Saves'."),
 			new(Enhancement.Films, "Film of a game", "Shows how the world has changed from the first city until today, and sends it as an animated picture. For your saved games in 'Scenarios & Saves' it shows what you know, for finished games in the statistics the whole world."),
 			new(Enhancement.Reminders, "Reminder of your turn", "When the others have waited a day for your turn in an online game, your device tells you. In games with a time limit the reminder comes before the time is over."),
+			new(Enhancement.LargerText, "Text size of the device", "The menus and pages around the game use the text size from the settings of your device."),
+			new(Enhancement.ReadableMessages, "Readable messages", "Messages, questions and the newspaper of the game also appear in large letters, with buttons for the choices. VoiceOver reads them aloud."),
 			new(Enhancement.Statistics, "Statistics of all games", "Remembers every game you finish alone, not only the best six like the hall of fame. You find the list on this page.")
 		};
 

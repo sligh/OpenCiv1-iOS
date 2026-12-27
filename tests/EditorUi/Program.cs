@@ -92,6 +92,8 @@ namespace OpenCiv1.Tests
 				Run("backup page", TestBackupPage);
 				Run("campaign page", TestCampaignPage);
 				Run("film page", TestFilmPage);
+				Run("text size", TestTextSize);
+				Run("readable messages", TestReadableMessages);
 				Run("house rules", TestRules);
 				Run("sharing", TestSharing);
 				Run("presence", TestPresence);
@@ -1124,6 +1126,123 @@ namespace OpenCiv1.Tests
 			public void Access(string reference, Action<string> action) => action(this.Path);
 		}
 
+		private static void TestTextSize()
+		{
+			(double oldWidth, double oldHeight) = (window.Width, window.Height);
+			EnhancementsView page = new(() => { });
+			LayoutTransformControl scaled = TextSize.Wrap(page);
+			double device = 1.6;
+
+			TextSize.GetDeviceScale = () => device;
+			Expect(TextSize.GetScale(1180) == 1, "The text is larger although it's off");
+			EnhancementSettings.Set(Enhancement.LargerText, true);
+
+			try
+			{
+				Expect(TextSize.GetScale(1180) == 1.6 && Math.Abs(TextSize.GetScale(393) - 1.31) < 0.01 && TextSize.GetScale(280) == 1, "Wrong sizes");
+				device = 0.5;
+				Expect(TextSize.GetScale(1180) == 0.85, "The text gets too small");
+				device = 1.6;
+
+				foreach ((double width, double height) in new[] { (1180d, 820d), (393d, 852d) })
+				{
+					window.Width = width;
+					window.Height = height;
+					page.Open("Start");
+					window.Content = scaled;
+					TextSize.Apply(scaled, width);
+					Update();
+					Picture($"text size {width}");
+					// Also the lists that open over the page
+					ComboBox box = page.GetVisualDescendants().OfType<ComboBox>().Skip(1).First();
+					Click(box);
+					Picture($"text size list {width}");
+					Expect(box.IsDropDownOpen, "The list doesn't open");
+					box.IsDropDownOpen = false;
+					Update();
+				}
+
+				EnhancementSettings.Set(Enhancement.LargerText, false);
+				TextSize.Apply(scaled, 393);
+				Expect(scaled.LayoutTransform == null, "The text stays large");
+			}
+			finally
+			{
+				EnhancementSettings.Set(Enhancement.LargerText, false);
+				TextSize.GetDeviceScale = () => 1;
+				window.Content = null;
+				(window.Width, window.Height) = (oldWidth, oldHeight);
+			}
+		}
+
+		private static void TestReadableMessages()
+		{
+			List<string> spoken = new();
+			MessageView view = new();
+			Panel panel = new() { Children = { new Border { Background = Avalonia.Media.Brushes.DarkGreen }, view } };
+
+			MessageView.Announce = spoken.Add;
+			window.Content = panel;
+
+			// Engine and view together
+			OpenCiv1Game game = EditorDocument.NewMap("").Game;
+			game.Graphics.AllocateScreen(1);
+			EnhancementSettings.Set(Enhancement.ReadableMessages, true);
+
+			int Ask(string text, Action answer, int disabled = 0, bool help = false)
+			{
+				int result = -5;
+				Thread thread = new(() => { game.Var_b276_MenuBoxDisabledOptions = disabled; result = game.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(text, 60, 40, true, help, true); }, 16 * 1024 * 1024) { IsBackground = true };
+				thread.Start();
+				Wait(() => game.MenuBoxDialog.Message != null, "There is no message");
+				view.Show(game.MenuBoxDialog.Message);
+				Update();
+				answer();
+				Wait(() => thread.Join(0), "The game doesn't continue");
+				Expect(game.MenuBoxDialog.Message == null, "The message stays");
+				view.Show(null);
+				Update();
+				Expect(!view.IsVisible, "The message is still visible");
+
+				return result;
+			}
+
+			try
+			{
+				Expect(Ask("The Zulus want\nto talk to you.\nWill you receive them?\n Yes, now\n Never\n Later\n", () =>
+				{
+					Expect(HasText("The Zulus want to talk to you.\nWill you receive them?") && !Find<Button>("Never")!.IsEnabled, "Wrong text");
+					Picture("readable question");
+					Click("Later");
+				}, 2) == 2, "Wrong answer");
+				Expect(spoken.SequenceEqual(new[] { "The Zulus want to talk to you. Will you receive them?. Yes, now. Later" }), $"Wrong announcement: {string.Join("|", spoken)}");
+				Expect(Ask("\x7fStay?\n Yes\n No\n" + string.Concat(Enumerable.Range(1, 9).Select(i => $" {i}\n")), () => { Expect(HasText("Stay?") && !HasText("\x7f"), "There is a symbol"); Click("Close"); }) == -1, "Closing gives an answer");
+				Expect(Ask("Stay?\n Yes\n No\n", () => { game.Keys.Enqueue(0x5000); game.Keys.Enqueue(0xd); }) == 1, "The keys don't work any more");
+
+				game.MenuBoxDialog.Introduction = "Romans capture\nCarthage!\nCitizens celebrate.";
+				Ask("Press any key to continue.", () =>
+				{
+					Expect(HasText("Romans capture\nCarthage!\nCitizens celebrate.") && !HasText("Press any key"), "The newspaper isn't readable");
+					Picture("readable news");
+					Click("Continue");
+				});
+				Expect(game.MenuBoxDialog.Introduction.Length == 0, "The newspaper comes again");
+			}
+			finally
+			{
+				EnhancementSettings.Set(Enhancement.ReadableMessages, false);
+				MessageView.Announce = null;
+			}
+
+			// Without the switch there is only the original
+			Thread original = new(() => game.MenuBoxDialog.F0_2d05_0031_ShowMenuBox("Stay?\n Yes\n No\n", 60, 40, true, false, true), 16 * 1024 * 1024) { IsBackground = true };
+			original.Start();
+			Thread.Sleep(100);
+			Expect(game.MenuBoxDialog.Message == null, "There is a message although it's off");
+			game.Keys.Enqueue(0xd);
+			Wait(() => original.Join(0), "The original dialog doesn't end");
+		}
+
 		private static void TestFilmPage()
 		{
 			string statistics = Path.Combine(WorkFolder, "Statistics.json");
@@ -1648,8 +1767,14 @@ namespace OpenCiv1.Tests
 			File.WriteAllText(Path.Combine(MultiplayerEntry.MainFolder, "server.txt"), server.Address);
 
 			MultiplayerView multiplayer = ShowMultiplayer();
+			server.HoldAnswer = "info";
 			Click("Online");
-			Wait(() => Find<ComboBox>("Time for a turn") != null, "There is no time limit");
+			// Nothing may move when the answer of the server arrives
+			double before = Find<Button>("Create the game")!.TranslatePoint(new Point(), window)!.Value.Y;
+			Expect(Find<ComboBox>("Time for a turn") is { IsEffectivelyEnabled: false }, "The answer was already there");
+			server.HoldAnswer = "";
+			Wait(() => Find<ComboBox>("Time for a turn") is { IsEffectivelyEnabled: true }, "There is no time limit");
+			Expect(Find<Button>("Create the game")!.TranslatePoint(new Point(), window)!.Value.Y == before, "The page has moved");
 			Type("Name of the game", "Fast");
 			Type("Password", "tiger");
 			Choose("Your name nation", "Zulus");

@@ -15,6 +15,8 @@ Everything that isn't a part of the original game has a switch on the page *Enha
 | Campaign and weekly challenge | The eight scenarios one after the other, each with a goal in a limited time and three medals. A medal opens the next one, and the scenarios can still be played freely. The challenge of the week follows from the date alone: the same scenario, nation and difficulty for everybody, so points can be compared without a server. The goal is stored with the game, and the button 'Goal' shows how far it is |
 | Film of a game | The records which the original keeps for its replay become a film of the map: territories, cities, wars and wonders, with a slider and as an animated GIF to share. Saved games only show what the player knows. When a game ends, a film of the whole world is kept with the statistics |
 | Reminder of your turn | When an online game waits a day for the player, or before the time limit of the game is over, the device shows a notification |
+| Text size of the device | The start screen, the menus and all pages around the game follow the text size of iOS, up to twice as large. The editor and the plan of the advances keep their own zoom |
+| Readable messages | Messages, questions and the newspaper also appear in large letters over the lower part of the picture, with buttons for the choices. VoiceOver reads them aloud. The original dialog stays and works as before |
 | Statistics of all games | Every game the player finishes alone, with its result, rating, cities, wonders and advances, in `Documents/Statistics.json` |
 
 ## Backup
@@ -70,4 +72,4 @@ These need the current version of the server (`server/README.md`). With an older
 ## Next
 
 1. Immediate notifications for online games
-2. VoiceOver
+2. The city screen and the reports for VoiceOver

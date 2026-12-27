@@ -438,9 +438,13 @@ namespace OpenCiv1.UI
 		{
 			this.turnTimePanel.Children.Clear();
 
-			if (this.setupOnline && (this.serverFeatures?.Contains("limit") ?? false))
+			if (this.setupOnline)
 			{
-				this.turnTimePanel.Children.Add(EditorUi.Select("Time for a turn", turnTimes, this.setup.TurnHours, value => { this.setup.TurnHours = value; FillTurnTime(); }));
+				Control time = EditorUi.Select("Time for a turn", turnTimes, this.setup.TurnHours, value => { this.setup.TurnHours = value; FillTurnTime(); });
+
+				// It's always there, so nothing moves under the finger when the server answers. Older servers have no limit
+				time.IsEnabled = this.serverFeatures?.Contains("limit") ?? false;
+				this.turnTimePanel.Children.Add(time);
 
 				if (this.setup.TurnHours > 0)
 				{

@@ -94,6 +94,8 @@ namespace OpenCiv1.UI
 		private DateTime queueTime = DateTime.MinValue;
 		private DateTime queueKeyTime = DateTime.MinValue;
 		private readonly Panel chatPanel = new() { IsVisible = false, Background = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)) };
+		private readonly MessageView message = new();
+		private readonly LayoutTransformControl[] scaledPages;
 		private ChatView? chatView = null;
 		private int hiddenMessage = 0;
 		private OnlineTurn? onlineTurn = null;
@@ -186,13 +188,21 @@ namespace OpenCiv1.UI
 			this.queue = new QueueView(HideQueue, ChangeQueue) { IsVisible = false };
 			this.received = new ReceivedView(HideReceived, PlayReceived) { IsVisible = false };
 
-			this.Content = new Panel { Children = { layout, this.launcher, this.editor, this.scenarios, this.multiplayer, this.research, this.cityList, this.queue, this.enhancements, this.chatPanel, this.received, this.overlay } };
+			// The canvases of the editor and the advances have their own zoom
+			this.scaledPages = new Control[] { this.message, this.launcher, this.scenarios, this.multiplayer, this.cityList, this.queue, this.enhancements, this.chatPanel, this.received, this.overlay }.Select(TextSize.Wrap).ToArray();
+
+			Panel content = new() { Children = { layout, this.scaledPages[0], this.scaledPages[1], this.editor } };
+			content.Children.AddRange(this.scaledPages.Skip(2).Take(2));
+			content.Children.Add(this.research);
+			content.Children.AddRange(this.scaledPages.Skip(4));
+			this.Content = content;
+			this.SizeChanged += (_, _) => UpdateTextSize();
 
 			this.longPressTimer = new DispatcherTimer { Interval = LongPressTime };
 			this.longPressTimer.Tick += this.LongPressTimer_Tick;
 
 			this.redrawTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(20) };
-			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); UpdateCityList(); UpdateWorld(); UpdateTip(); UpdateWaitingQueue(); };
+			this.redrawTimer.Tick += (_, _) => { RedrawScreen(); UpdateOrders(); UpdateTurnBar(); UpdateCityList(); UpdateWorld(); UpdateTip(); UpdateWaitingQueue(); UpdateMessage(); };
 
 			this.KeyDown += this.GameView_KeyDown;
 			// Files from the last time which were not answered
@@ -413,9 +423,23 @@ namespace OpenCiv1.UI
 			this.enhancements.IsVisible = true;
 		}
 
+		private void UpdateTextSize()
+		{
+			foreach (LayoutTransformControl page in this.scaledPages)
+			{
+				TextSize.Apply(page, this.Bounds.Width);
+			}
+		}
+
+		/// <summary>
+		/// The message the game waits with, when no other page is open
+		/// </summary>
+		private void UpdateMessage() => this.message.Show(this.started ? this.game?.MenuBoxDialog.Message : null);
+
 		private void HideEnhancements()
 		{
 			this.enhancements.IsVisible = false;
+			UpdateTextSize();
 			this.ordersKey = "";
 			this.launcher.ShowSoundSetting();
 
@@ -782,6 +806,7 @@ namespace OpenCiv1.UI
 			this.redrawTimer.Stop();
 			CancelTouch();
 			this.started = false;
+			this.message.Show(null);
 			this.startedFromEditor = false;
 			this.startedFromScenarios = false;
 			this.startupGame = null;
@@ -961,6 +986,9 @@ namespace OpenCiv1.UI
 
 		public void OnForeground()
 		{
+			// It could have been changed in the settings
+			UpdateTextSize();
+
 			if (this.started)
 			{
 				this.redrawTimer.Start();

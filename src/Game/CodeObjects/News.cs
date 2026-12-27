@@ -138,6 +138,7 @@ namespace OpenCiv1
 
 			if (cityID != -2)
 			{
+				this.parent.MenuBoxDialog.Introduction = newsText;
 				this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox("Press any key to continue.", 80, 128, true, false, true);
 
 				this.parent.Graphics.DrawImage(this.parent.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, this.parent.Var_aa_Screen0_Rectangle, 0, 0);

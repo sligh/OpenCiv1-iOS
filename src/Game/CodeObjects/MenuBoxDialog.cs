@@ -1,3 +1,4 @@
+using OpenCiv1.Enhancements;
 using OpenCiv1.Graphics;
 using OpenCiv1.UI;
 
@@ -8,6 +9,14 @@ namespace OpenCiv1
 		private OpenCiv1Game parent;
 
 		private string[] Array_2fa6 = { "Spies report:", "Diplomats report:", "Travelers report:", "Defense Minister reports:", "Domestic Advisor reports:", "Foreign Minister reports:", "Science Advisor reports:" };
+
+		private volatile ReadableMessage? message = null;
+
+		/// <summary>What the game shows and waits for, only if the player wants to read it in larger letters</summary>
+		public ReadableMessage? Message => this.message;
+
+		/// <summary>The text of a page that is behind the next dialog</summary>
+		public string Introduction = "";
 
 		public MenuBoxDialog(OpenCiv1Game parent)
 		{
@@ -61,6 +70,9 @@ namespace OpenCiv1
 				// Instruction address 0x2d05:0x0621, size: 5
 				menuString = $"{Array_2fa6[(int)this.parent.Var_2f9e_MessageBoxStyle]}\n{menuString}";
 			}
+
+			string introduction = this.Introduction;
+			this.Introduction = "";
 
 			// We want to remove empty entries, because they shouldn't be in the list
 			string[] menuItems = menuString.TrimEnd().Split("\n" , StringSplitOptions.RemoveEmptyEntries);
@@ -323,6 +335,10 @@ namespace OpenCiv1
 				bool mouseActive = false;
 				bool exitLoop = false;
 
+				ReadableMessage? readable = EnhancementSettings.IsOn(Enhancement.ReadableMessages) ? new(introduction, menuString,
+					this.parent.Var_b276_MenuBoxDisabledOptions, this.parent.Var_d7f2_MenuBoxCheckedOptions, helpOption) : null;
+				this.message = readable;
+
 				while (true)
 				{
 					if (this.parent.Var_3936 != -1)
@@ -386,8 +402,14 @@ namespace OpenCiv1
 						}
 					}
 
+					if (readable != null && readable.Answer != ReadableMessage.NoAnswer)
+					{
+						selectedOptionIndex = readable.Answer;
+						exitLoop = true;
+					}
+
 					// Instruction address 0x2d05:0x01db, size: 5
-					if (this.parent.kbhit() != 0)
+					if (!exitLoop && this.parent.kbhit() != 0)
 					{
 						// Instruction address 0x2d05:0x01e5, size: 3
 						int pressedKey = this.parent.CommonTools.GetNavigationKey();
@@ -506,6 +528,8 @@ namespace OpenCiv1
 
 					if (exitLoop)
 					{
+						this.message = null;
+
 						if (selectedOptionIndex != -1)
 						{
 							if (!this.parent.GlobalPreferences.Debug.FastMode)

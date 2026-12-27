@@ -368,7 +368,13 @@ namespace OpenCiv1.Tests
 				Unit attacker = data.Players[playerID].Units[attackerID];
 				Unit defender = data.Players[enemyID].Units[defenderID];
 				List<bool> battles = new();
-				running.Game.BattleEnded = battles.Add;
+				bool correct = false;
+				// Compared at once: without another unit the turn ends, and the others move
+				running.Game.BattleEnded = won =>
+				{
+					correct = won == (defender.UnitType == UnitTypeEnum.None) && won != (attacker.UnitType == UnitTypeEnum.None);
+					battles.Add(won);
+				};
 
 				int moves = attacker.RemainingMoves;
 				Expect(running.Game.OrdersUnitID == attackerID && defender.Position == to, "The test game is wrong");
@@ -399,7 +405,7 @@ namespace OpenCiv1.Tests
 				running.OpenWith(() => running.Press(0x4d00));
 				running.Press(0xd);
 				running.Wait(() => battles.Count == 1, "There was no battle");
-				Expect(battles[0] == (defender.UnitType == UnitTypeEnum.None) && battles[0] != (attacker.UnitType == UnitTypeEnum.None), "The wrong result was reported");
+				Expect(correct, "The wrong result was reported");
 			}
 			finally
 			{
