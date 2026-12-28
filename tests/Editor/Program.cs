@@ -135,6 +135,7 @@ namespace OpenCiv1.Tests
 				Run("enhancements: disorder", TestDisorder);
 				Run("enhancements: attack", TestAttackQuestion);
 				Run("text of the leaders", TestLeaderTexts);
+				Run("scene of a new advance", TestDiscoveryScene);
 				Run("backup and restore", TestBackup);
 				Run("statistics", TestStatistics);
 				Run("score page", TestScorePage);

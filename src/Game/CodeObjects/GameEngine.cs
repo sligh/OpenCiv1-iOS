@@ -1753,9 +1753,11 @@ namespace OpenCiv1
 							researchAnimation = true;
 						}
 
+						// The scientists stand in front of a board, which is higher than the frame of the wise men
+						bool modernScene = F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID, TechnologyAdvanceEnum.Electricity);
+
 						if (researchAnimation)
 						{
-							researchFieldCount = 0;
 
 							// Instruction address 0x1ade:0x1738, size: 5
 							this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0,
@@ -1790,23 +1792,7 @@ namespace OpenCiv1
 						}
 						else
 						{
-							if (researchFieldCount == 0)
-							{
-								this.parent.Var_aa_Screen0_Rectangle.FontID = 6;
-							}
-
-							this.parent.Var_db38 = 1;
-
-							// Instruction address 0x1ade:0x188b, size: 5
-							this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(discoveryText, 96, (researchFieldCount != 0) ? 25 : 1, false, false, true);
-
-							this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
-
-							// Instruction address 0x1ade:0x18d3, size: 5
-							this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"ICONPG{(researchFileID / 9 + 1)}.PIC", false);
-
-							this.parent.Encyclopedia.DrawEncyclopediaImage(
-								((researchFileID % 3) * 111) + 1, (((researchFileID % 9) / 3) * 69) + 1, 110, 68, 174, (researchFieldCount != 0 ? 87 : 96));
+							DrawDiscovery(discoveryText, researchFileID, modernScene);
 
 							byte[] palette; // 0xc1d6
 							byte[] palette1; // 0xc5be
@@ -1980,6 +1966,31 @@ namespace OpenCiv1
 					firstPass = false;
 				}
 			}
+		}
+
+		/// <summary>
+		/// The words and the picture of a new advance, inside the frame of the scene
+		/// </summary>
+		/// <param name="modernScene">The board of the scientists, otherwise the frame of the wise men</param>
+		public void DrawDiscovery(string text, int fileID, bool modernScene)
+		{
+			if (!modernScene)
+			{
+				this.parent.Var_aa_Screen0_Rectangle.FontID = 6;
+			}
+
+			this.parent.Var_db38 = 1;
+
+			// The board is free from 29 to 120, the picture starts at 53
+			// Instruction address 0x1ade:0x188b, size: 5
+			this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(text, 96, modernScene ? 29 : 1, false, false, true);
+
+			this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
+
+			// Instruction address 0x1ade:0x18d3, size: 5
+			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"ICONPG{(fileID / 9 + 1)}.PIC", false);
+
+			this.parent.Encyclopedia.DrawEncyclopediaImage(((fileID % 3) * 111) + 1, (((fileID % 9) / 3) * 69) + 1, 110, 68, 174, modernScene ? 87 : 96);
 		}
 
 		/// <summary>

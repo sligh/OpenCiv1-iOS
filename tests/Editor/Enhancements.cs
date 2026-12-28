@@ -377,6 +377,39 @@ namespace OpenCiv1.Tests
 		}
 
 		/// <summary>
+		/// The words and the picture of every advance stay inside the board of the scientists, and beside the wise men
+		/// </summary>
+		private static void TestDiscoveryScene()
+		{
+			OpenCiv1Game game = EditorDocument.NewMap("").Game;
+			string nation = game.GameData.Nations.Select(item => item.Nationality).MaxBy(name => name.Length)!;
+
+			game.Graphics.AllocateScreen(1);
+
+			foreach (bool modern in new[] { false, true })
+			{
+				for (int i = 0; i < 72; i++)
+				{
+					string name = game.GameData.TechnologyAdvances[i].Name + ((i == 71) ? " 25" : "");
+
+					game.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"DISCOVR{(modern ? 2 : 1)}.PIC", false);
+					game.Graphics.DrawImage(game.Var_19d4_Screen1_Rectangle, 0, 0, 320, 200, game.Var_aa_Screen0_Rectangle, 0, 0);
+
+					int[] before = Enumerable.Range(0, 320 * 200).Select(at => (int)game.Graphics.GetPixel(0, at % 320, at / 320)).ToArray();
+
+					game.Var_aa_Screen0_Rectangle.FontID = 1;
+					game.GameEngine.DrawDiscovery($"{nation} {(modern ? "scientists" : "wise men")}\ndiscover the secret\nof {name}!\n", game.Encyclopedia.GetTechnologyAdvanceFileID(i), modern);
+
+					GPoint[] changed = Enumerable.Range(0, before.Length).Where(at => before[at] != game.Graphics.GetPixel(0, at % 320, at / 320)).Select(at => new GPoint(at % 320, at / 320)).ToArray();
+
+					Expect(changed.Length > 300, $"{name} isn't visible");
+					Expect(changed.All(at => modern ? at.X is >= 83 and <= 256 && at.Y is >= 29 and <= 120 :
+						(at.Y < 60 && at.X < 318) || (at.X is >= 118 and <= 230 && at.Y is >= 61 and <= 131)), $"{name} is larger than the frame, modern: {modern}");
+				}
+			}
+		}
+
+		/// <summary>
 		/// The question before an attack, and a city that's opened from the list
 		/// </summary>
 		private static void TestAttackQuestion()
