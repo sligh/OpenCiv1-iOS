@@ -316,7 +316,7 @@ namespace OpenCiv1.Multiplayer
 		private (int X, int Y) GetScreenPosition(GPoint position) =>
 			((this.parent.MapManagement.AdjustXPosition(position.X - this.parent.Var_d4cc_MapViewX) * 16) + 80, ((position.Y - this.parent.Var_d75e_MapViewY) * 16) + 8);
 
-		private int GetUnitBitmap(int playerID, UnitTypeEnum type) => this.parent.Array_d4ce[64 + (playerID * 32) + (int)type];
+		private int GetUnitBitmap(int playerID, UnitTypeEnum type) => this.parent.Array_d4ce[64 + (playerID * Limits.UnitBitmaps) + (int)type];
 
 		/// <summary>
 		/// Moves the picture of the unit from its position towards the target, 16 pixels are the complete way

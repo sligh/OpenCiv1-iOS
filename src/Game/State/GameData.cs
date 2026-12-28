@@ -154,10 +154,10 @@ namespace OpenCiv1
 		public GPoint[] CityPositions = new GPoint[256];
 
 		// Wonders
-		public short[] WonderCityID = new short[22];
+		public short[] WonderCityID = new short[Limits.Wonders + 1];
 
 		// Technology
-		public short[] TechnologyFirstDiscoveredBy = new short[72];
+		public short[] TechnologyFirstDiscoveredBy = new short[Limits.AllTechnologies];
 		public short MaximumTechnologyCount = 0;
 
 		// Map
@@ -232,6 +232,12 @@ namespace OpenCiv1
 			new GPoint(-2, 1), new GPoint(-2, -1), new GPoint(0, 0)
 		};
 
+#if EXPANDED
+		private const TechnologyAdvanceEnum replacedByStealth = TechnologyAdvanceEnum.Stealth;
+#else
+		private const TechnologyAdvanceEnum replacedByStealth = TechnologyAdvanceEnum.NewFutureTechnology;
+#endif
+
 		private UnitDefinition[] unitTypes = 
 		{
 			new UnitDefinition(UnitTypeEnum.Settler, "Settlers", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 1, 0, 0, 1, 4, 0, 0, UnitStrategyTypeEnum.Settle, TechnologyAdvanceEnum.None),	// 0
@@ -248,8 +254,8 @@ namespace OpenCiv1
 			new UnitDefinition(UnitTypeEnum.Armor, "Armor", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 3, 0, 10, 5, 8, 0, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.Automobile),	// 11
 			new UnitDefinition(UnitTypeEnum.MechanicInfantry, "Mech. Inf.", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 3, 0, 6, 6, 5, 0, 0, UnitStrategyTypeEnum.Defense, TechnologyAdvanceEnum.LaborUnion),	// 12
 			new UnitDefinition(UnitTypeEnum.Artillery, "Artillery", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 2, 0, 12, 2, 6, 0, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.Robotics),	// 13
-			new UnitDefinition(UnitTypeEnum.Fighter, "Fighter", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Air, 10, 1, 4, 2, 6, 2, 0, UnitStrategyTypeEnum.AirAttack, TechnologyAdvanceEnum.Flight),	// 14
-			new UnitDefinition(UnitTypeEnum.Bomber, "Bomber", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Air, 8, 2, 12, 1, 12, 2, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.AdvancedFlight),	// 15
+			new UnitDefinition(UnitTypeEnum.Fighter, "Fighter", replacedByStealth, UnitMovementTypeEnum.Air, 10, 1, 4, 2, 6, 2, 0, UnitStrategyTypeEnum.AirAttack, TechnologyAdvanceEnum.Flight),	// 14
+			new UnitDefinition(UnitTypeEnum.Bomber, "Bomber", replacedByStealth, UnitMovementTypeEnum.Air, 8, 2, 12, 1, 12, 2, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.AdvancedFlight),	// 15
 			new UnitDefinition(UnitTypeEnum.Trireme, "Trireme", TechnologyAdvanceEnum.Navigation, UnitMovementTypeEnum.Water, 3, 0, 1, 0, 4, 0, 2, UnitStrategyTypeEnum.SeaTransport, TechnologyAdvanceEnum.Mapmaking),	// 16
 			new UnitDefinition(UnitTypeEnum.Sail, "Sail", TechnologyAdvanceEnum.Magnetism, UnitMovementTypeEnum.Water, 3, 0, 1, 1, 4, 0, 3, UnitStrategyTypeEnum.SeaTransport, TechnologyAdvanceEnum.Navigation),	// 17
 			new UnitDefinition(UnitTypeEnum.Frigate, "Frigate", TechnologyAdvanceEnum.Industrialization, UnitMovementTypeEnum.Water, 3, 0, 2, 2, 4, 0, 4, UnitStrategyTypeEnum.SeaTransport, TechnologyAdvanceEnum.Magnetism),	// 18
@@ -261,7 +267,25 @@ namespace OpenCiv1
 			new UnitDefinition(UnitTypeEnum.Transport, "Transport", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Water, 4, 0, 0, 3, 5, 0, 8, UnitStrategyTypeEnum.SeaTransport, TechnologyAdvanceEnum.Industrialization),	// 24
 			new UnitDefinition(UnitTypeEnum.Nuclear, "Nuclear", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Air, 16, 1, 99, 0, 16, 0, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.Rocketry),	// 25
 			new UnitDefinition(UnitTypeEnum.Diplomat, "Diplomat", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 2, 0, 0, 0, 3, 0, 0, UnitStrategyTypeEnum.Neutral, TechnologyAdvanceEnum.Writing),	// 26
-			new UnitDefinition(UnitTypeEnum.Caravan, "Caravan", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 1, 0, 0, 1, 5, 0, 0, UnitStrategyTypeEnum.Neutral, TechnologyAdvanceEnum.Trade) // 27
+			new UnitDefinition(UnitTypeEnum.Caravan, "Caravan", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 1, 0, 0, 1, 5, 0, 0, UnitStrategyTypeEnum.Neutral, TechnologyAdvanceEnum.Trade), // 27
+#if EXPANDED
+			new UnitDefinition(UnitTypeEnum.Archers, "Archers", TechnologyAdvanceEnum.Gunpowder, UnitMovementTypeEnum.Land, 1, 0, 3, 2, 3, 0, 0, UnitStrategyTypeEnum.Defense, TechnologyAdvanceEnum.WarriorCode),
+			new UnitDefinition(UnitTypeEnum.Pikemen, "Pikemen", TechnologyAdvanceEnum.Gunpowder, UnitMovementTypeEnum.Land, 1, 0, 1, 2, 2, 0, 0, UnitStrategyTypeEnum.Defense, TechnologyAdvanceEnum.Feudalism),
+			new UnitDefinition(UnitTypeEnum.Explorer, "Explorer", TechnologyAdvanceEnum.Flight, UnitMovementTypeEnum.Land, 1, 0, 0, 1, 3, 0, 0, UnitStrategyTypeEnum.Neutral, TechnologyAdvanceEnum.Seafaring),
+			new UnitDefinition(UnitTypeEnum.Dragoons, "Dragoons", TechnologyAdvanceEnum.Automobile, UnitMovementTypeEnum.Land, 2, 0, 5, 2, 5, 0, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.Leadership),
+			new UnitDefinition(UnitTypeEnum.Engineers, "Engineers", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 2, 0, 0, 2, 4, 0, 0, UnitStrategyTypeEnum.Settle, TechnologyAdvanceEnum.Explosives),
+			new UnitDefinition(UnitTypeEnum.Destroyer, "Destroyer", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Water, 6, 0, 4, 4, 6, 3, 0, UnitStrategyTypeEnum.SeaAttack, TechnologyAdvanceEnum.Electricity),
+			new UnitDefinition(UnitTypeEnum.AlpineTroops, "Alpine Troops", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 1, 0, 5, 5, 5, 0, 0, UnitStrategyTypeEnum.Defense, TechnologyAdvanceEnum.Tactics),
+			new UnitDefinition(UnitTypeEnum.Spy, "Spy", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 3, 0, 0, 0, 3, 0, 0, UnitStrategyTypeEnum.Neutral, TechnologyAdvanceEnum.Espionage),
+			new UnitDefinition(UnitTypeEnum.Marines, "Marines", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 1, 0, 8, 5, 6, 0, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.AmphibiousWarfare),
+			new UnitDefinition(UnitTypeEnum.Partisans, "Partisans", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 1, 0, 4, 4, 5, 0, 0, UnitStrategyTypeEnum.Defense, TechnologyAdvanceEnum.GuerillaWarfare),
+			new UnitDefinition(UnitTypeEnum.FieldGun, "Field Gun", TechnologyAdvanceEnum.Robotics, UnitMovementTypeEnum.Land, 1, 0, 10, 1, 5, 0, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.MachineTools),
+			new UnitDefinition(UnitTypeEnum.Paratroopers, "Paratroopers", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Land, 1, 0, 6, 4, 6, 0, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.CombinedArms),
+			new UnitDefinition(UnitTypeEnum.Helicopter, "Helicopter", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Air, 6, 2, 10, 3, 10, 2, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.CombinedArms),
+			new UnitDefinition(UnitTypeEnum.CruiseMissile, "Cruise Missile", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Air, 12, 1, 18, 0, 6, 0, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.Rocketry),
+			new UnitDefinition(UnitTypeEnum.StealthFighter, "Stealth Fighter", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Air, 14, 1, 8, 4, 8, 2, 0, UnitStrategyTypeEnum.AirAttack, TechnologyAdvanceEnum.Stealth),
+			new UnitDefinition(UnitTypeEnum.StealthBomber, "Stealth Bomber", TechnologyAdvanceEnum.NewFutureTechnology, UnitMovementTypeEnum.Air, 12, 2, 18, 5, 16, 2, 0, UnitStrategyTypeEnum.LandAttack, TechnologyAdvanceEnum.Stealth),
+#endif
 		};
 
 		private ImprovementDefinition[] improvementTypes =
@@ -288,9 +312,23 @@ namespace OpenCiv1
 			new ImprovementDefinition(19, "Power Plant", 16, 4, TechnologyAdvanceEnum.Refining, TechnologyAdvanceEnum.None),
 			new ImprovementDefinition(20, "Hydro Plant", 24, 4, TechnologyAdvanceEnum.Electronics, TechnologyAdvanceEnum.None),
 			new ImprovementDefinition(21, "Nuclear Plant", 16, 2, TechnologyAdvanceEnum.NuclearPower, TechnologyAdvanceEnum.None),
-			new ImprovementDefinition(22, "SS Structural", 8, 0, TechnologyAdvanceEnum.SpaceFlight, TechnologyAdvanceEnum.None),
-			new ImprovementDefinition(23, "SS Component", 16, 0, TechnologyAdvanceEnum.Plastics, TechnologyAdvanceEnum.None),
-			new ImprovementDefinition(24, "SS Module", 32, 0, TechnologyAdvanceEnum.Robotics, TechnologyAdvanceEnum.None)
+#if EXPANDED
+			new ImprovementDefinition((int)ImprovementEnum.Harbour, "Harbour", 6, 1, TechnologyAdvanceEnum.Seafaring, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.CoastalDefense, "Coastal Defense", 8, 1, TechnologyAdvanceEnum.Gunpowder, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.SewerSystem, "Sewer System", 12, 2, TechnologyAdvanceEnum.Sanitation, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.StockExchange, "Stock Exchange", 16, 3, TechnologyAdvanceEnum.Economics, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.Supermarket, "Supermarket", 12, 3, TechnologyAdvanceEnum.Refrigeration, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.PoliceStation, "Police Station", 8, 2, TechnologyAdvanceEnum.Communism, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.Superhighways, "Superhighways", 16, 3, TechnologyAdvanceEnum.Automobile, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.Airport, "Airport", 16, 3, TechnologyAdvanceEnum.Radio, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.SAMBattery, "SAM Battery", 10, 2, TechnologyAdvanceEnum.Rocketry, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.ResearchLab, "Research Lab", 16, 3, TechnologyAdvanceEnum.Computers, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.OffshorePlatform, "Offshore Platform", 16, 3, TechnologyAdvanceEnum.Miniaturization, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.SolarPlant, "Solar Plant", 32, 4, TechnologyAdvanceEnum.Environmentalism, TechnologyAdvanceEnum.None),
+#endif
+			new ImprovementDefinition((int)ImprovementEnum.SSStructural, "SS Structural", 8, 0, TechnologyAdvanceEnum.SpaceFlight, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.SSComponent, "SS Component", 16, 0, TechnologyAdvanceEnum.Plastics, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)ImprovementEnum.SSModule, "SS Module", 32, 0, TechnologyAdvanceEnum.Robotics, TechnologyAdvanceEnum.None)
 		};
 
 		private TechnologyAdvanceDefinition[] technologyAdvanceTypes =
@@ -362,6 +400,24 @@ namespace OpenCiv1
 			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Conscription, "Conscription", TechnologyAdvanceEnum.TheRepublic, TechnologyAdvanceEnum.Explosives),
 			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.LaborUnion, "Labor Union", TechnologyAdvanceEnum.MassProduction, TechnologyAdvanceEnum.Communism),
 			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.FusionPower, "Fusion Power", TechnologyAdvanceEnum.NuclearPower, TechnologyAdvanceEnum.Superconductor),
+#if EXPANDED
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.WarriorCode, "Warrior Code", TechnologyAdvanceEnum.None, TechnologyAdvanceEnum.None),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Seafaring, "Seafaring", TechnologyAdvanceEnum.Pottery, TechnologyAdvanceEnum.Mapmaking),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Sanitation, "Sanitation", TechnologyAdvanceEnum.Engineering, TechnologyAdvanceEnum.Medicine),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Economics, "Economics", TechnologyAdvanceEnum.Banking, TechnologyAdvanceEnum.University),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Leadership, "Leadership", TechnologyAdvanceEnum.Chivalry, TechnologyAdvanceEnum.Gunpowder),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Refrigeration, "Refrigeration", TechnologyAdvanceEnum.Sanitation, TechnologyAdvanceEnum.Electricity),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Tactics, "Tactics", TechnologyAdvanceEnum.Conscription, TechnologyAdvanceEnum.Leadership),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Espionage, "Espionage", TechnologyAdvanceEnum.Communism, TechnologyAdvanceEnum.Democracy),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.AmphibiousWarfare, "Amphibious Warfare", TechnologyAdvanceEnum.Navigation, TechnologyAdvanceEnum.Tactics),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Radio, "Radio", TechnologyAdvanceEnum.Flight, TechnologyAdvanceEnum.Electricity),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.GuerillaWarfare, "Guerilla Warfare", TechnologyAdvanceEnum.Communism, TechnologyAdvanceEnum.Tactics),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.MachineTools, "Machine Tools", TechnologyAdvanceEnum.Steel, TechnologyAdvanceEnum.Tactics),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.CombinedArms, "Combined Arms", TechnologyAdvanceEnum.Automobile, TechnologyAdvanceEnum.AdvancedFlight),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Miniaturization, "Miniaturization", TechnologyAdvanceEnum.MachineTools, TechnologyAdvanceEnum.Electronics),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Stealth, "Stealth", TechnologyAdvanceEnum.Superconductor, TechnologyAdvanceEnum.AdvancedFlight),
+			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.Environmentalism, "Environmentalism", TechnologyAdvanceEnum.Recycling, TechnologyAdvanceEnum.SpaceFlight),
+#endif
 			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.FutureTechnology1, "1", TechnologyAdvanceEnum.NewFutureTechnology, TechnologyAdvanceEnum.NewFutureTechnology),
 			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.FutureTechnology2, "2", TechnologyAdvanceEnum.NewFutureTechnology, TechnologyAdvanceEnum.NewFutureTechnology),
 			new TechnologyAdvanceDefinition(TechnologyAdvanceEnum.FutureTechnology3, "3", TechnologyAdvanceEnum.NewFutureTechnology, TechnologyAdvanceEnum.NewFutureTechnology),
@@ -437,7 +493,16 @@ namespace OpenCiv1
 			new ImprovementDefinition(18, "United Nations", 60, 0, TechnologyAdvanceEnum.Communism, TechnologyAdvanceEnum.None),
 			new ImprovementDefinition(19, "Apollo Program", 60, 0, TechnologyAdvanceEnum.SpaceFlight, TechnologyAdvanceEnum.None),
 			new ImprovementDefinition(20, "SETI Program", 60, 0, TechnologyAdvanceEnum.Computers, TechnologyAdvanceEnum.None),
-			new ImprovementDefinition(21, "Cure for Cancer", 60, 0, TechnologyAdvanceEnum.GeneticEngineering, TechnologyAdvanceEnum.None)
+			new ImprovementDefinition(21, "Cure for Cancer", 60, 0, TechnologyAdvanceEnum.GeneticEngineering, TechnologyAdvanceEnum.None),
+#if EXPANDED
+			new ImprovementDefinition((int)WonderEnum.MarcoPolosEmbassy, "Marco Polo's Embassy", 30, 0, TechnologyAdvanceEnum.Trade, TechnologyAdvanceEnum.Communism),
+			new ImprovementDefinition((int)WonderEnum.SunTzusWarAcademy, "Sun Tzu's War Academy", 30, 0, TechnologyAdvanceEnum.Feudalism, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)WonderEnum.KingRichardsCrusade, "King Richard's Crusade", 30, 0, TechnologyAdvanceEnum.Engineering, TechnologyAdvanceEnum.Robotics),
+			new ImprovementDefinition((int)WonderEnum.LeonardosWorkshop, "Leonardo's Workshop", 40, 0, TechnologyAdvanceEnum.Invention, TechnologyAdvanceEnum.Automobile),
+			new ImprovementDefinition((int)WonderEnum.ASmithsTradingCo, "A.Smith's Trading Co.", 40, 0, TechnologyAdvanceEnum.Economics, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)WonderEnum.EiffelTower, "Eiffel Tower", 30, 0, TechnologyAdvanceEnum.SteamEngine, TechnologyAdvanceEnum.None),
+			new ImprovementDefinition((int)WonderEnum.StatueOfLiberty, "Statue of Liberty", 40, 0, TechnologyAdvanceEnum.Democracy, TechnologyAdvanceEnum.None),
+#endif
 		};
 
 		public GameData()
@@ -556,13 +621,13 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public ImprovementDefinition GetImprovementType(int index)
 		{
-			if (index < 25)
+			if (index <= Limits.Improvements)
 			{
 				return this.improvementTypes[index];
 			}
 			else
 			{
-				return this.wonderTypes[index - 24];
+				return this.wonderTypes[index - Limits.Improvements];
 			}
 		}
 

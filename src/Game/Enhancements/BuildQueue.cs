@@ -18,7 +18,7 @@ namespace OpenCiv1.Enhancements
 	public record BuildItem(int ID, string Name, int Turns)
 	{
 		public bool IsUnit => this.ID >= 0;
-		public bool IsWonder => this.ID < -24;
+		public bool IsWonder => this.ID < -Limits.Improvements;
 	}
 
 	/// <param name="Choices">Everything the player can add, also what gets possible with the items before</param>
@@ -60,7 +60,7 @@ namespace OpenCiv1.Enhancements
 			}
 		}
 
-		private static bool IsProduct(int item) => item is >= -45 and < 28;
+		private static bool IsProduct(int item) => item is >= -Limits.Improvements - Limits.Wonders and < Limits.Units;
 
 		private bool IsCurrent(BuildQueue queue)
 		{
@@ -152,9 +152,9 @@ namespace OpenCiv1.Enhancements
 		private int[] GetPossible(int cityID, IEnumerable<int> before)
 		{
 			City city = this.parent.GameData.Cities[cityID];
-			uint improvements = city.ImprovementFlags;
+			ImprovementBits improvements = city.ImprovementFlags;
 
-			foreach (int item in before.Where(item => item is <= -2 and >= -21))
+			foreach (int item in before.Where(item => item is <= -2 and >= -Limits.Buildings))
 			{
 				city.AddImprovement(City.BitToImprovementEnum(-item - 1));
 			}
@@ -176,7 +176,7 @@ namespace OpenCiv1.Enhancements
 			int[] before = items.Append(city.CurrentProductionID).ToArray();
 			int[] choices = GetPossible(cityID, before)
 				// Only units can be built again
-				.Where(item => item >= 0 || !before.Contains(item) || item is <= -22 and >= -24).ToArray();
+				.Where(item => item >= 0 || !before.Contains(item) || item is < -Limits.Buildings and >= -Limits.Improvements).ToArray();
 			int shields = Assistant.Look(this.parent, city, () =>
 			{
 				this.parent.CityWorker.F0_1d12_0045_ProcessCityState(cityID, -1);

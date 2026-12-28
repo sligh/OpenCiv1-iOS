@@ -360,7 +360,7 @@ namespace OpenCiv1.Editor
 
 			foreach (Unit unit in GetUnits(playerID).Where(unit => unit.UnitType != UnitTypeEnum.Nuclear))
 			{
-				if (unit.UnitType == UnitTypeEnum.Settler)
+				if (unit.UnitType.IsSettler())
 				{
 					player.SettlerCount++;
 				}

@@ -66,7 +66,7 @@ namespace OpenCiv1
 
 				if (unit.UnitType != UnitTypeEnum.None && unit.UnitType != UnitTypeEnum.Nuclear)
 				{
-					if (unit.UnitType == UnitTypeEnum.Settler)
+					if (unit.UnitType.IsSettler())
 					{
 						this.parent.GameData.Players[playerID].SettlerCount++;
 					}
@@ -108,7 +108,7 @@ namespace OpenCiv1
 			this.parent.GameData.Players[playerID].TotalCitySize = 0;
 			this.parent.GameData.Players[playerID].CityCount = 0;
 
-			for (int i = 0; i < 28; i++)
+			for (int i = 0; i < Limits.Units; i++)
 			{
 				this.parent.GameData.Players[playerID].UnitsInProduction[i] = 0;
 			}
@@ -396,11 +396,11 @@ namespace OpenCiv1
 									((this.parent.GameData.Units[(int)unitType].UnitRoleType != unitRoleType ||
 									this.parent.MapManagement.GetGroupID(this.parent.GameData.Players[playerID].UnitPolicies[j].Position.X,
 										this.parent.GameData.Players[playerID].UnitPolicies[j].Position.Y) != groupID) &&
-									(unitType != UnitTypeEnum.Bomber || (unitRoleType != UnitStrategyTypeEnum.SeaAttack && this.parent.GameData.Units[(int)unitType].UnitRoleType != unitRoleType)))) continue;
+									(!unitType.IsBomber() || (unitRoleType != UnitStrategyTypeEnum.SeaAttack && this.parent.GameData.Units[(int)unitType].UnitRoleType != unitRoleType)))) continue;
 
 								int distance = this.parent.MapManagement.GetDistance(x, y, this.parent.GameData.Players[playerID].UnitPolicies[j].Position);
 
-								if (this.parent.GameData.Players[playerID].Units[i].UnitType != UnitTypeEnum.Bomber)
+								if (!this.parent.GameData.Players[playerID].Units[i].UnitType.IsBomber())
 								{
 									distance = (unitThresholds[j] * distance) / (this.parent.GameData.Players[playerID].UnitPolicies[j].Policy + 1);
 
@@ -500,6 +500,11 @@ namespace OpenCiv1
 
 			int playerIDBit = (0x1 << playerID);
 
+#if EXPANDED
+			if (this.parent.Expanded.GetMove(playerID, unitID) is int expandedMove)
+				return expandedMove;
+
+#endif
 			if (this.parent.SmartOpponents.GetMove(playerID, unitID) is int smartMove)
 				return smartMove;
 
@@ -511,12 +516,12 @@ namespace OpenCiv1
 			{
 				Unit unit = this.parent.GameData.Players[playerID].Units[unitID];
 
-				if (unit.UnitType == UnitTypeEnum.Bomber && unit.SpecialMoves <= 0)
+				if (unit.UnitType.IsBomber() && unit.SpecialMoves <= 0)
 				{
 					return 'h';
 				}
 
-				if (unit.UnitType != UnitTypeEnum.Fighter || unit.GoToDestination.X == -1)
+				if (!unit.UnitType.IsFighter() || unit.GoToDestination.X == -1)
 				{
 					if ((this.parent.GameData.Units[(int)unit.UnitType].MoveCount / 2) * 3 >= unit.RemainingMoves)
 					{
@@ -528,7 +533,7 @@ namespace OpenCiv1
 
 					for (int i = 0; i < 128; i++)
 					{
-						if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Units[i].UnitType == UnitTypeEnum.Bomber &&
+						if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Units[i].UnitType.IsBomber() &&
 							(this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].Units[i].VisibleByPlayer & playerIDBit) != 0)
 						{
 							int distance = this.parent.MapManagement.GetDistance(
@@ -729,7 +734,7 @@ namespace OpenCiv1
 					return ' ';
 				}
 
-				if (unitType == UnitTypeEnum.Diplomat)
+				if (unitType.IsDiplomat())
 				{
 					if (unit.GoToDestination.X == -1)
 					{
@@ -795,7 +800,11 @@ namespace OpenCiv1
 
 						if (cityBuildScore > 9 && (15 - nearestCityDistance) <= cityBuildScore && !isUnitNear)
 						{
-							if (unitRoleType == UnitStrategyTypeEnum.Settle)
+							if (unitRoleType == UnitStrategyTypeEnum.Settle && !unitType.CanFoundCities())
+							{
+								// Engineers only work on the land
+							}
+							else if (unitRoleType == UnitStrategyTypeEnum.Settle)
 							{
 								if (newUnitDirection != 0)
 								{
@@ -812,7 +821,7 @@ namespace OpenCiv1
 
 				int buildScore = this.parent.MapManagement.GetBuildLocationScore(unitX, unitY);
 
-				if (unitRoleType == UnitStrategyTypeEnum.Settle &&
+				if (unitRoleType == UnitStrategyTypeEnum.Settle && unitType.CanFoundCities() &&
 					this.parent.GameData.DifficultyLevel != 0 &&
 					this.parent.GameData.HumanPlayerID == ((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
 					!isUnitNear &&
@@ -1413,7 +1422,7 @@ namespace OpenCiv1
 					}
 				}
 
-				if (unitRoleType == UnitStrategyTypeEnum.Settle &&
+				if (unitRoleType == UnitStrategyTypeEnum.Settle && unitType.CanFoundCities() &&
 					this.parent.GameData.Players[playerID].Continents[groupID].CityCount > this.parent.GameData.Continents[groupID].BuildSiteCount / 8)
 				{
 					if (nearestCityDistance == 0 && this.parent.GameData.Cities[nearestCityID].ActualSize < 10)
@@ -1466,7 +1475,7 @@ namespace OpenCiv1
 							int selectedActiveUnitID = this.parent.MapManagement.GetCellActiveUnitID(newX, newY);
 							int selectedActivePlayerID = this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY);
 
-							if (selectedActiveUnitID != -1 && this.parent.GameData.Players[selectedActivePlayerID].Units[selectedActiveUnitID].UnitType == UnitTypeEnum.Diplomat)
+							if (selectedActiveUnitID != -1 && this.parent.GameData.Players[selectedActivePlayerID].Units[selectedActiveUnitID].UnitType.IsDiplomat())
 							{
 								int activeUnitID = selectedActiveUnitID;
 
@@ -1474,7 +1483,7 @@ namespace OpenCiv1
 								{
 									activeUnitID = this.parent.GameData.Players[selectedActivePlayerID].Units[activeUnitID].NextUnitID;
 								}
-								while ((activeUnitID != -1 && activeUnitID != selectedActiveUnitID) && this.parent.GameData.Players[selectedActivePlayerID].Units[activeUnitID].UnitType == UnitTypeEnum.Diplomat);
+								while ((activeUnitID != -1 && activeUnitID != selectedActiveUnitID) && this.parent.GameData.Players[selectedActivePlayerID].Units[activeUnitID].UnitType.IsDiplomat());
 
 								if (activeUnitID != -1)
 								{
@@ -1484,7 +1493,7 @@ namespace OpenCiv1
 
 							if ((!isUnitNear || this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Land ||
 								selectedActiveUnitID != -1 || !this.parent.UnitManagement.F0_1866_1725_IsUnitNear(playerID, newX, newY) ||
-								unit.UnitType == UnitTypeEnum.Diplomat || unit.UnitType == UnitTypeEnum.Caravan || terrainType == TerrainTypeEnum.Water) &&
+								unit.UnitType.IgnoresZones() || terrainType == TerrainTypeEnum.Water) &&
 								(terrainType != TerrainTypeEnum.Water || this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Land ||
 								selectedActiveUnitID == -1 || newCityPlayerID == playerID))
 							{
@@ -1635,7 +1644,7 @@ namespace OpenCiv1
 												selectedActiveUnitID = this.parent.UnitManagement.F0_1866_1122_GetBestDefenseUnitInStack(newCityPlayerID, selectedActiveUnitID);
 
 												if (this.parent.GameData.Units[(int)this.parent.GameData.Players[newCityPlayerID].Units[selectedActiveUnitID].UnitType].MovementType != UnitMovementTypeEnum.Air ||
-													unit.UnitType == UnitTypeEnum.Fighter ||
+													unit.UnitType.IsFighter() ||
 													(this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) & TerrainImprovementFlagsEnum.City) == TerrainImprovementFlagsEnum.City)
 												{
 													int attackScore = this.parent.AttackActions.AttackUnit(playerID, unitID, newCityPlayerID, selectedActiveUnitID, false);
@@ -2253,12 +2262,12 @@ namespace OpenCiv1
 		
 			unit.GoToDestination = OpenCiv1Game.InvalidPosition;
 
-			if (unit.UnitType == UnitTypeEnum.Diplomat)
+			if (unit.UnitType.IsDiplomat())
 			{
 				TerrainTypeEnum terrainType = this.parent.MapManagement.GetTerrainType(unitX, unitY);
 
 				if (unit.NextUnitID != -1 && terrainType != TerrainTypeEnum.Water &&
-					this.parent.GameData.Players[playerID].Units[unit.NextUnitID].UnitType != UnitTypeEnum.Diplomat)
+					!this.parent.GameData.Players[playerID].Units[unit.NextUnitID].UnitType.IsDiplomat())
 				{
 					return ' ';
 				}
@@ -2282,7 +2291,7 @@ namespace OpenCiv1
 							this.parent.GameData.Players[playerID].Units[playerUnitID].Position);
 						nearestDistance = nearestUnitDistance;
 
-						if (nearestUnitDistance < 4 && this.parent.GameData.Players[playerID].Units[playerUnitID].UnitType != UnitTypeEnum.Diplomat)
+						if (nearestUnitDistance < 4 && !this.parent.GameData.Players[playerID].Units[playerUnitID].UnitType.IsDiplomat())
 						{
 							unit.GoToDestination = this.parent.GameData.Players[playerID].Units[playerUnitID].Position;
 
@@ -2321,7 +2330,7 @@ namespace OpenCiv1
 							int activeUnitID = this.parent.MapManagement.GetCellActiveUnitID(newX, newY);
 							int activeUnitPlayerID = this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY);
 
-							if (unit.UnitType != UnitTypeEnum.Diplomat)
+							if (!unit.UnitType.IsDiplomat())
 							{
 								if (!this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY).HasFlag(TerrainImprovementFlagsEnum.City) ||
 									this.parent.MapManagement.GetCityOwner(newX, newY) == playerID)
@@ -2348,7 +2357,7 @@ namespace OpenCiv1
 									{
 										if (this.parent.MapManagement.GetTerrainType(unitX, unitY) != TerrainTypeEnum.Water)
 										{
-											if (this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].UnitType != UnitTypeEnum.Diplomat)
+											if (!this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].UnitType.IsDiplomat())
 											{
 												attackScore += 99;
 											}

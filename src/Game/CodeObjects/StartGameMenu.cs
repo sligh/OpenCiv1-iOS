@@ -95,6 +95,9 @@ namespace OpenCiv1
 			this.parent.BuildQueues.SetAll(null);
 			this.parent.AutoSettlers.SetAll(null);
 			this.parent.SmartOpponents.Reset();
+#if EXPANDED
+			this.parent.Expanded.Reset();
+#endif
 			this.parent.Mission = null;
 
 			StringBuilder tribeList = new();
@@ -229,7 +232,7 @@ namespace OpenCiv1
 			
 			startText.Append(this.parent.LanguageTools.F0_2f4d_044f_GetTextFromKingSection("*INIT"));
 
-			for (int i = 0; i < 72; i++)
+			for (int i = 0; i < Limits.AllTechnologies; i++)
 			{
 				if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID, (TechnologyAdvanceEnum)i))
 				{
@@ -278,12 +281,12 @@ namespace OpenCiv1
 				this.parent.GameData.CityPositions[i] = OpenCiv1Game.InvalidPosition;
 			}
 
-			for (int i = 0; i < 72; i++)
+			for (int i = 0; i < Limits.AllTechnologies; i++)
 			{
 				this.parent.GameData.TechnologyFirstDiscoveredBy[i] = 0;
 			}
 
-			for (int i = 0; i < 22; i++)
+			for (int i = 0; i <= Limits.Wonders; i++)
 			{
 				this.parent.GameData.WonderCityID[i] = -1;
 			}
@@ -393,7 +396,7 @@ namespace OpenCiv1
 
 				if (this.parent.GameData.TurnCount != 0)
 				{
-					for (int i = 0; i < 72; i++)
+					for (int i = 0; i < Limits.AllTechnologies; i++)
 					{
 						if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID, (TechnologyAdvanceEnum)i) &&
 							(this.parent.GameData.TechnologyFirstDiscoveredBy[i] & 0x7) != 0 &&
@@ -572,7 +575,7 @@ namespace OpenCiv1
 
 						this.parent.GameData.Players[playerID].DiscoveredTechnologyCount = 1;
 
-						for (int i = 0; i < 28; i++)
+						for (int i = 0; i < Limits.Units; i++)
 						{
 							this.parent.GameData.Players[playerID].LostUnits[i] = 0;
 							this.parent.GameData.Players[playerID].ActiveUnits[i] = 0;
@@ -593,7 +596,7 @@ namespace OpenCiv1
 
 					this.parent.GameData.Players[playerID].DiscoveredTechnologyCount = 0;
 
-					for (int i = 0; i < 28; i++)
+					for (int i = 0; i < Limits.Units; i++)
 					{
 						this.parent.GameData.Players[playerID].LostUnits[i] = 0;
 						this.parent.GameData.Players[playerID].ActiveUnits[i] = 0;
@@ -828,10 +831,18 @@ namespace OpenCiv1
 				this.parent.Graphics.ReplaceColor(this.parent.Var_19d4_Screen1_Rectangle, 0, 128, 320, 32, 10, this.parent.Array_1946_PlayerColours[i]);
 				this.parent.Graphics.ReplaceColor(this.parent.Var_19d4_Screen1_Rectangle, 0, 128, 320, 32, 2, this.parent.Array_1956[i]);
 
-				for (int j = 0; j < 28; j++)
+				for (int j = 0; j < Limits.OriginalUnits; j++)
 				{
-					this.parent.Array_d4ce[64 + (i * 32 + j)] = this.parent.Graphics.ScreenToBitmap(1, (j % 20) * 16 + 1, ((j / 20) * 16) + 129, 15, 15);
+					this.parent.Array_d4ce[64 + (i * Limits.UnitBitmaps + j)] = this.parent.Graphics.ScreenToBitmap(1, (j % 20) * 16 + 1, ((j / 20) * 16) + 129, 15, 15);
 				}
+
+#if EXPANDED
+				for (int j = Limits.OriginalUnits; j < Limits.Units; j++)
+				{
+					this.parent.Array_d4ce[64 + (i * Limits.UnitBitmaps + j)] = this.parent.ExpandedArt.CreateUnitBitmap(j,
+						(byte)this.parent.Array_1946_PlayerColours[i], (byte)this.parent.Array_1956[i]);
+				}
+#endif
 			}
 		}
 

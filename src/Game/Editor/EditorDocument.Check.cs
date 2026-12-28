@@ -175,7 +175,7 @@ namespace OpenCiv1.Editor
 				if (!IsActive(playerID))
 					continue;
 
-				bool settlers = GetUnits(playerID).Any(unit => unit.UnitType == UnitTypeEnum.Settler);
+				bool settlers = GetUnits(playerID).Any(unit => unit.UnitType.CanFoundCities());
 				int cityCount = GetCities(playerID).Count();
 
 				if (cityCount == 0 && !settlers)

@@ -118,7 +118,9 @@ namespace OpenCiv1.UI
 
 		public static GameView? Current { get; private set; }
 
-		public GameView()
+		/// <param name="openOtherGame">Shows the other game, the original or Civilization Expanded</param>
+		/// <param name="sendToOtherGame">Gives a received file to the other game and shows it</param>
+		public GameView(Action? openOtherGame = null, Action<string>? sendToOtherGame = null)
 		{
 			Current = this;
 
@@ -178,15 +180,15 @@ namespace OpenCiv1.UI
 			layout.SizeChanged += (_, e) => ArrangeControls(layout, controlBar, e.NewSize);
 			ArrangeControls(layout, controlBar, new Size(1000, 700));
 
-			this.launcher = new LauncherView(StartOrShowSetup, () => CheckFiles(ShowMultiplayer), () => CheckFiles(ShowEditor), () => CheckFiles(ShowScenarios), () => CheckFiles(ShowResearch), ShowEnhancements);
+			this.launcher = new LauncherView(StartOrShowSetup, () => CheckFiles(ShowMultiplayer), () => CheckFiles(ShowEditor), () => CheckFiles(ShowScenarios), () => CheckFiles(ShowResearch), ShowEnhancements, (openOtherGame == null) ? null : () => CheckFiles(() => { HideOverlay(); openOtherGame(); }));
 			this.editor = new EditorView(ShowLauncher, slot => StartGameFromEditor(null, slot), map => StartGameFromEditor(map, -1)) { IsVisible = false };
-			this.scenarios = new ScenarioView(ShowLauncher, slot => StartGameFromScenarios(null, slot), game => StartGameFromScenarios(game, -1), PlayScenarioWithOthers, ChooseReceivedFiles) { IsVisible = false };
+			this.scenarios = new ScenarioView(ShowLauncher, slot => StartGameFromScenarios(null, slot), game => StartGameFromScenarios(game, -1), PlayScenarioWithOthers, ChooseReceivedFiles, ShowReceived) { IsVisible = false };
 			this.multiplayer = new MultiplayerView(ShowLauncher, StartMultiplayerGame, TurnNotifications.Ask) { IsVisible = false };
 			this.research = new ResearchView(HideResearch) { IsVisible = false };
 			this.enhancements = new EnhancementsView(HideEnhancements) { IsVisible = false };
 			this.cityList = new CityListView(HideCityList, OpenCity, ShowQueue) { IsVisible = false };
 			this.queue = new QueueView(HideQueue, ChangeQueue) { IsVisible = false };
-			this.received = new ReceivedView(HideReceived, PlayReceived) { IsVisible = false };
+			this.received = new ReceivedView(HideReceived, PlayReceived, (sendToOtherGame == null) ? null : path => { HideReceived(); sendToOtherGame(path); }) { IsVisible = false };
 
 			// The canvases of the editor and the advances have their own zoom
 			this.scaledPages = new Control[] { this.message, this.launcher, this.scenarios, this.multiplayer, this.cityList, this.queue, this.enhancements, this.chatPanel, this.received, this.overlay }.Select(TextSize.Wrap).ToArray();
@@ -1462,9 +1464,13 @@ namespace OpenCiv1.UI
 			{
 				UnitMovementTypeEnum movementType = game.GameData.Units[(int)unitType].MovementType;
 
-				if (unitType == UnitTypeEnum.Settler)
+				if (unitType.IsSettler())
 				{
-					AddOrder("City", 'b');
+					if (unitType.CanFoundCities())
+					{
+						AddOrder("City", 'b');
+					}
+
 					AddOrder("Road", 'r');
 					AddOrder("Irrigate", 'i');
 					AddOrder("Mine", 'm');

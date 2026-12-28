@@ -196,7 +196,7 @@ namespace OpenCiv1
 		public int Var_70ea_MiniMapY = 0;
 #endregion
 
-		public int[] Array_d4ce = new int[320];
+		public int[] Array_d4ce = new int[64 + 8 * Limits.UnitBitmaps];
 		public bool Var_d760_HumanPlayerMessageFlag = false;
 		public bool Var_d76a_EarthMap = false;
 		public int Var_d804 = 0;

@@ -306,7 +306,7 @@ namespace OpenCiv1
 
 						for (int i = 0; i < 128; i++)
 						{
-							if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType == UnitTypeEnum.Settler &&
+							if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType.IsSettler() &&
 								this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].HomeCityID == cityID)
 							{
 								lostUnitID = i;
@@ -365,6 +365,19 @@ namespace OpenCiv1
 							city.FoodCount = 0;
 						}
 
+#if EXPANDED
+						if (city.ActualSize > 16 && city.HasImprovement(ImprovementEnum.Aqueduct) && !city.HasImprovement(ImprovementEnum.SewerSystem))
+						{
+							city.ActualSize--;
+
+							if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID)
+							{
+								this.parent.Var_2f9e_MessageBoxStyle = MenuBoxReportTypeEnum.DomesticAdvisorReport;
+								this.parent.MenuBoxDialog.ShowDialog($"{this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} requires\na SEWER SYSTEM\nfor further growth.\n", 80, 80);
+							}
+						}
+
+#endif
 						if (city.ActualSize > 10 && !city.HasImprovement(ImprovementEnum.Aqueduct) &&
 							(this.parent.GameData.RuleDebugFlags & RuleDebugFlagEnum.Bit2) != RuleDebugFlagEnum.None)
 						{
@@ -410,8 +423,7 @@ namespace OpenCiv1
 					if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType != UnitTypeEnum.None &&
 						this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].HomeCityID == cityID)
 					{
-						if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType != UnitTypeEnum.Diplomat &&
-							this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType != UnitTypeEnum.Caravan)
+						if (!this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType.IsPeaceful())
 						{
 							this.parent.Var_deb8++;
 
@@ -448,7 +460,7 @@ namespace OpenCiv1
 							}
 						}
 
-						if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType == UnitTypeEnum.Settler)
+						if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType.IsSettler())
 						{
 							this.parent.Var_e3c6++;
 						}
@@ -748,6 +760,14 @@ namespace OpenCiv1
 				{
 					this.parent.Var_6c98 = 3;
 				}
+#if EXPANDED
+
+				if (city.HasImprovement(ImprovementEnum.SolarPlant))
+				{
+					this.parent.Var_6c98 = city.HasImprovement(ImprovementEnum.RecyclingCenter) ? 6 : 4;
+					cityPowerProductionRatio = 2;
+				}
+#endif
 
 				// Instruction address 0x1d12:0x1484, size: 5
 				cityPowerProductionRatio = this.parent.CommonTools.CheckValueRange(cityPowerProductionRatio, 0, cityFactoryRatio);
@@ -789,7 +809,7 @@ namespace OpenCiv1
 
 								int newUnitID = -1;
 
-								if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID || city.CurrentProductionID != (int)UnitTypeEnum.Diplomat)
+								if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID || !((UnitTypeEnum)city.CurrentProductionID).IsDiplomat())
 								{
 									// Instruction address 0x1d12:0x15fa, size: 5
 									newUnitID = this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(this.Var_6548_PlayerID, (UnitTypeEnum)city.CurrentProductionID,
@@ -807,7 +827,11 @@ namespace OpenCiv1
 									this.parent.GameData.TechnologyFirstDiscoveredBy[city.CurrentProductionID] |= 8;
 								}
 
-								if (city.HasImprovement(ImprovementEnum.Barracks) && newUnitID != -1)
+								if (newUnitID != -1 && (city.HasImprovement(ImprovementEnum.Barracks)
+#if EXPANDED
+									|| this.parent.Expanded.IsVeteran(cityID, (UnitTypeEnum)city.CurrentProductionID)
+#endif
+									))
 								{
 									this.parent.GameData.Players[this.Var_6548_PlayerID].Units[newUnitID].Status |= UnitStatusEnum.Veteran;
 								}
@@ -832,7 +856,7 @@ namespace OpenCiv1
 
 								if (this.Var_6548_PlayerID != this.parent.GameData.HumanPlayerID && newUnitID != -1)
 								{
-									if (city.CurrentProductionID == 27)
+									if (city.CurrentProductionID == (int)UnitTypeEnum.Caravan)
 									{
 										int selectedTradeCityID = -1;
 										int maximumBaseTrade = -1;
@@ -854,7 +878,7 @@ namespace OpenCiv1
 										}
 									}
 
-									if (city.CurrentProductionID == 26)
+									if (((UnitTypeEnum)city.CurrentProductionID).IsDiplomat())
 									{
 										int selectedUnitID = -1;
 										int minimumUnitDistance = int.MaxValue;
@@ -917,7 +941,7 @@ namespace OpenCiv1
 										{
 											// Instruction address 0x1d12:0x19f9, size: 5
 											newUnitID = this.parent.UnitManagement.F0_1866_0cf5_CreateUnit(
-												this.Var_6548_PlayerID, UnitTypeEnum.Diplomat,
+												this.Var_6548_PlayerID, (UnitTypeEnum)city.CurrentProductionID,
 												this.parent.GameData.Players[this.Var_6548_PlayerID].Units[selectedUnitID].Position.X,
 												this.parent.GameData.Players[this.Var_6548_PlayerID].Units[selectedUnitID].Position.Y);
 
@@ -929,7 +953,7 @@ namespace OpenCiv1
 										}
 									}
 
-									if (city.CurrentProductionID == 25 && this.parent.GameData.Players[this.Var_6548_PlayerID].ActiveUnits[(int)UnitTypeEnum.Nuclear] == 1)
+									if (city.CurrentProductionID == (int)UnitTypeEnum.Nuclear && this.parent.GameData.Players[this.Var_6548_PlayerID].ActiveUnits[(int)UnitTypeEnum.Nuclear] == 1)
 									{
 										this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ContactPlayerCount = -1;
 									}
@@ -960,15 +984,15 @@ namespace OpenCiv1
 						{
 							int newProductionID = -city.CurrentProductionID;
 
-							if (newProductionID > 24)
+							if (newProductionID > Limits.Improvements)
 							{
-								if (this.parent.GameData.WonderCityID[newProductionID - 24] == -1)
+								if (this.parent.GameData.WonderCityID[newProductionID - Limits.Improvements] == -1)
 								{
-									this.parent.GameData.WonderCityID[newProductionID - 24] = (short)cityID;
-									this.parent.Multiplayer?.WonderBuilt(cityID, newProductionID - 24);
+									this.parent.GameData.WonderCityID[newProductionID - Limits.Improvements] = (short)cityID;
+									this.parent.Multiplayer?.WonderBuilt(cityID, newProductionID - Limits.Improvements);
 
 									// Instruction address 0x1d12:0x1bd7, size: 5
-									this.parent.Replay.AddReplayData(10, (byte)((sbyte)this.Var_6548_PlayerID), (byte)((sbyte)(newProductionID - 24)));
+									this.parent.Replay.AddReplayData(10, (byte)((sbyte)this.Var_6548_PlayerID), (byte)((sbyte)(newProductionID - Limits.Improvements)));
 								}
 								else
 								{
@@ -982,7 +1006,7 @@ namespace OpenCiv1
 
 							if (newProductionID != -1)
 							{
-								if (newProductionID == 41)
+								if (newProductionID == Limits.Improvements + (int)WonderEnum.ManhattanProject)
 								{
 									this.parent.CommonTools.PlayTune(36, 0);
 
@@ -992,14 +1016,14 @@ namespace OpenCiv1
 									this.parent.CommonTools.PlayTune(1, 0);
 								}
 
-								if (newProductionID < 22)
+								if (newProductionID <= Limits.Buildings)
 								{
 									city.AddImprovement(City.BitToImprovementEnum(newProductionID - 1));
 								}
 
 								city.ShieldsCount -= (short)(this.parent.GameData.GetImprovementType(-city.CurrentProductionID).Cost * difficultyProductionRatio);
 
-								if ((this.parent.GameData.PlayerFlags & (1 << this.Var_6548_PlayerID)) != 0 || newProductionID > 24)
+								if ((this.parent.GameData.PlayerFlags & (1 << this.Var_6548_PlayerID)) != 0 || newProductionID > Limits.Improvements)
 								{
 									if ((this.parent.GameData.PlayerFlags & (1 << this.Var_6548_PlayerID)) == 0)
 									{
@@ -1013,7 +1037,7 @@ namespace OpenCiv1
 									// Instruction address 0x1d12:0x1dbe, size: 5
 									if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID &&
 										this.parent.GameData.GameSettingFlags.Animations && !this.parent.GlobalPreferences.Debug.FastMode &&
-										(newProductionID <= 21 || newProductionID > 24) && (city.Status & CityStatusEnum.AutoProduction) == CityStatusEnum.None && newProductionID != 1)
+										(newProductionID <= Limits.Buildings || newProductionID > Limits.Improvements) && (city.Status & CityStatusEnum.AutoProduction) == CityStatusEnum.None && newProductionID != 1)
 									{
 										this.parent.CityView.F19_0000_0000_ShowCityLayout(cityID, newProductionID,
 											$"{this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} builds\n{this.parent.GameData.GetImprovementType(newProductionID).Name}.\n");
@@ -1042,21 +1066,21 @@ namespace OpenCiv1
 									}
 								}
 
-								if (newProductionID > 21 && newProductionID < 25 && (this.parent.GameData.SpaceshipFlags & (1 << this.Var_6548_PlayerID)) == 0)
+								if (newProductionID > Limits.Buildings && newProductionID <= Limits.Improvements && (this.parent.GameData.SpaceshipFlags & (1 << this.Var_6548_PlayerID)) == 0)
 								{
 									if (this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID)
 									{
-										this.parent.Spaceship.F18_0000_0f83_AddSpaceshipPart(this.Var_6548_PlayerID, newProductionID - 22);
+										this.parent.Spaceship.F18_0000_0f83_AddSpaceshipPart(this.Var_6548_PlayerID, newProductionID - Limits.Buildings - 1);
 									}
 									else
 									{
-										int spaceshipState = this.parent.Spaceship.F18_0000_0d4f_GetSpaceshipState(this.Var_6548_PlayerID, (short)(newProductionID - 22));
+										int spaceshipState = this.parent.Spaceship.F18_0000_0d4f_GetSpaceshipState(this.Var_6548_PlayerID, (short)(newProductionID - Limits.Buildings - 1));
 
-										if (spaceshipState != 0 && newProductionID < 24)
+										if (spaceshipState != 0 && newProductionID < Limits.Improvements)
 										{
 											city.ShieldsCount += (short)(this.parent.GameData.GetImprovementType(newProductionID).Cost * difficultyProductionRatio);
 
-											if (city.CurrentProductionID <= -22 && city.CurrentProductionID >= -24)
+											if (city.CurrentProductionID < -Limits.Buildings && city.CurrentProductionID >= -Limits.Improvements)
 											{
 												city.CurrentProductionID = (sbyte)((-newProductionID) - 1);
 											}
@@ -1137,7 +1161,7 @@ namespace OpenCiv1
 									}
 								}
 
-								if (newProductionID == 38)
+								if (newProductionID == Limits.Improvements + (int)WonderEnum.DarwinsVoyage)
 								{
 									// Instruction address 0x1d12:0x2143, size: 5
 									this.parent.GameEngine.F0_1ade_1584_SelectNextResearchField(this.Var_6548_PlayerID, 0);
@@ -1146,7 +1170,7 @@ namespace OpenCiv1
 									this.parent.GameEngine.F0_1ade_1584_SelectNextResearchField(this.Var_6548_PlayerID, 0);
 								}
 
-								if (newProductionID == 43 && this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID)
+								if (newProductionID == Limits.Improvements + (int)WonderEnum.ApolloProgram && this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID)
 								{
 									for (int i = 0; i < 128; i++)
 									{
@@ -1225,7 +1249,7 @@ namespace OpenCiv1
 						}
 
 						if ((this.parent.GameData.SpaceshipFlags & (1 << (this.parent.GameData.HumanPlayerID + 8))) != 0 &&
-							(-city.CurrentProductionID) >= 0x16 && (-city.CurrentProductionID) <= 0x18)
+							(-city.CurrentProductionID) > Limits.Buildings && (-city.CurrentProductionID) <= Limits.Improvements)
 						{
 							cityShieldIncome = this.parent.GameData.Players[this.Var_6548_PlayerID].Coins / 128;
 						}
@@ -1396,6 +1420,14 @@ namespace OpenCiv1
 					this.parent.Var_e17a += this.parent.Var_e17a / 2;
 				}
 
+#if EXPANDED
+				if (city.HasImprovement(ImprovementEnum.StockExchange))
+				{
+					this.cityIncome += this.cityIncome / 2;
+					this.parent.Var_e17a += this.parent.Var_e17a / 2;
+				}
+
+#endif
 				int unhappyCitizenRatio = this.parent.Var_70e6;
 
 				if (city.HasImprovement(ImprovementEnum.Library))
@@ -1420,6 +1452,13 @@ namespace OpenCiv1
 					}
 				}
 
+#if EXPANDED
+				if (city.HasImprovement(ImprovementEnum.ResearchLab))
+				{
+					unhappyCitizenRatio += this.parent.Var_70e6 / 2;
+				}
+
+#endif
 				// Instruction address 0x1d12:0x2ad3, size: 5
 				if (F0_1d12_6cf3_GetWonderCityID((int)WonderEnum.CopernicusObservatory) == cityID)
 				{
@@ -1606,7 +1645,7 @@ namespace OpenCiv1
 								// Instruction address 0x1d12:0x2fbd, size: 5
 								this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
 									xPosition, resourcesY - 1,
-									this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[this.Var_6548_PlayerID].Units[nextActiveUnitID].UnitType + (this.Var_6548_PlayerID * 32)]);
+									this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[this.Var_6548_PlayerID].Units[nextActiveUnitID].UnitType + (this.Var_6548_PlayerID * Limits.UnitBitmaps)]);
 
 								xPosition -= 2;
 							}
@@ -1646,6 +1685,9 @@ namespace OpenCiv1
 						womensSuffrageEffectScore++;
 					}
 
+#if EXPANDED
+					womensSuffrageEffectScore = this.parent.Expanded.GetUnrestPerUnit(this.Var_6548_PlayerID, city);
+#endif
 					if (womensSuffrageEffectScore != 0)
 					{
 						this.parent.Var_70e4_CityUnhappyCitizenCount += womensSuffrageEffectScore * this.Var_6546;
@@ -1764,8 +1806,7 @@ namespace OpenCiv1
 					if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType != UnitTypeEnum.None &&
 						this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].HomeCityID == cityID)
 					{
-						if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType != UnitTypeEnum.Diplomat &&
-							this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType != UnitTypeEnum.Caravan)
+						if (!this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType.IsPeaceful())
 						{
 							this.parent.Var_deb8++;
 
@@ -1801,8 +1842,7 @@ namespace OpenCiv1
 								{
 									if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[j].UnitType != UnitTypeEnum.None &&
 										this.parent.GameData.Players[this.Var_6548_PlayerID].Units[j].HomeCityID == cityID &&
-										(this.parent.GameData.Players[this.Var_6548_PlayerID].Units[j].UnitType != UnitTypeEnum.Diplomat &&
-											this.parent.GameData.Players[this.Var_6548_PlayerID].Units[j].UnitType != UnitTypeEnum.Caravan))
+										(!this.parent.GameData.Players[this.Var_6548_PlayerID].Units[j].UnitType.IsPeaceful()))
 									{
 										// Instruction address 0x1d12:0x3513, size: 5
 										int distance = this.parent.MapManagement.GetDistance(city.Position, this.parent.GameData.Players[this.Var_6548_PlayerID].Units[j].Position);
@@ -1825,7 +1865,7 @@ namespace OpenCiv1
 									}
 									else if (maximumDistance > 0 &&
 										this.parent.GameData.Units[(int)this.parent.GameData.Players[this.Var_6548_PlayerID].Units[selectedUnit].UnitType].MovementType == UnitMovementTypeEnum.Land &&
-										this.parent.GameData.Players[this.Var_6548_PlayerID].Units[selectedUnit].UnitType != UnitTypeEnum.Settler)
+										!this.parent.GameData.Players[this.Var_6548_PlayerID].Units[selectedUnit].UnitType.IsSettler())
 									{
 										// Instruction address 0x1d12:0x35c9, size: 5
 										this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(this.Var_6548_PlayerID, (short)selectedUnit);
@@ -1855,8 +1895,7 @@ namespace OpenCiv1
 
 						if (flag == 1)
 						{
-							if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType != UnitTypeEnum.Diplomat &&
-								this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType != UnitTypeEnum.Caravan)
+							if (!this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType.IsPeaceful())
 							{
 								if (this.parent.Var_d2f6 != 0)
 								{
@@ -1864,7 +1903,7 @@ namespace OpenCiv1
 									this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
 										cityWindowX + 8, cityWindowY + 12, this.parent.Array_d4ce[9]);
 								}
-								if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType == UnitTypeEnum.Settler)
+								if (this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType.IsSettler())
 								{
 									// Instruction address 0x1d12:0x36f4, size: 5
 									this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
@@ -1889,6 +1928,10 @@ namespace OpenCiv1
 									{
 										womensSuffrageEffectScore++;
 									}
+#if EXPANDED
+
+									womensSuffrageEffectScore = this.parent.Expanded.GetUnrestPerUnit(this.Var_6548_PlayerID, city);
+#endif
 
 									if (this.parent.GameData.Players[this.Var_6548_PlayerID].GovernmentType == GovernmentTypeEnum.Republic ||
 										this.parent.GameData.Players[this.Var_6548_PlayerID].GovernmentType == GovernmentTypeEnum.Democracy)
@@ -1916,7 +1959,7 @@ namespace OpenCiv1
 
 							// Instruction address 0x1d12:0x3877, size: 5
 							this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, cityWindowX, cityWindowY,
-								this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType + (this.Var_6548_PlayerID * 32)]);
+								this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[this.Var_6548_PlayerID].Units[i].UnitType + (this.Var_6548_PlayerID * Limits.UnitBitmaps)]);
 
 							// Instruction address 0x1d12:0x38a3, size: 5
 							F0_1d12_73ea_DrawCityRectangle(
@@ -1999,18 +2042,39 @@ namespace OpenCiv1
 					cityY = 2;
 					int wonderCount = 0;
 
-					if (previousImprovementIndex == 0)
+#if EXPANDED
+					// A negative index is a further page of wonders
+					bool moreWonders = false;
+
+					if (previousImprovementIndex <= 0)
 					{
-						for (int i = 0; i < 21; i++)
+						for (int i = -previousImprovementIndex; i < Limits.Wonders; i++)
 						{
 							if (this.parent.GameData.WonderCityID[i + 1] == cityID)
 							{
+								if (improvementX >= 16)
+								{
+									moreWonders = true;
+									hasNextImprovementPage = true;
+									currentImprovementIndex = -i;
+
+									break;
+								}
+
+#else
+					if (previousImprovementIndex == 0)
+					{
+						for (int i = 0; i < Limits.Wonders; i++)
+						{
+							if (this.parent.GameData.WonderCityID[i + 1] == cityID)
+							{
+#endif
 								// Instruction address 0x1d12:0x3b40, size: 5
 								this.parent.DrawTools.DrawStringToScreen0(
 									this.parent.LanguageTools.F0_2f4d_04f7_TrimStringToWidth(this.parent.GameData.Wonders[i + 1].Name.ToUpper(), 63), 253, cityY + 2, 15);
 
 								// Instruction address 0x1d12:0x3b69, size: 5
-								F0_1d12_7045_DrawWonderOrImprovement(i + 25, ((improvementX & 1) != 0) ? 213 : 233, cityY - 2);
+								F0_1d12_7045_DrawWonderOrImprovement(i + Limits.Improvements + 1, ((improvementX & 1) != 0) ? 213 : 233, cityY - 2);
 
 								cityY += 6;
 								improvementX++;
@@ -2020,9 +2084,16 @@ namespace OpenCiv1
 					}
 
 					int shownImprovementCount = 0;
+#if EXPANDED
+					if (!moreWonders)
+					{
+						currentImprovementIndex = 0;
+					}
+#else
 					currentImprovementIndex = 0;
+#endif
 
-					for (int i = previousImprovementIndex; i < 24; i++)
+					for (int i = Limits.Expanded ? (hasNextImprovementPage && currentImprovementIndex < 0 ? Limits.Improvements : Math.Max(previousImprovementIndex, 0)) : previousImprovementIndex; i < Limits.Improvements; i++)
 					{
 						if (city.HasImprovement(City.BitToImprovementEnum(i)))
 						{
@@ -2102,7 +2173,7 @@ namespace OpenCiv1
 					{
 						// Instruction address 0x1d12:0x3e8e, size: 5
 						this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, 264, 100,
-							this.parent.Array_d4ce[64 + city.CurrentProductionID + (this.Var_6548_PlayerID * 32)]);
+							this.parent.Array_d4ce[64 + city.CurrentProductionID + (this.Var_6548_PlayerID * Limits.UnitBitmaps)]);
 					}
 					else
 					{
@@ -2402,19 +2473,19 @@ namespace OpenCiv1
 
 						int buttonSelected = 0;
 
-						if (city.CurrentProductionID < 0 && city.CurrentProductionID >= -21 && city.HasImprovement(City.BitToImprovementEnum((-city.CurrentProductionID) - 1)))
+						if (city.CurrentProductionID < 0 && city.CurrentProductionID >= -Limits.Buildings && city.HasImprovement(City.BitToImprovementEnum((-city.CurrentProductionID) - 1)))
 						{
 							buttonSelected = 1;
 						}
 
-						if (city.CurrentProductionID < -21 && city.CurrentProductionID >= -24 && (this.parent.GameData.SpaceshipFlags & (1 << this.Var_6548_PlayerID)) != 0)
+						if (city.CurrentProductionID < -Limits.Buildings && city.CurrentProductionID >= -Limits.Improvements && (this.parent.GameData.SpaceshipFlags & (1 << this.Var_6548_PlayerID)) != 0)
 						{
 							buttonSelected = 1;
 						}
 
-						if (city.CurrentProductionID < -24)
+						if (city.CurrentProductionID < -Limits.Improvements)
 						{
-							if (this.parent.GameData.WonderCityID[Math.Abs(city.CurrentProductionID) - 24] != -1)
+							if (this.parent.GameData.WonderCityID[Math.Abs(city.CurrentProductionID) - Limits.Improvements] != -1)
 							{
 								buttonSelected = 1;
 							}
@@ -2566,7 +2637,7 @@ namespace OpenCiv1
 									// Instruction address 0x1d12:0x4ca0, size: 5
 									costToComplete = this.parent.CommonTools.CheckValueRange((10 * itemShieldCost) - city.ShieldsCount, 0, 999) * 2;
 
-									if ((-city.CurrentProductionID) > 21)
+									if ((-city.CurrentProductionID) > Limits.Buildings)
 									{
 										costToComplete += costToComplete;
 									}
@@ -3053,7 +3124,7 @@ namespace OpenCiv1
 						improvementIndex = ((mouseEvent.Position.Y - 2) / 6) - wonderCount;
 
 					L5740:
-						for (int i = previousImprovementIndex; i < 24; i++)
+						for (int i = Limits.Expanded ? (shownImprovementCount == 0 ? Limits.Improvements : Math.Max(previousImprovementIndex, 0)) : previousImprovementIndex; i < Limits.Improvements; i++)
 						{
 							if (city.HasImprovement(City.BitToImprovementEnum(i)))
 							{
@@ -3400,7 +3471,11 @@ namespace OpenCiv1
 							{
 								if (((city.ActualSize * 2) + (productionRatio * this.parent.Var_e3c6)) < this.foodResources)
 								{
+#if EXPANDED
+									if (city.ActualSize < 10 || (city.HasImprovement(ImprovementEnum.Aqueduct) && (city.ActualSize < 16 || city.HasImprovement(ImprovementEnum.SewerSystem))))
+#else
 									if (city.ActualSize < 10 || city.HasImprovement(ImprovementEnum.Aqueduct))
+#endif
 									{
 										city.ActualSize++;
 									}
@@ -3497,7 +3572,7 @@ namespace OpenCiv1
 					if (this.Var_6548_PlayerID != this.parent.GameData.HumanPlayerID || this.parent.Var_b1e8 == 0)
 					{
 						if ((this.parent.GameData.Players[this.Var_6548_PlayerID].ResearchProgress / ((this.parent.GameData.Year < 0) ? 1 : 2)) >
-							(this.parent.GameData.Players[this.Var_6548_PlayerID].DiscoveredTechnologyCount * technologyDifficultyRatio))
+							this.parent.Rules.AdjustResearchCost(this.parent.GameData.Players[this.Var_6548_PlayerID].DiscoveredTechnologyCount * technologyDifficultyRatio))
 						{
 							this.parent.GameData.Players[this.Var_6548_PlayerID].ResearchProgress = 0;
 
@@ -3569,11 +3644,11 @@ namespace OpenCiv1
 							this.parent.CommonTools.PlayTune(1, 0);
 						}
 
-						for (int i = 1; i < 24; i++)
+						for (int i = 1; i < Limits.Improvements; i++)
 						{
 							if (city.HasImprovement(City.BitToImprovementEnum(i)) && this.parent.GameData.Players[this.Var_6548_PlayerID].GovernmentType != GovernmentTypeEnum.Anarchy)
 							{
-								this.parent.GameData.Players[this.Var_6548_PlayerID].Coins -= (short)this.parent.GameData.GetImprovementType(i + 1).MaintenanceCost;
+								this.parent.GameData.Players[this.Var_6548_PlayerID].Coins -= (short)GetMaintenance(this.Var_6548_PlayerID, i + 1);
 
 								if (i == 1)
 								{
@@ -3636,6 +3711,21 @@ namespace OpenCiv1
 			return 0;
 		}
 
+#if EXPANDED
+		private const ImprovementBits PowerPlants = 0x1c0000 | ((ImprovementBits)0x1 << ((int)ImprovementEnum.SolarPlant - 1));
+
+		public int GetMaintenance(int playerID, int improvementID) => this.parent.Expanded.GetMaintenance(playerID, improvementID);
+
+		/// <summary>The units with a score like those of the original. Diplomats, caravans, spies and explorers have an own one</summary>
+		private static bool IsMilitary(int productID) => productID is >= 0 and not ((int)UnitTypeEnum.Diplomat or (int)UnitTypeEnum.Caravan or (int)UnitTypeEnum.Spy or (int)UnitTypeEnum.Explorer);
+#else
+		private const ImprovementBits PowerPlants = 0x1c0000;
+
+		public int GetMaintenance(int playerID, int improvementID) => this.parent.GameData.GetImprovementType(improvementID).MaintenanceCost;
+
+		private static bool IsMilitary(int productID) => productID >= 0 && productID < 26;
+#endif
+
 		// If set, the function below only makes the list
 		private int[]? productionChoices = null;
 		private bool listProductionChoices = false;
@@ -3671,7 +3761,7 @@ namespace OpenCiv1
 
 			// function body
 			bool firstPass = true;
-			int[] buildIDList = new int[76];
+			int[] buildIDList = new int[Limits.Expanded ? Limits.Units + Limits.Improvements + Limits.Wonders + 2 : 76];
 			int buildListSize = 0;
 			UnitStrategyTypeEnum continentStrategy;
 			City city = this.parent.GameData.Cities[cityID];
@@ -3691,10 +3781,11 @@ namespace OpenCiv1
 				// Instruction address 0x1ade:0x0465, size: 5
 				messageText.Append($"What shall we build in {this.parent.Actions.F0_2459_08c6_GetCityName(cityID)}?\n ");
 
-				if (buildListSize != 2)
+				// 1 is the page of the units, 2 of the buildings, and Civilization Expanded has a third one for the wonders
+				if (buildListSize < 2)
 				{
 					// Units
-					for (int i = 0; i < 28; i++)
+					for (int i = 0; i < Limits.Units; i++)
 					{
 						if (i != (int)UnitTypeEnum.Nuclear || (!this.parent.Rules.NoNuclearWeapons && this.parent.GameData.WonderCityID[(int)WonderEnum.ManhattanProject] != -1 &&
 							this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.NuclearFission)))
@@ -3742,11 +3833,21 @@ namespace OpenCiv1
 				if ((this.parent.GameData.RuleDebugFlags & RuleDebugFlagEnum.Bit2) != RuleDebugFlagEnum.None)
 				{
 					// City Buildings (Improvements)
-					for (int i = 1; i < 25; i++)
+					for (int i = 1; i <= Limits.Improvements; i++)
 					{
+#if EXPANDED
+						if (buildListSize == 3)
+							break;
+
+#endif
 						if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.GetImprovementType(i).RequiredDiscovery) &&
-							(city.ImprovementFlags & (0x1 << (i - 1))) == 0)
+							(city.ImprovementFlags & ((ImprovementBits)0x1 << (i - 1))) == 0)
 						{
+#if EXPANDED
+							if (!this.parent.Expanded.CanBuild(cityID, (ImprovementEnum)i))
+								continue;
+
+#endif
 							if (i != (int)ImprovementEnum.Courthouse || !city.HasImprovement(ImprovementEnum.Palace))
 							{
 								if (i != (int)ImprovementEnum.Factory || !city.HasImprovement(ImprovementEnum.ManufacturingPlant))
@@ -3765,7 +3866,7 @@ namespace OpenCiv1
 
 													if (i == (int)ImprovementEnum.PowerPlant || i == (int)ImprovementEnum.HydroPlant || i == (int)ImprovementEnum.NuclearPlant)
 													{
-														if (!hooverDamPresent && (city.ImprovementFlags & 0x1c0000) == 0)
+														if (!hooverDamPresent && (city.ImprovementFlags & PowerPlants) == 0)
 														{
 															flag = true;
 														}
@@ -3777,7 +3878,7 @@ namespace OpenCiv1
 
 													if (flag)
 													{
-														if (i <= 21 || (this.parent.GameData.WonderCityID[(int)WonderEnum.ApolloProgram] != -1 &&
+														if (i <= Limits.Buildings || (this.parent.GameData.WonderCityID[(int)WonderEnum.ApolloProgram] != -1 &&
 															(this.parent.GameData.SpaceshipFlags & (0x1 << playerID)) == 0))
 														{
 															// Instruction address 0x1ade:0x07f4, size: 5
@@ -3800,11 +3901,17 @@ namespace OpenCiv1
 				}
 
 				// Wonders
-				for (int i = 25; i < 46; i++)
+				for (int i = Limits.Improvements + 1; i <= Limits.Improvements + Limits.Wonders; i++)
 				{
+#if EXPANDED
+					// The wonders have their own page
+					if (buildListSize == 2 || !this.parent.Expanded.CanBuildWonder(playerID, (WonderEnum)(i - Limits.Improvements)))
+						break;
+
+#endif
 					// Instruction address 0x1ade:0x0846, size: 3
 					if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.GetImprovementType(i).RequiredDiscovery) &&
-						this.parent.GameData.WonderCityID[i - 24] == -1 && (i != 41 || !this.parent.Rules.NoNuclearWeapons))
+						this.parent.GameData.WonderCityID[i - Limits.Improvements] == -1 && (i != Limits.Improvements + (int)WonderEnum.ManhattanProject || !this.parent.Rules.NoNuclearWeapons))
 					{
 						if (this.parent.GameData.GetImprovementType(i).ObsoletesAfterDiscovery != TechnologyAdvanceEnum.None &&
 							(this.parent.GameData.TechnologyFirstDiscoveredBy[(int)this.parent.GameData.GetImprovementType(i).ObsoletesAfterDiscovery] & 7) != 0)
@@ -3830,7 +3937,7 @@ namespace OpenCiv1
 				}
 
 				if (playerID == this.parent.GameData.HumanPlayerID &&
-					(city.Status & CityStatusEnum.AutoProduction) == CityStatusEnum.None && buildListCount > 30)
+					(city.Status & CityStatusEnum.AutoProduction) == CityStatusEnum.None && buildListCount > 30 && (!Limits.Expanded || buildListSize < 2))
 				{
 					if (buildListSize != 0)
 					{
@@ -3849,12 +3956,12 @@ namespace OpenCiv1
 
 				messageText.Append(improvementTextList.ToString());
 
-				if (buildListSize == 2)
+				if (buildListSize >= 2)
 				{
 					// Instruction address 0x1ade:0x0939, size: 5
 					messageText.Append("more...\n");
 
-					buildIDList[buildListCount] = 98;
+					buildIDList[buildListCount] = (Limits.Expanded && buildListSize == 2) ? 97 : 98;
 
 					buildListCount++;
 				}
@@ -3882,10 +3989,10 @@ namespace OpenCiv1
 					cityFoodSurplus = this.foodResources - this.parent.Var_e3c6 - city.ActualSize * 2;
 				}
 
-				int[] playerCityUnitBuildCount = new int[28];
-				int[] playerUnitBuildCount = new int[28];
+				int[] playerCityUnitBuildCount = new int[Limits.Units];
+				int[] playerUnitBuildCount = new int[Limits.Units];
 
-				for (int i = 0; i < 28; i++)
+				for (int i = 0; i < Limits.Units; i++)
 				{
 					playerCityUnitBuildCount[i] = 1;
 					playerUnitBuildCount[i] = 0;
@@ -3973,10 +4080,14 @@ namespace OpenCiv1
 				{
 					int buidID = buildIDList[i];
 
-					if (buidID >= 0 && buidID < 26)
+					if (IsMilitary(buidID))
 					{
 						if (buidID == (int)UnitTypeEnum.Carrier)
 							continue;
+#if EXPANDED
+						if (this.parent.Expanded.HasEnough(playerID, (UnitTypeEnum)buidID) || (buidID == (int)UnitTypeEnum.Engineers && cityFoodSurplus < 2))
+							continue;
+#endif
 
 						if (buidID == (int)UnitTypeEnum.Settler && ((this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Anarchy ||
 							this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Despotism) ? 1 : 2) >= cityFoodSurplus &&
@@ -4083,6 +4194,36 @@ namespace OpenCiv1
 					{
 						int buildScore = 999;
 						bool currentMilitaryUnitPreference = false;
+#if EXPANDED
+						if (buidID is > -Limits.Improvements - 1 and < -Limits.OriginalBuildings)
+						{
+							if (buidID >= -Limits.Buildings)
+							{
+								(buildScore, currentMilitaryUnitPreference) = this.parent.Expanded.GetBuildScore(cityID, (ImprovementEnum)(-buidID), cityFoodSurplus, this.productionResources, this.tradeResources, this.Var_6546);
+								buidID = -99;
+							}
+							else
+							{
+								// The parts of the spaceship have other numbers in the original
+								buidID += Limits.Buildings - Limits.OriginalBuildings;
+							}
+						}
+						else if (buidID == (int)UnitTypeEnum.Spy)
+						{
+							buidID = (int)UnitTypeEnum.Diplomat;
+						}
+						else if (buidID == (int)UnitTypeEnum.Explorer)
+						{
+							buildScore = this.parent.Expanded.HasEnough(playerID, UnitTypeEnum.Explorer) ? 999 : 5;
+							buidID = 999;
+						}
+						else if (buidID < -Limits.Improvements)
+						{
+							// Wonders
+							buidID = -99;
+						}
+
+#endif
 						buidID = 27 - buidID;
 
 						switch (buidID)
@@ -4121,7 +4262,7 @@ namespace OpenCiv1
 									!this.parent.GameData.Players[playerID].Diplomacy[this.parent.GameData.HumanPlayerID].HasFlag(DiplomacyFlagsEnum.Peace) &&
 									this.parent.GameData.Players[playerID].UnitsInProduction[(int)UnitTypeEnum.Diplomat] <= 0)
 								{
-									int discoveredFlagIndex = this.parent.GameRNG.Next(5);
+									int discoveredFlagIndex = this.parent.GameRNG.Next(Limits.TechnologyFlags);
 
 									if ((this.parent.AIEngine.AIPlayerFlags & (0x1 << playerID)) != 0 &&
 										(this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyFlags[discoveredFlagIndex] |
@@ -4365,6 +4506,14 @@ namespace OpenCiv1
 							{
 								int buildID = buildIDList[menuSelection + 1];
 
+#if EXPANDED
+								if (buildID == 97)
+								{
+									buildListSize = 3;
+									continue;
+								}
+
+#endif
 								if (buildID != 99)
 								{
 									if (buildID != 98)
@@ -4422,6 +4571,18 @@ namespace OpenCiv1
 
 				if (city.CurrentProductionID != -1)
 				{
+#if EXPANDED
+					// Nothing is worth it, so the city would make the same again. That must not be one more unit of which there are enough
+					if (selectedBuildIndex == 0 && buildIDList[0] >= 0 && this.parent.Expanded.HasEnough(playerID, (UnitTypeEnum)buildIDList[0]))
+					{
+						for (int i = 1; i < buildListCount; i++)
+						{
+							if (buildIDList[i] >= 0 && this.parent.GameData.Units[buildIDList[i]].UnitRoleType == UnitStrategyTypeEnum.Defense)
+								return buildIDList[i];
+						}
+					}
+
+#endif
 					return buildIDList[selectedBuildIndex];
 				}
 
@@ -4674,6 +4835,10 @@ namespace OpenCiv1
 				{
 					resourceCount += resourceCount / 2;
 				}
+#if EXPANDED
+
+				resourceCount = this.parent.Expanded.AdjustField(cityID, terrainType, improvements, resourceType, resourceCount);
+#endif
 
 				// The computer players also call this for units without a home city
 				bool celebrating = cityID != -1 && this.parent.GameData.Cities[cityID].Status.HasFlag(CityStatusEnum.Celebrating);
@@ -5018,6 +5183,23 @@ namespace OpenCiv1
 		{
 			//this.CPU.Log.EnterBlock($"F0_1d12_7045({xPosSrc}, {xPosDst}, {yPosDst})");
 
+#if EXPANDED
+			if ((xFrom > Limits.OriginalBuildings && xFrom <= Limits.Buildings) || xFrom > Limits.Improvements + Limits.OriginalWonders)
+			{
+				this.parent.ExpandedArt.DrawListPicture(xFrom, xTo, yTo);
+				return;
+			}
+
+			if (xFrom > Limits.Buildings && xFrom <= Limits.Improvements)
+				return;
+
+			// The numbers of the original
+			if (xFrom > Limits.Improvements)
+			{
+				xFrom += Limits.OriginalBuildings - Limits.Buildings;
+			}
+
+#endif
 			// function body
 			if (xFrom < 22 || xFrom > 24)
 			{

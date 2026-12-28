@@ -14,11 +14,14 @@ namespace OpenCiv1.UI
 	{
 		private readonly Action close;
 		private readonly Action<int> playSave;
+		private readonly Action<string>? openInOtherGame;
 
 		/// <param name="close">Returns to the page that was shown before</param>
 		/// <param name="playSave">Continues the saved game from the slot</param>
-		public ReceivedView(Action close, Action<int> playSave)
+		/// <param name="openInOtherGame">Gives the file to Civilization Expanded</param>
+		public ReceivedView(Action close, Action<int> playSave, Action<string>? openInOtherGame = null)
 		{
+			this.openInOtherGame = openInOtherGame;
 			this.close = close;
 			this.playSave = playSave;
 			this.Background = EditorUi.WindowBrush;
@@ -49,6 +52,12 @@ namespace OpenCiv1.UI
 			try
 			{
 				ShowFile(path, SharedFile.Read(File.ReadAllBytes(path)));
+			}
+			catch (WrongGameException e) when (this.openInOtherGame != null)
+			{
+				ShowPage("You received a file", EditorUi.Text(e.Message),
+					EditorUi.Button("Open in Civilization Expanded", () => this.openInOtherGame(path), EditorUi.AccentBrush),
+					EditorUi.Button("Don't keep it", () => Remove(path)));
 			}
 			catch (Exception e) when (e is EditorException or IOException or UnauthorizedAccessException)
 			{

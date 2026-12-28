@@ -101,8 +101,21 @@ namespace OpenCiv1.Tests
 			return failed == 0 ? 0 : 1;
 		}
 
+		/// <summary>The games of Expanded have a mark in the name of the map</summary>
+		private static string OnlineMap(string name) => new OpenCiv1.Enhancements.GameRules().AddTo(name);
+
+		private static int testNumber = 0;
+
 		private static void Run(string name, Action test)
 		{
+			// A part of the tests, to run several parts side by side: PART="1/4"
+			if (Environment.GetEnvironmentVariable("PART")?.Split('/') is [string part, string count] && testNumber++ % int.Parse(count) != int.Parse(part) - 1)
+				return;
+
+			// To repeat some of the tests: ONLY="house rules" MultiplayerTests ...
+			if (Environment.GetEnvironmentVariable("ONLY") is string only && !name.Contains(only))
+				return;
+
 			Stopwatch time = Stopwatch.StartNew();
 
 			try
@@ -686,7 +699,9 @@ namespace OpenCiv1.Tests
 				Expect(device.Game.OrdersUnitID == 0 && !device.Finished, "The turn ended without orders");
 
 				// Without another unit the game waits for the end of the turn
-				Expect(device.Press(new[] { 0x20 }, () => device.Game.GameData.Players[1].Units[0].RemainingMoves == 0, 10), "The settlers still have moves");
+				// Once, because the second time would end the turn
+				lock (OpenCiv1Game.KeyboardAndMouseLock) { device.Game.Keys.Enqueue(0x20); }
+				Expect(device.Press(Array.Empty<int>(), () => device.Game.GameData.Players[1].Units[0].RemainingMoves == 0, 10), "The settlers still have moves");
 				Expect(device.Press(Array.Empty<int>(), () => device.Game.OrdersUnitID >= 128, 10), "The end of the turn isn't shown");
 				Thread.Sleep(800);
 				Expect(device.Game.OrdersUnitID >= 128 && !device.Finished && device.Saves.All(save => save.Type == MultiplayerSaveType.Progress), "The turn ended by itself");
@@ -778,7 +793,7 @@ namespace OpenCiv1.Tests
 				return;
 			}
 
-			(OnlineState state, string key1) = client.CreateAsync("Watch", 3, 3, "Earth", "Anna", 1, "secret").Result;
+			(OnlineState state, string key1) = client.CreateAsync("Watch", 3, 3, OnlineMap("Earth"), "Anna", 1, "secret").Result;
 			string code = state.Code;
 			(_, string key2) = client.JoinAsync(code, "Ben", 3, "secret").Result;
 			Expect(state is { Watch: "", Limit: 0, Overdue: false }, "Somebody can watch a new game");
@@ -855,10 +870,10 @@ namespace OpenCiv1.Tests
 
 			if (address != server.Address)
 			{
-				ExpectRefused("request", () => client.CreateAsync("Limit", 3, 3, "Earth", "Anna", 1, "", 1000));
+				ExpectRefused("request", () => client.CreateAsync("Limit", 3, 3, OnlineMap("Earth"), "Anna", 1, "", 1000));
 			}
 
-			(OnlineState state, string key1) = client.CreateAsync("Limit", 3, 3, "Earth", "Anna", 1, "", 24).Result;
+			(OnlineState state, string key1) = client.CreateAsync("Limit", 3, 3, OnlineMap("Earth"), "Anna", 1, "", 24).Result;
 			(_, string key2) = client.JoinAsync(state.Code, "Ben", 3).Result;
 			state = client.StartAsync(state.Code, key1, client.GetStateAsync(state.Code, key1).Result.Revision, "s1", file).Result;
 			Expect(state is { Limit: 24, Overdue: false, CanSkip: false } && state.TimeLeft is > 86000 and <= 86400, $"Wrong limit {state.Limit}, {state.TimeLeft}");
@@ -974,7 +989,7 @@ namespace OpenCiv1.Tests
 
 			// The rule stays with the game, and older apps refuse it
 			byte[] file = multiplayer.State.Save(game);
-			Expect(Encoding.ASCII.GetString(file, 0, 8) == "OCIVMP03", "Older versions would play without teams");
+			Expect(Encoding.ASCII.GetString(file, 0, 8) == (Limits.Expanded ? "OCIVMP04" : "OCIVMP03"), "Older versions would play without teams");
 			OpenCiv1Game copy = NewEngine();
 			MultiplayerState.Load(copy, file);
 			Expect(copy.Rules.Teams == TeamRule.TwoTeams, "The teams are lost");
@@ -1036,7 +1051,7 @@ namespace OpenCiv1.Tests
 			device.Stop();
 			MultiplayerInfo info = device.Saves[^1].Info;
 			Expect(info.Finished && info.Turn == 2 && info.Result.Contains("2 turns"), $"Turn {info.Turn}: {info.Result}");
-			Expect(Encoding.ASCII.GetString(device.LastFile, 0, 8) == "OCIVMP02", "Older versions would play without the rules");
+			Expect(Encoding.ASCII.GetString(device.LastFile, 0, 8) == (Limits.Expanded ? "OCIVMP04" : "OCIVMP02"), "Older versions would play without the rules");
 			local.Delete();
 
 			// The rules of the host reach the others, also with a scenario
@@ -1142,8 +1157,8 @@ namespace OpenCiv1.Tests
 			string address = Environment.GetEnvironmentVariable("SERVER") ?? server.Address;
 			OnlineClient client = new(address);
 
-			ExpectRefused("request", () => client.CreateAsync("Short", 1, 3, "Random", "Ann", 1, "abc"));
-			(OnlineState state, string ann) = client.CreateAsync("Secret", 1, 4, "Random", "Ann", 1, " Tiger-Zürich 7 ").Result;
+			ExpectRefused("request", () => client.CreateAsync("Short", 1, 3, OnlineMap("Random"), "Ann", 1, "abc"));
+			(OnlineState state, string ann) = client.CreateAsync("Secret", 1, 4, OnlineMap("Random"), "Ann", 1, " Tiger-Zürich 7 ").Result;
 			string code = state.Code;
 			Expect(code.Length == 4 && state.Chat == 0, $"Wrong code {code}");
 
@@ -1236,9 +1251,9 @@ namespace OpenCiv1.Tests
 			int next = MultiplayerState.ReadInfo(file).CurrentPlayerID;
 			Expect(next == 0, "Wrong file");
 
-			(OnlineState state, string key1) = client.CreateAsync("Tëst", 3, 3, "Earth", "Änne", 9).Result;
+			(OnlineState state, string key1) = client.CreateAsync("Tëst", 3, 3, OnlineMap("Earth"), "Änne", 9).Result;
 			string code = state.Code;
-			Expect(code.Length == 8 && state is { Name: "Tëst", InLobby: true, Difficulty: 3, Civilizations: 3, Map: "Earth", Version: 0 } && state.You is { Id: 1, Nation: 9, Name: "Änne", Host: true }, "Wrong new game");
+			Expect(code.Length == 8 && state is { Name: "Tëst", InLobby: true, Difficulty: 3, Civilizations: 3, MapName: "Earth", Version: 0 } && state.Map == OnlineMap("Earth") && state.You is { Id: 1, Nation: 9, Name: "Änne", Host: true }, "Wrong new game");
 			ExpectRefused("game", () => client.LookAsync("AAAAAAAA"));
 			ExpectRefused("nation", () => client.JoinAsync(code, "Ben", 1));
 			(state, string key2) = client.JoinAsync(code[..4] + "-" + code[4..].ToLowerInvariant(), "Ben", 3).Result;
@@ -1731,7 +1746,7 @@ namespace OpenCiv1.Tests
 
 			List<MultiplayerEntry> entries = new() { MultiplayerEntry.CreateOnlineAsync(address, setup, scenario.MapName, "").Result };
 			entries.Add(MultiplayerEntry.JoinAsync(address, entries[0].Code, "Ben", 2).Result);
-			Expect(entries[0].RefreshAsync().Result is { Players.Count: 2 } state && state.Map == scenario.MapName, "The scenario isn't known");
+			Expect(entries[0].RefreshAsync().Result is { Players.Count: 2 } state && state.MapName == scenario.MapName, "The scenario isn't known");
 
 			Finish(entries[0].CreateStartSession(), idleKeys);
 

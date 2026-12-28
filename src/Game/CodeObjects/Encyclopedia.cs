@@ -121,7 +121,7 @@ namespace OpenCiv1
 
 				if (topicType == EncyclopediaTopicEnum.AllTopics || topicType == EncyclopediaTopicEnum.TechnologyAdvance)
 				{
-					for (int j = 0; j < 67; j++)
+					for (int j = 0; j < Limits.Technologies; j++)
 					{
 						// Instruction address 0x0000:0x019b, size: 5
 						if (string.Compare(this.parent.GameData.TechnologyAdvances[j].Name, oldTopicText, true) > 0 &&
@@ -136,7 +136,7 @@ namespace OpenCiv1
 
 				if (topicType == EncyclopediaTopicEnum.AllTopics || topicType == EncyclopediaTopicEnum.CityImprovement)
 				{
-					for (int j = 1; j < 46; j++)
+					for (int j = 1; j <= Limits.Improvements + Limits.Wonders; j++)
 					{
 						if (string.Compare(this.parent.GameData.GetImprovementType(j).Name, oldTopicText, true) > 0 &&
 							string.Compare(this.parent.GameData.GetImprovementType(j).Name, topicText, true) < 0)
@@ -152,7 +152,7 @@ namespace OpenCiv1
 
 				if (topicType == EncyclopediaTopicEnum.AllTopics || topicType == EncyclopediaTopicEnum.UnitType)
 				{
-					for (int j = 0; j < 28; j++)
+					for (int j = 0; j < Limits.Units; j++)
 					{
 						if (string.Compare(this.parent.GameData.Units[j].Name, oldTopicText, true) > 0 &&
 							string.Compare(this.parent.GameData.Units[j].Name, topicText, true) < 0)
@@ -346,7 +346,7 @@ namespace OpenCiv1
 
 			if (topicType == EncyclopediaTopicEnum.GameConcept || 
 				(topicType != EncyclopediaTopicEnum.CityImprovement && this.parent.Var_3c62 != 0) || 
-				(topicIndex > 24 || this.parent.Var_3c62 != 0))
+				((topicIndex > Limits.Improvements && (!Limits.Expanded || topicType == EncyclopediaTopicEnum.CityImprovement)) || this.parent.Var_3c62 != 0))
 			{
 				xPosition = 160;
 			}
@@ -354,7 +354,7 @@ namespace OpenCiv1
 			switch (topicType)
 			{
 				case EncyclopediaTopicEnum.TechnologyAdvance:
-					if (this.parent.Var_3c62 == 0)
+					if (this.parent.Var_3c62 == 0 && !DrawExpandedPicture(topicType, topicIndex))
 					{
 						int fileID = GetTechnologyAdvanceFileID(topicIndex);
 
@@ -375,7 +375,7 @@ namespace OpenCiv1
 					break;
 
 				case EncyclopediaTopicEnum.CityImprovement:
-					if (topicIndex > 1 && topicIndex <= 21 && this.parent.Var_3c62 == 0)
+					if (topicIndex > 1 && topicIndex <= Limits.Buildings && this.parent.Var_3c62 == 0 && !DrawExpandedPicture(topicType, topicIndex))
 					{
 						// Instruction address 0x0000:0x0928, size: 5
 						this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, "CITYPIX2.PIC", false);
@@ -393,7 +393,7 @@ namespace OpenCiv1
 						this.parent.Graphics.FreeResource(bitmapID, "Encyclopedia");
 					}
 
-					if (topicIndex > 24)
+					if (topicIndex > Limits.Improvements)
 					{
 						// Instruction address 0x0000:0x07da, size: 5
 						this.parent.DrawTools.DrawCenteredStringToScreen0("Wonder of the World", xPosition, 36, 7);
@@ -409,7 +409,7 @@ namespace OpenCiv1
 					break;
 
 				case EncyclopediaTopicEnum.UnitType:
-					if (this.parent.Var_3c62 == 0)
+					if (this.parent.Var_3c62 == 0 && !DrawExpandedPicture(topicType, topicIndex))
 					{
 						int fileID = GetUnitTypeFileID(topicIndex);
 
@@ -427,7 +427,7 @@ namespace OpenCiv1
 
 					// Instruction address 0x0000:0x0aa4, size: 5
 					this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
-						216, 48, this.parent.Array_d4ce[96 + topicIndex]);
+						216, 48, this.parent.Array_d4ce[64 + Limits.UnitBitmaps + topicIndex]);
 
 					topicName = this.parent.GameData.Units[topicIndex].Name;
 
@@ -534,7 +534,7 @@ namespace OpenCiv1
 
 					int oldYPosition = yPosition;
 
-					for (int i = 0; i < 72; i++)
+					for (int i = 0; i < Limits.AllTechnologies; i++)
 					{
 						tech1 = this.parent.GameData.TechnologyAdvances[i];
 
@@ -563,13 +563,13 @@ namespace OpenCiv1
 
 					yPosition += 4;
 
-					for (int i = 0; i < 28; i++)
+					for (int i = 0; i < Limits.Units; i++)
 					{
 						if (this.parent.GameData.Units[i].RequiredTechnology == (TechnologyAdvanceEnum)topicIndex)
 						{
 							// Instruction address 0x0000:0x0da3, size: 5
 							this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
-								40, yPosition - 4, this.parent.Array_d4ce[64 + i + (this.parent.GameData.HumanPlayerID * 32)]);
+								40, yPosition - 4, this.parent.Array_d4ce[64 + i + (this.parent.GameData.HumanPlayerID * Limits.UnitBitmaps)]);
 
 							// Instruction address 0x0000:0x0ddc, size: 5
 							this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Units[i].Name} unit", 60, yPosition, 12);
@@ -578,7 +578,7 @@ namespace OpenCiv1
 						}
 					}
 
-					for (int i = 1; i < 46; i++)
+					for (int i = 1; i <= Limits.Improvements + Limits.Wonders; i++)
 					{
 						if ((int)this.parent.GameData.GetImprovementType(i).RequiredDiscovery == topicIndex)
 						{
@@ -587,7 +587,7 @@ namespace OpenCiv1
 
 							// Instruction address 0x0000:0x0e17, size: 5
 							this.parent.DrawTools.DrawStringToScreen0(
-								$"{this.parent.GameData.GetImprovementType(i).Name}{((i > 24) ? " Wonder" : " improvement")}", 60, yPosition, 2);
+								$"{this.parent.GameData.GetImprovementType(i).Name}{((i > Limits.Improvements) ? " Wonder" : " improvement")}", 60, yPosition, 2);
 
 							yPosition += 12;
 						}
@@ -837,8 +837,14 @@ namespace OpenCiv1
 		{
 			//this.oCPU.Log.EnterBlock($"F8_0000_16c4({topicID})");
 
+#if EXPANDED
+			// The future technologies share one picture
+			if (topicIndex >= Limits.OriginalTechnologies)
+				return ExpandedArt.FirstFileID + ((topicIndex < Limits.Technologies) ? topicIndex - Limits.OriginalTechnologies : 13);
+
+#endif
 			// function body
-			for (int i = 0; i < 72; i++)
+			for (int i = 0; i < Limits.OriginalAllTechnologies; i++)
 			{
 				if (technologyAdvanceFileID[i] == topicIndex)
 				{
@@ -858,8 +864,13 @@ namespace OpenCiv1
 		{
 			//this.oCPU.Log.EnterBlock($"F8_0000_1790({topicID})");
 
+#if EXPANDED
+			if (topicIndex >= Limits.OriginalUnits)
+				return ExpandedArt.FirstFileID + topicIndex - Limits.OriginalUnits;
+
+#endif
 			// function body
-			for (int i = 0; i < 28; i++)
+			for (int i = 0; i < Limits.OriginalUnits; i++)
 			{
 				if (unitTypeFileID[i] == topicIndex)
 				{
@@ -889,6 +900,34 @@ namespace OpenCiv1
 			}
 
 			return -1;
+		}
+
+		/// <summary>
+		/// The own picture of an addition. The original game has none
+		/// </summary>
+		/// <returns>False if the picture comes from the files of the original game</returns>
+		private bool DrawExpandedPicture(EncyclopediaTopicEnum topicType, int topicIndex)
+		{
+#if EXPANDED
+			switch (topicType)
+			{
+				case EncyclopediaTopicEnum.TechnologyAdvance when topicIndex >= Limits.OriginalTechnologies:
+					this.parent.CommonTools.ReadAndSetPalette("ICONPG1.PAL");
+					this.parent.ExpandedArt.DrawAdvance(GetTechnologyAdvanceFileID(topicIndex), 62, 42);
+					return true;
+
+				case EncyclopediaTopicEnum.UnitType when topicIndex >= Limits.OriginalUnits:
+					this.parent.CommonTools.ReadAndSetPalette("ICONPGA.PAL");
+					this.parent.ExpandedArt.DrawUnit(GetUnitTypeFileID(topicIndex), 88, 42);
+					return true;
+
+				case EncyclopediaTopicEnum.CityImprovement when topicIndex > Limits.OriginalBuildings:
+					this.parent.CommonTools.ReadAndSetPalette("HILL.PAL");
+					this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, 37, 17, this.parent.ExpandedArt.GetBuilding(topicIndex));
+					return true;
+			}
+#endif
+			return false;
 		}
 
 		/// <summary>

@@ -91,12 +91,16 @@ namespace OpenCiv1
 					this.parent.GameData.Players[playerID2].Units[unitID2].Position.X, this.parent.GameData.Players[playerID2].Units[unitID2].Position.Y);
 
 				if (this.parent.GameData.Cities[attackedCityID].HasImprovement(ImprovementEnum.CityWalls) &&
-					this.parent.GameData.Units[(int)unit1Type].AttackStrength != 12 &&
+					this.parent.GameData.Units[(int)unit1Type].AttackStrength != 12 && !unit1Type.IgnoresWalls() &&
 					this.parent.GameData.Units[(int)unit2Type].MovementType != UnitMovementTypeEnum.Air)
 				{
 					defenseStrength = (this.parent.GameData.Terrains[(int)defenderTerrainType].DefenseBonus * this.parent.GameData.Units[(int)unit2Type].DefenseStrength) * 12;
 				}
 
+#if EXPANDED
+				defenseStrength = this.parent.Expanded.AdjustDefense(playerID1, unit1Type, unit2Type, this.parent.GameData.Cities[attackedCityID], defenseStrength);
+
+#endif
 				if (playerID1 == 0)
 				{
 					barbarianCityAttack = true;
@@ -112,6 +116,12 @@ namespace OpenCiv1
 					}
 				}
 			}
+#if EXPANDED
+			else
+			{
+				defenseStrength = this.parent.Expanded.AdjustDefense(playerID1, unit1Type, unit2Type, null, defenseStrength);
+			}
+#endif
 
 			if ((this.parent.GameData.Players[playerID1].Units[unitID1].Status & UnitStatusEnum.Veteran) != UnitStatusEnum.None)
 			{
@@ -195,7 +205,7 @@ namespace OpenCiv1
 						modernUnit = true;
 					}
 
-					if (attackerIsStronger && unit1Type == UnitTypeEnum.Bomber)
+					if (attackerIsStronger && unit1Type.IsBomber())
 					{
 						this.parent.CommonTools.PlayTune(43, 0);
 					}
@@ -257,7 +267,7 @@ namespace OpenCiv1
 
 							this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
 								cellX + 1, cellY + 1,
-								this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID1].Units[unitID1].UnitType + (playerID1 * 32)]);
+								this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID1].Units[unitID1].UnitType + (playerID1 * Limits.UnitBitmaps)]);
 
 							this.parent.CommonTools.WaitTimer(1);
 
@@ -274,7 +284,7 @@ namespace OpenCiv1
 
 							this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
 								cellX + 1, cellY + 1,
-								this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID1].Units[unitID1].UnitType + (playerID1 * 32)]);
+								this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID1].Units[unitID1].UnitType + (playerID1 * Limits.UnitBitmaps)]);
 
 							this.parent.CommonTools.WaitTimer(2);
 

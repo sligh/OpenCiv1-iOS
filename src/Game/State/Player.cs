@@ -40,8 +40,8 @@ namespace OpenCiv1
 		public short DiscoveredTechnologyCount = 0;
 		public short ResearchTechnologyID = -1; // None
 		public short FutureTechnologyCount = 0;
-		public ushort[] DiscoveredTechnologyFlags = new ushort[5];
-		public short[] TechnologyAcquiredFrom = new short[72];
+		public ushort[] DiscoveredTechnologyFlags = new ushort[Limits.TechnologyFlags];
+		public short[] TechnologyAcquiredFrom = new short[Limits.AllTechnologies];
 
 		// Units
 		public short UnitCount = 0;

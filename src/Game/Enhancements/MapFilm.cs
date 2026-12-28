@@ -53,6 +53,8 @@ namespace OpenCiv1.Enhancements
 		/// <summary>The number of the continent for each cell</summary>
 		public byte[] Groups { get; set; } = Array.Empty<byte>();
 		public string[] Nations { get; set; } = Array.Empty<string>();
+		/// <summary>The year depends on the length of the game</summary>
+		public GameRules Rules { get; set; } = new();
 		public List<FilmCity> Cities { get; set; } = new();
 		public List<FilmEvent> Events { get; set; } = new();
 
@@ -92,6 +94,7 @@ namespace OpenCiv1.Enhancements
 				}
 			}
 
+			film.Rules = game.Rules;
 			film.ReadEvents(game, wholeWorld);
 			film.StartTurn = film.Events.Where(item => item.Kind != EventKind.News).Select(item => item.Turn).DefaultIfEmpty(data.TurnCount).Min();
 
@@ -284,7 +287,7 @@ namespace OpenCiv1.Enhancements
 			picture.FillRectangle(new GRectangle(0, 0, Width, MapTop), 0, PixelWriteModeEnum.Normal);
 			picture.FillRectangle(new GRectangle(0, MapTop + (MapHeight * CellSize), Width, Height - MapTop - (MapHeight * CellSize)), 0, PixelWriteModeEnum.Normal);
 
-			int year = GameEngine.GetYear(turn);
+			int year = GameEngine.GetYear(this.Rules.GetOriginalTurn(turn));
 			DrawText(picture, font, $"{Math.Abs(year)} {((year < 0) ? "BC" : "AD")}", 4, 3, 50, White);
 			DrawText(picture, font, news, 58, 3, Width - 62, GrayText);
 
@@ -429,7 +432,7 @@ namespace OpenCiv1.Enhancements
 				using GZipStream zip = new(new MemoryStream(data), CompressionMode.Decompress);
 				MapFilm film = JsonSerializer.Deserialize<MapFilm>(zip) ?? throw new InvalidDataException("The film is empty.");
 
-				if (film.Cells?.Length != MapWidth * MapHeight || film.Groups?.Length != film.Cells.Length || film.Nations?.Length != 8 || film.Cities == null || film.Events == null ||
+				if (film.Cells?.Length != MapWidth * MapHeight || film.Groups?.Length != film.Cells.Length || film.Nations?.Length != 8 || film.Rules == null || film.Cities == null || film.Events == null ||
 					film.EndTurn < film.StartTurn || film.EndTurn > short.MaxValue || film.StartTurn < 0 || film.Cells.Any(cell => cell > 4) ||
 					film.Cities.Any(city => city.PlayerID is < 0 or > UnknownPlayer || !film.IsKnown(city.X, city.Y)) ||
 					film.Events.Any(item => item.Kind != EventKind.News && ((item.PlayerID is < 0 or > 7 && item.Kind != EventKind.Destroyed) || !film.IsKnown(item.X, item.Y))))

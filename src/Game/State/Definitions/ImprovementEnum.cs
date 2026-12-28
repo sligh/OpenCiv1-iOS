@@ -30,8 +30,22 @@ namespace OpenCiv1
 		PowerPlant = 19,
 		HydroPlant = 20,
 		NuclearPlant = 21,
-		SSStructural = 22,
-		SSComponent = 23,
-		SSModule = 24
+#if EXPANDED
+		Harbour = 22,
+		CoastalDefense = 23,
+		SewerSystem = 24,
+		StockExchange = 25,
+		Supermarket = 26,
+		PoliceStation = 27,
+		Superhighways = 28,
+		Airport = 29,
+		SAMBattery = 30,
+		ResearchLab = 31,
+		OffshorePlatform = 32,
+		SolarPlant = 33,
+#endif
+		SSStructural = Limits.Buildings + 1,
+		SSComponent = Limits.Buildings + 2,
+		SSModule = Limits.Buildings + 3
 	}
 }

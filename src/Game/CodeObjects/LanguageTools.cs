@@ -210,6 +210,11 @@ namespace OpenCiv1
 		{
 			//this.oCPU.Log.EnterBlock($"F0_2f4d_01ad(0x{filename:x4}, 0x{key:x4})");
 
+#if EXPANDED
+			if (ExpandedTexts.Find(section, topic) is string expandedText)
+				return expandedText;
+
+#endif
 			// function body
 			// !!! This hashing thing doesn't function correctly
 			/*string resourcePath = $"{this.oParent.ResourcePath}{section}.TXT";

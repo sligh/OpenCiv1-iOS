@@ -193,6 +193,7 @@ namespace OpenCiv1.Tests
 			}
 
 			short oldCity = game.GameData.WonderCityID[17];
+			int manhattan = -(Limits.Improvements + (int)WonderEnum.ManhattanProject);
 
 			foreach (bool built in new[] { false, true })
 			{
@@ -202,8 +203,8 @@ namespace OpenCiv1.Tests
 				game.Rules = new() { NoNuclearWeapons = true };
 				int[] peaceful = game.CityWorker.GetProductionChoices(playerID, cityID);
 
-				Expect(original.Contains(built ? (int)UnitTypeEnum.Nuclear : -41), "The original game has no nuclear weapons");
-				Expect(peaceful.SequenceEqual(original.Where(item => item != (int)UnitTypeEnum.Nuclear && item != -41)), "The rule changes something else");
+				Expect(original.Contains(built ? (int)UnitTypeEnum.Nuclear : manhattan), "The original game has no nuclear weapons");
+				Expect(peaceful.SequenceEqual(original.Where(item => item != (int)UnitTypeEnum.Nuclear && item != manhattan)), "The rule changes something else");
 			}
 
 			game.GameData.WonderCityID[17] = oldCity;

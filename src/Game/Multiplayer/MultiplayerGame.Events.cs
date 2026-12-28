@@ -152,7 +152,7 @@ namespace OpenCiv1.Multiplayer
 			int ownerID = city.PlayerID;
 			int viewer = GetViewer(ownerID, playerID);
 			ushort[] oldTechnologies = this.Players[playerID].DiscoveredTechnologyFlags.ToArray();
-			uint oldImprovements = city.ImprovementFlags;
+			ImprovementBits oldImprovements = city.ImprovementFlags;
 			int oldShields = city.ShieldsCount;
 			bool hadEmbassy = this.Players[playerID].Diplomacy[ownerID].HasFlag(DiplomacyFlagsEnum.EmbassyEstablished);
 
@@ -162,7 +162,7 @@ namespace OpenCiv1.Multiplayer
 			if (ownerID == viewer || !IsHuman(ownerID) || city.PlayerID != ownerID)
 				return;
 
-			for (int i = 0; i < 72; i++)
+			for (int i = 0; i < Limits.AllTechnologies; i++)
 			{
 				if (((oldTechnologies[i / 16] ^ this.Players[playerID].DiscoveredTechnologyFlags[i / 16]) & (0x1 << (i % 16))) != 0)
 				{
@@ -323,7 +323,7 @@ namespace OpenCiv1.Multiplayer
 					for (int i = 0; i < 128; i++)
 					{
 						if (this.Data.Cities[i].Status != CityStatusEnum.Invalid && this.Data.Cities[i].PlayerID == humanID &&
-							this.Data.Cities[i].CurrentProductionID == -(wonderID + 24))
+							this.Data.Cities[i].CurrentProductionID == -(wonderID + Limits.Improvements))
 						{
 							AddCityToVisit(i);
 						}

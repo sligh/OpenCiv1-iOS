@@ -64,6 +64,7 @@ namespace OpenCiv1
 		private static string gameResourcePath = "";
 		private static string gameMainPath = "";
 		private static string gameSavePath = "";
+		private static string gameFilePath = "";
 
 		private GlobalPreferences globalPreferences;
 		private GameData gameData;
@@ -232,6 +233,15 @@ namespace OpenCiv1
 		/// </summary>
 		public SmartOpponents SmartOpponents { get; }
 
+#if EXPANDED
+		/// <summary>
+		/// The rules the original doesn't have
+		/// </summary>
+		public ExpandedRules Expanded { get; }
+
+		public ExpandedArt ExpandedArt { get; }
+
+#endif
 		/// <summary>
 		/// The map that can be zoomed
 		/// </summary>
@@ -269,6 +279,10 @@ namespace OpenCiv1
 			this.BuildQueues = new BuildQueues(this);
 			this.AutoSettlers = new AutoSettlers(this);
 			this.SmartOpponents = new SmartOpponents(this);
+#if EXPANDED
+			this.Expanded = new ExpandedRules(this);
+			this.ExpandedArt = new ExpandedArt(this);
+#endif
 			this.WorldMap = new WorldMap(this);
 			/*this.oLog = new LogWrapper($"{VCPU.AssemblyPath}Log.txt", enableLog);
 			this.oInterruptLog = new LogWrapper($"{VCPU.AssemblyPath}InterruptLog.txt", enableLog);
@@ -654,6 +668,9 @@ namespace OpenCiv1
 		}
 
 		public static string ResourcePath { get => gameResourcePath; }
+
+		/// <summary>The saved games and the hall of fame. The original game has them beside its own files</summary>
+		public static string GamePath { get => (gameFilePath.Length > 0) ? gameFilePath : gameResourcePath; }
 
 		public static string MainPath { get => gameMainPath; }
 

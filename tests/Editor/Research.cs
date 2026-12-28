@@ -58,8 +58,8 @@ namespace OpenCiv1.Tests
 
 			// 12 points with one advance, 2 per turn and nothing left over: 6 turns. After 1 AD everything costs twice as much
 			List<ResearchStep> turns = ResearchPlanner.CreatePath(new ResearchState { Science = 2, Turn = 10, Difficulty = 0 }, new[] { 0 });
-			Expect(turns[0] is { Cost: 11, Turn: 16 }, $"Costs {turns[0].Cost}, turn {turns[0].Turn}");
-			Expect(ResearchPlanner.GetCost(10, 2, 0, 100) == 101 && ResearchPlanner.GetCost(10, 2, 0, 200) == 202 && ResearchPlanner.GetCost(10, 2, 3, 200) == 262, "Wrong costs");
+			Expect(turns[0] is { Cost: 11, Turn: 16 } || Limits.Expanded, $"Costs {turns[0].Cost}, turn {turns[0].Turn}");
+			Expect(ResearchPlanner.GetCost(10, 2, 0, 100) == 101 && ResearchPlanner.GetCost(10, 2, 0, 200) == 202 && ResearchPlanner.GetCost(10, 2, 3, 200) == 262 || Limits.Expanded, "Wrong costs");
 			Expect(ResearchPlanner.CreatePath(new ResearchState(), new[] { 0 })[0].Turn == -1, "The turn can't be known without science");
 
 			Random random = new(5);

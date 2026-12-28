@@ -58,11 +58,27 @@ namespace OpenCiv1.UI
 		private static string PlayerName { get => ReadText("name.txt"); set => WriteText("name.txt", value); }
 		private static string Password { get => ReadText("password.txt"); set => WriteText("password.txt", value); }
 
+		/// <summary>
+		/// What the player has already typed in the original game counts here too, until it's changed
+		/// </summary>
+		private static string FindFile(string file)
+		{
+			string path = Path.Combine(MultiplayerEntry.MainFolder, file);
+#if EXPANDED
+			string original = Path.Combine(Path.GetDirectoryName(OpenCiv1Game.MainPath)!, "Multiplayer", file);
+
+			if (!File.Exists(path) && File.Exists(original))
+				return original;
+#endif
+
+			return path;
+		}
+
 		private static string ReadText(string file)
 		{
 			try
 			{
-				string path = Path.Combine(MultiplayerEntry.MainFolder, file);
+				string path = FindFile(file);
 
 				return File.Exists(path) ? File.ReadAllText(path).Trim() : "";
 			}
@@ -88,7 +104,7 @@ namespace OpenCiv1.UI
 			return $"{Word()}-{Word()}-{System.Security.Cryptography.RandomNumberGenerator.GetInt32(10, 100)}";
 		}
 
-		private static string ServerFile => Path.Combine(MultiplayerEntry.MainFolder, "server.txt");
+		private static string ServerFile => FindFile("server.txt");
 
 		/// <summary>Another server can be used by writing its address to 'Multiplayer/server.txt'. Empty if there is none</summary>
 		private static string ServerAddress

@@ -220,7 +220,7 @@ namespace OpenCiv1.Enhancements
 				if (city.CurrentProductionID < 0 || !IsDefender(this.Data.Units[city.CurrentProductionID]))
 				{
 					// A wonder isn't given up without an enemy
-					if (city.CurrentProductionID < -24 && defenders > 0 && CountThreats(playerID, city.Position) == 0)
+					if (city.CurrentProductionID < -Limits.Improvements && defenders > 0 && CountThreats(playerID, city.Position) == 0)
 						continue;
 
 					this.parent.AIEngine.ChangeCityProduction(city.ID);
@@ -417,7 +417,7 @@ namespace OpenCiv1.Enhancements
 			UnitTypeEnum best = UnitTypeEnum.None;
 			double bestValue = 0;
 
-			for (int i = 0; i < 28; i++)
+			for (int i = 0; i < Limits.Units; i++)
 			{
 				UnitDefinition unit = this.Data.Units[i];
 
@@ -595,7 +595,7 @@ namespace OpenCiv1.Enhancements
 				(IsWater(ship.Position) || !(unit.Status.HasFlag(UnitStatusEnum.Fortified) || unit.Status.HasFlag(UnitStatusEnum.Fortifying)))).ToArray();
 
 			// Settlers look for a new home like before
-			if (this.invasions[playerID] is not Invasion invasion || cargo.Any(unit => unit.UnitType == UnitTypeEnum.Settler) || this.Data.Cities[invasion.PortID].PlayerID != playerID)
+			if (this.invasions[playerID] is not Invasion invasion || cargo.Any(unit => unit.UnitType.IsSettler()) || this.Data.Cities[invasion.PortID].PlayerID != playerID)
 				return null;
 
 			GPoint port = this.Data.Cities[invasion.PortID].Position;

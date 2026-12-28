@@ -126,12 +126,12 @@ namespace OpenCiv1.Multiplayer
 				Type = (MultiplayerMoveType)MultiplayerState.CheckRange(reader.ReadByte(), 0, 2),
 				PlayerID = MultiplayerState.CheckRange(reader.ReadByte(), 0, 7),
 				UnitID = MultiplayerState.CheckRange(reader.ReadByte(), 0, 127),
-				UnitType = (UnitTypeEnum)MultiplayerState.CheckRange(reader.ReadSByte(), -1, 27),
+				UnitType = (UnitTypeEnum)MultiplayerState.CheckRange(reader.ReadSByte(), -1, Limits.Units - 1),
 				From = ReadPosition(reader),
 				To = ReadPosition(reader),
 				OtherPlayerID = MultiplayerState.CheckRange(reader.ReadByte(), 0, 7),
 				OtherUnitID = MultiplayerState.CheckRange(reader.ReadByte(), 0, 127),
-				OtherUnitType = (UnitTypeEnum)MultiplayerState.CheckRange(reader.ReadSByte(), -1, 27),
+				OtherUnitType = (UnitTypeEnum)MultiplayerState.CheckRange(reader.ReadSByte(), -1, Limits.Units - 1),
 				Won = reader.ReadBoolean(),
 				Text = reader.ReadString()
 			};
@@ -207,6 +207,8 @@ namespace OpenCiv1.Multiplayer
 		// Older versions of the app don't know the rules, and must not play such a game
 		private static readonly byte[] fileIDWithRules = Encoding.ASCII.GetBytes("OCIVMP02");
 		private static readonly byte[] fileIDWithTeams = Encoding.ASCII.GetBytes("OCIVMP03");
+		// The games of Civilization Expanded
+		private static readonly byte[] fileIDExpanded = Encoding.ASCII.GetBytes("OCIVMP04");
 		private const int MaximumFileSize = 4 * 1024 * 1024;
 		private const int MaximumReports = 200;
 		private const int MaximumMoves = 500;
@@ -283,7 +285,7 @@ namespace OpenCiv1.Multiplayer
 			this.Info.Turn = data.TurnCount;
 			this.Info.Year = data.Year;
 
-			stream.Write((game.Rules.Teams != TeamRule.None) ? fileIDWithTeams : game.Rules.IsOriginal() ? fileID : fileIDWithRules);
+			stream.Write(Limits.Expanded ? fileIDExpanded : (game.Rules.Teams != TeamRule.None) ? fileIDWithTeams : game.Rules.IsOriginal() ? fileID : fileIDWithRules);
 
 			using (BinaryWriter writer = new(stream, Encoding.UTF8, true))
 			{
@@ -442,7 +444,7 @@ namespace OpenCiv1.Multiplayer
 
 			foreach (Player player in data.Players)
 			{
-				player.ResearchTechnologyID = (short)CheckRange(reader.ReadInt16(), -1, 71);
+				player.ResearchTechnologyID = (short)CheckRange(reader.ReadInt16(), -1, Limits.AllTechnologies - 1);
 				player.FutureTechnologyCount = reader.ReadInt16();
 				player.SpaceshipSuccessRate = reader.ReadInt16();
 				player.PalaceBuildCount = reader.ReadInt16();
@@ -483,8 +485,8 @@ namespace OpenCiv1.Multiplayer
 					Type = (ProposalType)CheckRange(reader.ReadInt32(), 0, 2),
 					FromPlayerID = CheckRange(reader.ReadInt32(), 1, 7),
 					ToPlayerID = CheckRange(reader.ReadInt32(), 1, 7),
-					OfferedTechnology = CheckRange(reader.ReadInt32(), -1, 70),
-					WantedTechnology = CheckRange(reader.ReadInt32(), -1, 70),
+					OfferedTechnology = CheckRange(reader.ReadInt32(), -1, Limits.AllTechnologies - 2),
+					WantedTechnology = CheckRange(reader.ReadInt32(), -1, Limits.AllTechnologies - 2),
 					WantedCoins = CheckRange(reader.ReadInt32(), 0, 30000)
 				});
 			}
@@ -529,7 +531,10 @@ namespace OpenCiv1.Multiplayer
 
 			byte[] id = reader.ReadBytes(fileID.Length);
 
-			if (!id.AsSpan().SequenceEqual(fileID) && !id.AsSpan().SequenceEqual(fileIDWithRules) && !id.AsSpan().SequenceEqual(fileIDWithTeams))
+			if (Limits.Expanded != id.AsSpan().SequenceEqual(fileIDExpanded))
+				throw new InvalidDataException(Limits.Expanded ? "This is a game of the original Civilization." : SaveFormat.WrongGame);
+
+			if (!Limits.Expanded && !id.AsSpan().SequenceEqual(fileID) && !id.AsSpan().SequenceEqual(fileIDWithRules) && !id.AsSpan().SequenceEqual(fileIDWithTeams))
 				throw new InvalidDataException("This is not a multiplayer game of this version.");
 
 			this.Info.Name = reader.ReadString();

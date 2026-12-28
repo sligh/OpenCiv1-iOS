@@ -27,6 +27,8 @@ namespace OpenCiv1.Tests
 			}
 		}
 
+		private const string BackupName = Limits.Expanded ? "Civilization Expanded" : "Civilization";
+
 		private static void TestBackup()
 		{
 			string folder = Path.Combine(WorkFolder, "Backup target"), civFolder = Path.Combine(WorkFolder, "Civ1");
@@ -46,7 +48,7 @@ namespace OpenCiv1.Tests
 			File.WriteAllBytes(save, new byte[EditorFiles.SaveLength]);
 			File.WriteAllBytes(map, new byte[] { 1, 2, 3 });
 			File.WriteAllText(Path.Combine(folder, "Holiday.zip"), "mine");
-			File.WriteAllText(Path.Combine(folder, "Civilization iPad ffff 2020-01-01 000000.zip"), "other device");
+			File.WriteAllText(Path.Combine(folder, BackupName + " iPad ffff 2020-01-01 000000.zip"), "other device");
 
 			try
 			{
@@ -57,7 +59,7 @@ namespace OpenCiv1.Tests
 				Expect(AutoBackup.ChooseFolderAsync().Result && AutoBackup.FolderName == "iCloud", "The folder isn't stored");
 				Expect(AutoBackup.Run() && !AutoBackup.Run() && AutoBackup.LastError == "", "Not one backup for the same files");
 
-				string first = Directory.GetFiles(folder).Single(path => Path.GetFileName(path).StartsWith("Civilization iPad ") && !path.Contains("ffff"));
+				string first = Directory.GetFiles(folder).Single(path => Path.GetFileName(path).StartsWith(BackupName + " iPad ") && !path.Contains("ffff"));
 				byte[] data = File.ReadAllBytes(first);
 
 				// Nothing from the original game
@@ -75,8 +77,8 @@ namespace OpenCiv1.Tests
 				for (int i = 0; i < 12; i++)
 				{
 					File.WriteAllText(plans, $"[] {new string(' ', i)}");
-					File.Move(Directory.GetFiles(folder).Where(path => Path.GetFileName(path).StartsWith("Civilization iPad ") && !path.Contains("ffff")).Max()!,
-						Path.Combine(folder, Path.GetFileName(first).Substring(0, "Civilization iPad 0000 ".Length) + $"2025-01-{i + 1:00} 120000.zip"), true);
+					File.Move(Directory.GetFiles(folder).Where(path => Path.GetFileName(path).StartsWith(BackupName + " iPad ") && !path.Contains("ffff")).Max()!,
+						Path.Combine(folder, Path.GetFileName(first).Substring(0, (BackupName + " iPad 0000 ").Length) + $"2025-01-{i + 1:00} 120000.zip"), true);
 					Expect(AutoBackup.Run(), "A change isn't backed up");
 				}
 
@@ -110,6 +112,7 @@ namespace OpenCiv1.Tests
 				// Files from somewhere else
 				string outside = Path.Combine(Path.GetTempPath(), "outside.txt");
 				File.Delete(outside);
+				const string BackupInfo = Limits.Expanded ? "{\"Expanded\":true}" : "{}";
 				byte[] Zip(params (string Name, string Text)[] files)
 				{
 					MemoryStream stream = new();
@@ -119,12 +122,13 @@ namespace OpenCiv1.Tests
 					}
 					return stream.ToArray();
 				}
-				GameBackup bad = GameBackup.Read(Zip(("Backup.json", "{}"), ("../outside.txt", "x"), ("Maps/../../outside.txt", "x"), ("Maps/../Plans.json", "x"), ("Game/HELP.TXT", "x"), ("Game/../Plans.json", "x"), ("/tmp/outside.txt", "x"), ("Backup2.json", "x"), ("Maps\\..\\x", "x")));
+				GameBackup bad = GameBackup.Read(Zip(("Backup.json", BackupInfo), ("../outside.txt", "x"), ("Maps/../../outside.txt", "x"), ("Maps/../Plans.json", "x"), ("Game/HELP.TXT", "x"), ("Game/../Plans.json", "x"), ("/tmp/outside.txt", "x"), ("Backup2.json", "x"), ("Maps\\..\\x", "x")));
 				Expect(bad.IsEmpty, "A file outside of the folders is accepted");
 				ExpectMessage(() => GameBackup.Read(Zip(("Info.json", "{}"))), "damaged");
 				ExpectMessage(() => GameBackup.Read(Zip(("Backup.json", "{\"Version\":2}"))), "newer");
-				ExpectMessage(() => GameBackup.Read(Zip(("Backup.json", "{}"), ("Game/CIVIL0.SVE", "short"))), "damaged");
+				ExpectMessage(() => GameBackup.Read(Zip(("Backup.json", BackupInfo), ("Game/CIVIL0.SVE", "short"))), "damaged");
 				ExpectMessage(() => GameBackup.Read(new byte[] { 1, 2, 3 }), "damaged");
+				ExpectMessage(() => GameBackup.Read(Zip(("Backup.json", Limits.Expanded ? "{}" : "{\"Expanded\":true}"))), Limits.Expanded ? "original game" : "Civilization Expanded");
 
 				AutoBackup.Stop();
 				Expect(AutoBackup.FolderName == "" && !AutoBackup.Run(true), "It doesn't stop");
@@ -249,7 +253,8 @@ namespace OpenCiv1.Tests
 		{
 			foreach (string name in new[] { "Random", "Earth", "My map [2]", "Island []", new string('x', 60) })
 			{
-				Expect(new GameRules().AddTo(name) == name && GameRules.Split(name).Rules.IsOriginal() && GameRules.Split(name).MapName == name, $"'{name}' was changed");
+				string text = new GameRules().AddTo(name);
+				Expect(GameRules.IsExpanded(text) == Limits.Expanded && !GameRules.IsExpanded(name) && (Limits.Expanded || text == name) && GameRules.Split(text).Rules.IsOriginal() && name.StartsWith(GameRules.Split(text).MapName) && (name.Length > 50 || GameRules.Split(text).MapName == name), $"'{name}' was changed");
 			}
 
 			foreach (string name in Scenario.All.Select(scenario => scenario.MapName).Append(new string('x', 60)).Append("My map [N]"))
@@ -257,7 +262,7 @@ namespace OpenCiv1.Tests
 				GameRules rules = new() { NoNuclearWeapons = true, TurnLimit = 1000, PeaceTurns = 1000, SmartOpponents = true, Teams = TeamRule.TwoTeams };
 				string text = rules.AddTo(name);
 				(string mapName, GameRules result) = GameRules.Split(text);
-				Expect(text.Length <= 60 && name.StartsWith(mapName) && (name.Length > 43 || mapName == name) && result.NoNuclearWeapons && result.SmartOpponents && result.Teams == TeamRule.TwoTeams && result.TurnLimit == 1000 && result.PeaceTurns == 1000, $"'{text}' is wrong");
+				Expect(text.Length <= 60 && name.StartsWith(mapName) && (name.Length > 42 || mapName == name) && result.NoNuclearWeapons && result.SmartOpponents && result.Teams == TeamRule.TwoTeams && result.TurnLimit == 1000 && result.PeaceTurns == 1000, $"'{text}' is wrong");
 			}
 
 			(_, GameRules one) = GameRules.Split(new GameRules { PeaceTurns = 20 }.AddTo("Earth"));

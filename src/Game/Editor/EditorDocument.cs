@@ -167,7 +167,7 @@ namespace OpenCiv1.Editor
 			byte[] save = System.IO.File.ReadAllBytes(EditorFiles.GetSavePath(mapPath));
 			GBitmap? map = GBitmap.FromPICFile(mapPath, true);
 
-			if (!EditorFiles.IsSaveLength(save.Length) || !SaveExtension.IsValid(save.AsSpan(EditorFiles.SaveLength)) || map == null || map.Width != 320 || map.Height != 200)
+			if (!EditorFiles.IsValidSave(save) || map == null || map.Width != 320 || map.Height != 200)
 			{
 				throw new EditorException("This is not a valid saved game.");
 			}

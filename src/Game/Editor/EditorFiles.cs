@@ -36,10 +36,30 @@ namespace OpenCiv1.Editor
 	/// </summary>
 	public static class EditorFiles
 	{
-		public const int SaveLength = 37856;
+		/// <summary>An original game without anything added</summary>
+		public const int OriginalSaveLength = 37856;
+
+#if EXPANDED
+		/// <summary>The header, and the additional units, buildings, wonders and advances</summary>
+		public const int SaveLength = OriginalSaveLength + 8 + (8 * 3 * 2 * (Limits.Units - Limits.OriginalUnits)) + (8 * 2 * (Limits.TechnologyFlags - 5)) + (128 * 4) +
+			((Limits.Units - Limits.OriginalUnits) * 38) + (Limits.OriginalUnits * 4) + (10 * (Limits.AllTechnologies - Limits.OriginalAllTechnologies)) + (2 * (Limits.Wonders - Limits.OriginalWonders));
+#else
+		public const int SaveLength = OriginalSaveLength;
+#endif
+
+		/// <summary>
+		/// Checks the length, the kind and what is added at the end
+		/// </summary>
+		public static bool IsValidSave(byte[] save)
+		{
+			bool expanded = SaveFormat.IsExpanded(save);
+			int length = expanded ? SaveLength : OriginalSaveLength;
+
+			return (Limits.Expanded || !expanded) && save.Length >= length && IsSaveLength(save.Length) && Enhancements.SaveExtension.IsValid(save.AsSpan(length));
+		}
 
 		/// <summary>Enhanced games have more data at the end</summary>
-		public static bool IsSaveLength(long length) => length >= SaveLength && length <= SaveLength + SaveExtension.MaximumLength;
+		public static bool IsSaveLength(long length) => length >= OriginalSaveLength && length <= SaveLength + SaveExtension.MaximumLength;
 
 		private const int BackupCount = 30;
 
@@ -54,7 +74,7 @@ namespace OpenCiv1.Editor
 
 		public static string GetSavePath(string mapPath) => Path.ChangeExtension(mapPath, ".SVE");
 
-		public static string GetSlotPath(int slot) => $"{OpenCiv1Game.ResourcePath}CIVIL{slot}.MAP";
+		public static string GetSlotPath(int slot) => $"{OpenCiv1Game.GamePath}CIVIL{slot}.MAP";
 
 		public static string GetSlotName(int slot) => (slot < 4) ? $"Save {slot + 1}" : (slot < 10) ? $"Autosave {slot - 3}" : "Resume";
 
@@ -109,13 +129,30 @@ namespace OpenCiv1.Editor
 
 		public static string GetScenarioPath(string name) => Path.Combine(ScenarioFolder, GetSafeName(name) + ".MAP");
 
-		public static List<EditorFile> ListSaves()
+		public static List<EditorFile> ListSaves() => ListSaves(OpenCiv1Game.GamePath);
+
+#if EXPANDED
+		/// <summary>The saved games of the original game on this device. They are only read</summary>
+		public static List<EditorFile> ListOriginalSaves()
+		{
+			List<EditorFile> files = (OpenCiv1Game.GamePath == OpenCiv1Game.ResourcePath) ? new() : ListSaves(OpenCiv1Game.ResourcePath);
+
+			foreach (EditorFile file in files)
+			{
+				file.ReadOnly = true;
+			}
+
+			return files;
+		}
+#endif
+
+		private static List<EditorFile> ListSaves(string folder)
 		{
 			List<EditorFile> files = new();
 
 			for (int slot = 0; slot < 11; slot++)
 			{
-				string path = GetSlotPath(slot);
+				string path = $"{folder}CIVIL{slot}.MAP";
 
 				if (File.Exists(path) && File.Exists(GetSavePath(path)))
 				{
@@ -239,23 +276,24 @@ namespace OpenCiv1.Editor
 				if (!IsSaveLength(stream.Length))
 					return "Not a valid saved game";
 
+				int start = SaveFormat.ReadHeader(stream) ? SaveFormat.HeaderLength : 0;
 				short turn = LoadAndSave.ReadInt16(stream);
 				short player = LoadAndSave.ReadInt16(stream);
-				stream.Position = 8;
+				stream.Position = start + 8;
 				short year = LoadAndSave.ReadInt16(stream);
 				short difficulty = LoadAndSave.ReadInt16(stream);
 
 				if (player < 0 || player > 7)
 					return "Not a valid saved game";
 
-				stream.Position = 16 + (player * 14);
+				stream.Position = start + 16 + (player * 14);
 				string name = LoadAndSave.ReadString(stream, 14).TrimEnd('\0');
-				stream.Position = 128 + (player * 12);
+				stream.Position = start + 128 + (player * 12);
 				string nation = LoadAndSave.ReadString(stream, 12).TrimEnd('\0');
 
 				return $"{GetDifficultyName(difficulty)} {name}, {nation}, {FormatYear(year)}, turn {turn}";
 			}
-			catch (IOException e)
+			catch (Exception e) when (e is IOException or InvalidDataException)
 			{
 				return e.Message;
 			}

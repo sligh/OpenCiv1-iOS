@@ -42,11 +42,11 @@ namespace OpenCiv1
 			this.RequiredTechnology = requiredTechnology;
 		}
 
-		public static UnitDefinition FromStream(Stream stream)
+		public static UnitDefinition FromStream(Stream stream, int nameLength = Limits.UnitNameLength)
 		{
 			UnitDefinition ud = new UnitDefinition();
 
-			ud.Name = LoadAndSave.ReadString(stream, 12);
+			ud.Name = LoadAndSave.ReadString(stream, nameLength);
 			ud.CancelTechnology = (TechnologyAdvanceEnum)LoadAndSave.ReadInt16(stream);
 			ud.MovementType = (UnitMovementTypeEnum)LoadAndSave.ReadInt16(stream);
 			ud.MoveCount = LoadAndSave.ReadInt16(stream);
@@ -64,7 +64,7 @@ namespace OpenCiv1
 
 		public void ToStream(Stream stream)
 		{
-			LoadAndSave.WriteString(stream, this.Name, 12);
+			LoadAndSave.WriteString(stream, this.Name, Limits.UnitNameLength);
 			LoadAndSave.WriteInt16(stream, (short)this.CancelTechnology);
 			LoadAndSave.WriteInt16(stream, (short)this.MovementType);
 			LoadAndSave.WriteInt16(stream, this.MoveCount);

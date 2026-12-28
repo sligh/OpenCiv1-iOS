@@ -23,6 +23,15 @@
 		UnitedNations = 18,
 		ApolloProgram = 19,
 		SETIProgram = 20,
-		CureForCancer = 21
+		CureForCancer = 21,
+#if EXPANDED
+		MarcoPolosEmbassy = 22,
+		SunTzusWarAcademy = 23,
+		KingRichardsCrusade = 24,
+		LeonardosWorkshop = 25,
+		ASmithsTradingCo = 26,
+		EiffelTower = 27,
+		StatueOfLiberty = 28,
+#endif
 	}
 }

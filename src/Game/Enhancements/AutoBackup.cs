@@ -117,7 +117,7 @@ namespace OpenCiv1.Enhancements
 
 					Folder.Access(settings.Reference, folder =>
 					{
-						string prefix = $"Civilization {EditorFiles.GetSafeName(DeviceName)} {settings.DeviceID} ";
+						string prefix = $"Civilization {(Limits.Expanded ? "Expanded " : "")}{EditorFiles.GetSafeName(DeviceName)} {settings.DeviceID} ";
 						string path = Path.Combine(folder, $"{prefix}{backup.Time:yyyy-MM-dd HHmmss}.zip");
 
 						EditorFiles.Replace(path, temporaryPath => File.WriteAllBytes(temporaryPath, data));

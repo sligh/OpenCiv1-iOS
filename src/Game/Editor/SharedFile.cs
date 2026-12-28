@@ -14,6 +14,15 @@ namespace OpenCiv1.Editor
 	}
 
 	/// <summary>
+	/// The file belongs to Civilization Expanded
+	/// </summary>
+	public class WrongGameException : EditorException
+	{
+		public WrongGameException() : base(SaveFormat.WrongGame)
+		{ }
+	}
+
+	/// <summary>
 	/// A saved game, a scenario, a map or a plan as one file for other players. It's a ZIP file, and contains nothing from the original game.
 	/// A received file can contain anything, so everything is checked before it's used
 	/// </summary>
@@ -134,8 +143,13 @@ namespace OpenCiv1.Editor
 				if (fileInfo.Version > Version || !Enum.TryParse(fileInfo.Kind, out SharedFileKind kind) || !Enum.IsDefined(kind))
 					throw new EditorException("This file was made with a newer version of the app.");
 
+				byte[]? save = ReadEntry(archive, SaveName, kind is SharedFileKind.Save or SharedFileKind.Scenario);
+
+				if (!Limits.Expanded && save != null && SaveFormat.IsExpanded(save))
+					throw new WrongGameException();
+
 				return Create(kind, fileInfo.Title,
-					ReadEntry(archive, SaveName, kind is SharedFileKind.Save or SharedFileKind.Scenario),
+					save,
 					ReadEntry(archive, MapName, kind != SharedFileKind.Plan),
 					ReadEntry(archive, MapInfoName, false),
 					ReadEntry(archive, PlanName, kind == SharedFileKind.Plan));
@@ -360,6 +374,9 @@ namespace OpenCiv1.Editor
 	public static class ReceivedFiles
 	{
 		private static string Folder => Path.Combine(OpenCiv1Game.MainPath, "Received");
+
+		/// <summary>Adds a file from this device, for example from the other game</summary>
+		public static void Add(SharedFile file) => Add(file.Write());
 
 		public static List<string> List() => Directory.Exists(Folder) ?
 			Directory.GetFiles(Folder, "*" + SharedFile.Extension).OrderBy(path => path, StringComparer.Ordinal).ToList() : new();

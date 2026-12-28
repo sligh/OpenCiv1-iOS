@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Civilization Expanded: the same source as the original game, compiled a second time with EXPANDED. The app contains both,
+       so whatever changes here can't change the original -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-ios</TargetFramework>
+    <SupportedOSPlatformVersion>16.0</SupportedOSPlatformVersion>
+    <RootNamespace>OpenCiv1</RootNamespace>
+    <AssemblyName>OpenCiv1.Expanded</AssemblyName>
+    <DefineConstants>$(DefineConstants);EXPANDED</DefineConstants>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningsAsErrors>nullable</WarningsAsErrors>
+    <NeutralLanguage>en</NeutralLanguage>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.1.6" />
+    <PackageReference Include="Avalonia.iOS" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Remove="CoreGraphics" />
+    <Using Remove="Foundation" />
+    <Using Remove="UIKit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Audio\OpenCiv1.Audio.csproj" />
+  </ItemGroup>
+
+  <!-- Everything of the app but its start -->
+  <ItemGroup>
+    <Compile Include="..\*.cs" Exclude="..\Main.cs" LinkBase="App" />
+    <Compile Include="..\Editor\**\*.cs;..\Enhancements\**\*.cs;..\Multiplayer\**\*.cs;..\Research\**\*.cs;..\Sharing\**\*.cs" LinkBase="App" />
+    <Compile Include="..\..\src\API\**\*.cs" LinkBase="Shared\API" />
+    <Compile Include="..\..\src\Game\**\*.cs" LinkBase="Shared\Game" />
+    <Compile Include="..\..\src\Graphics\**\*.cs" LinkBase="Shared\Graphics" />
+    <Compile Include="..\..\src\IRB\**\*.cs" LinkBase="Shared\IRB" />
+    <Compile Include="..\..\src\Resources\CommonResources.Designer.cs" Link="Shared\Resources\CommonResources.Designer.cs" />
+    <Compile Include="..\..\src\UI\MouseEvent.cs" Link="Shared\UI\MouseEvent.cs" />
+    <Compile Include="..\..\src\UI\MessageBox\MessageBoxButtons.cs;..\..\src\UI\MessageBox\MessageBoxDefaultButton.cs;..\..\src\UI\MessageBox\MessageBoxIcon.cs;..\..\src\UI\MessageBox\MessageBoxResult.cs" LinkBase="Shared\UI" />
+    <EmbeddedResource Include="..\..\src\Resources\CommonResources.resx" Link="Shared\Resources\CommonResources.resx" LogicalName="OpenCiv1.Resources.CommonResources.resources" />
+    <EmbeddedResource Include="..\..\src\Resources\ExpandedArt.bin" Link="Shared\Resources\ExpandedArt.bin" LogicalName="OpenCiv1.ExpandedArt.bin" />
+  </ItemGroup>
+
+</Project>

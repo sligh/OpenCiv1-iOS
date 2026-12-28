@@ -115,8 +115,15 @@ namespace OpenCiv1.Tests
 		}
 
 		#region Helpers
+		/// <summary>The games of Expanded have a mark in the name of the map</summary>
+		private static string OnlineMap(string name) => new OpenCiv1.Enhancements.GameRules().AddTo(name);
+
 		private static void Run(string name, Action test)
 		{
+			// ONLY="map tools|backup page" EditorUiTests ..., many of them need the ones before
+			if (Environment.GetEnvironmentVariable("ONLY") is string only && !only.Split('|').Contains(name))
+				return;
+
 			try
 			{
 				test();
@@ -1382,7 +1389,19 @@ namespace OpenCiv1.Tests
 			Update();
 			ScrollViewer scroll = (ScrollViewer)page.Content!;
 			BackupControls Controls() => page.GetVisualDescendants().OfType<BackupControls>().Single();
-			void ScrollDown() { Controls().BringIntoView(); Update(); scroll.Offset = scroll.Offset + new Vector(0, 250); Update(); }
+			void ScrollDown() { Controls().BringIntoView(); Update(); scroll.Offset = scroll.Offset + new Vector(0, 250); Rest(); }
+
+			// A click counts only if the button doesn't move away between press and release
+			void Rest()
+			{
+				for (int i = 0, same = 0; i < 100 && same < 5; i++)
+				{
+					Vector before = scroll.Offset;
+					Thread.Sleep(10);
+					Update();
+					same = scroll.Offset == before ? same + 1 : 0;
+				}
+			}
 
 			ScrollDown();
 			Picture("backup off");
@@ -1408,7 +1427,7 @@ namespace OpenCiv1.Tests
 			WaitFor(() => Directory.GetFiles(Path.Combine(WorkFolder, "Backups"), "Before restore *").Length == 1 && HasButton("Restore a backup"), "Nothing was restored");
 			ScrollDown();
 			Click("Stop backups");
-			Expect(AutoBackup.FolderName == "" && Directory.GetFiles(folder, "*.zip").Length == 1, "It doesn't stop");
+			Expect(AutoBackup.FolderName == "" && Directory.GetFiles(folder, "*.zip").Length == 1, $"It doesn't stop: '{AutoBackup.FolderName}', {string.Join(", ", Directory.GetFiles(folder).Select(Path.GetFileName))}");
 
 			// Not during a game
 			page.Open("Game", new GameRules());
@@ -1947,7 +1966,7 @@ namespace OpenCiv1.Tests
 			Wait(() => HasText("Multiplayer") && Find<Button>("Far away") == null, "The game is still in the list");
 
 			// Joining with the code of another game
-			(state, key) = new OnlineClient(server.Address).CreateAsync("Second", 2, 5, "Random", "Dan", 1, "secret").Result;
+			(state, key) = new OnlineClient(server.Address).CreateAsync("Second", 2, 5, OnlineMap("Random"), "Dan", 1, "secret").Result;
 			Click("Join with a code");
 			Type("Code", "wrong");
 			Wait(() => HasText("That didn't work"), "A wrong code was accepted");
@@ -1972,7 +1991,7 @@ namespace OpenCiv1.Tests
 			Expect(HasText("This game doesn't exist any more"), "The list doesn't show it");
 			Click("Remove Second");
 			Expect(!HasText("Second"), "The game is still in the list");
-			(state, key) = new OnlineClient(server.Address).CreateAsync("Third", 2, 5, "Random", "Dan", 1).Result;
+			(state, key) = new OnlineClient(server.Address).CreateAsync("Third", 2, 5, OnlineMap("Random"), "Dan", 1).Result;
 			Click("Join with a code");
 			Type("Code", state.Code);
 			Wait(() => HasText("Third"), "A game without a password was not found");

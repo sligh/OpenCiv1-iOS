@@ -10,20 +10,20 @@ namespace OpenCiv1.UI
 	/// </summary>
 	public class BackupFolder : IBackupFolder
 	{
+		// Both games are in the app, and iOS knows this class by its name, so it needs another one in each
+#if EXPANDED
+		private class ExpandedPickerDelegate : UIDocumentPickerDelegate
+#else
 		private class PickerDelegate : UIDocumentPickerDelegate
+#endif
 		{
-			private readonly TaskCompletionSource<(string, string)?> result;
-
-			public PickerDelegate(TaskCompletionSource<(string, string)?> result)
-			{
-				this.result = result;
-			}
+			public required TaskCompletionSource<(string, string)?> Result { get; init; }
 
 			public override void DidPickDocument(UIDocumentPickerViewController controller, NSUrl[] urls)
 			{
 				if (urls.Length == 0)
 				{
-					this.result.TrySetResult(null);
+					this.Result.TrySetResult(null);
 					return;
 				}
 
@@ -32,11 +32,11 @@ namespace OpenCiv1.UI
 
 				try
 				{
-					this.result.TrySetResult((url.LastPathComponent ?? "", CreateReference(url)));
+					this.Result.TrySetResult((url.LastPathComponent ?? "", CreateReference(url)));
 				}
 				catch (Exception e)
 				{
-					this.result.TrySetException(e);
+					this.Result.TrySetException(e);
 				}
 				finally
 				{
@@ -44,11 +44,11 @@ namespace OpenCiv1.UI
 				}
 			}
 
-			public override void WasCancelled(UIDocumentPickerViewController controller) => this.result.TrySetResult(null);
+			public override void WasCancelled(UIDocumentPickerViewController controller) => this.Result.TrySetResult(null);
 		}
 
 		// The picker has only a weak reference to it
-		private PickerDelegate? pickerDelegate = null;
+		private UIDocumentPickerDelegate? pickerDelegate = null;
 
 		public static string CreateReference(NSUrl url)
 		{
@@ -63,7 +63,11 @@ namespace OpenCiv1.UI
 			UIViewController controller = ShareSheet.GetController() ?? throw new InvalidOperationException("The folder can't be chosen now.");
 			UIDocumentPickerViewController picker = new(new UTType[] { UTTypes.Folder });
 
-			this.pickerDelegate = new PickerDelegate(result);
+#if EXPANDED
+			this.pickerDelegate = new ExpandedPickerDelegate { Result = result };
+#else
+			this.pickerDelegate = new PickerDelegate { Result = result };
+#endif
 			picker.Delegate = this.pickerDelegate;
 			controller.PresentViewController(picker, true, null);
 

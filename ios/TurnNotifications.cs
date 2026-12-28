@@ -16,6 +16,14 @@ namespace OpenCiv1.UI
 
 		private static bool registered = false;
 
+		/// <summary>The other game in this app. iOS only wakes the app once for both</summary>
+		public static Func<bool>? OtherWaits = null;
+		public static Func<Task>? CheckOther = null;
+		public static Action? ScheduleOther = null;
+
+		/// <summary>True if there is an online game which can change</summary>
+		public static bool Waits() => MultiplayerEntry.List().Any(entry => entry.IsOnline && !entry.Gone && entry.State is not { Finished: true });
+
 		/// <summary>
 		/// Has to be called while the app starts
 		/// </summary>
@@ -43,7 +51,10 @@ namespace OpenCiv1.UI
 		{
 			UpdateReminders();
 
-			if (!registered || !MultiplayerEntry.List().Any(entry => entry.IsOnline && !entry.Gone && entry.State is not { Finished: true }))
+			// The game that is registered asks for both
+			ScheduleOther?.Invoke();
+
+			if (!registered || (!Waits() && OtherWaits?.Invoke() != true))
 				return;
 
 			BGAppRefreshTaskRequest request = new(TaskIdentifier) { EarliestBeginDate = NSDate.FromTimeIntervalSinceNow(15 * 60) };
@@ -104,22 +115,13 @@ namespace OpenCiv1.UI
 			try
 			{
 				Schedule();
+				await NotifyAsync();
 
-				foreach ((MultiplayerEntry entry, string text) in await MultiplayerEntry.FindNewsAsync())
+				if (CheckOther != null)
 				{
-					UNMutableNotificationContent content = new()
-					{
-						Title = entry.Name,
-						Body = text,
-						Sound = UNNotificationSound.Default
-					};
-
-					// A newer one for the same game replaces the old one
-					await UNUserNotificationCenter.Current.AddNotificationRequestAsync(UNNotificationRequest.FromIdentifier(entry.Code, content, null));
+					await CheckOther();
 				}
 
-				// Also for the turns that have just arrived
-				UpdateReminders();
 				Complete(true);
 			}
 			catch (Exception e)
@@ -127,6 +129,28 @@ namespace OpenCiv1.UI
 				Console.WriteLine($"Background check: {e}");
 				Complete(false);
 			}
+		}
+
+		/// <summary>
+		/// Asks the server for the turns and messages, and shows the new ones
+		/// </summary>
+		public static async Task NotifyAsync()
+		{
+			foreach ((MultiplayerEntry entry, string text) in await MultiplayerEntry.FindNewsAsync())
+			{
+				UNMutableNotificationContent content = new()
+				{
+					Title = entry.Name,
+					Body = text,
+					Sound = UNNotificationSound.Default
+				};
+
+				// A newer one for the same game replaces the old one
+				await UNUserNotificationCenter.Current.AddNotificationRequestAsync(UNNotificationRequest.FromIdentifier(entry.Code, content, null));
+			}
+
+			// Also for the turns that have just arrived
+			UpdateReminders();
 		}
 	}
 }

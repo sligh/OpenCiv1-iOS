@@ -6,7 +6,7 @@ namespace OpenCiv1.Research
 	public class ResearchTree
 	{
 		// Without the future technologies
-		public const int Count = 67;
+		public const int Count = Limits.Technologies;
 
 		private readonly GameData data = new();
 		private readonly int[][] required = new int[Count][];
@@ -102,7 +102,7 @@ namespace OpenCiv1.Research
 		#region Use
 		public IEnumerable<string> GetUnits(int technology) => this.data.Units.Where(unit => (int)unit.RequiredTechnology == technology).Select(unit => unit.Name);
 
-		public IEnumerable<string> GetBuildings(int technology) => Enumerable.Range(1, 24).Select(i => this.data.GetImprovementType(i)).Where(item => (int)item.RequiredDiscovery == technology).Select(item => item.Name);
+		public IEnumerable<string> GetBuildings(int technology) => Enumerable.Range(1, Limits.Improvements).Select(i => this.data.GetImprovementType(i)).Where(item => (int)item.RequiredDiscovery == technology).Select(item => item.Name);
 
 		public IEnumerable<string> GetWonders(int technology) => this.data.Wonders.Skip(1).Where(item => (int)item.RequiredDiscovery == technology).Select(item => item.Name);
 

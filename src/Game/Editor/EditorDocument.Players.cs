@@ -5,10 +5,10 @@ namespace OpenCiv1.Editor
 	public partial class EditorDocument
 	{
 		public const int MaximumCoins = 30000;
-		public const int MaximumTurn = 599;
+		public const int MaximumTurn = Limits.Expanded ? 899 : 599;
 
 		// The last ones are only placeholders for the future technologies
-		public const int TechnologyCount = 67;
+		public const int TechnologyCount = Limits.Technologies;
 
 		public Player GetPlayer(int playerID) => this.Data.Players[playerID];
 

@@ -11,6 +11,13 @@ namespace OpenCiv1
 			this.parent = parent;
 		}
 
+		/// <summary>Every government can be chosen, and a new one comes in the next turn</summary>
+		private bool HasFreeGovernment(int playerID) => this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(playerID, WonderEnum.Pyramids)
+#if EXPANDED
+			|| this.parent.Expanded.HasWonder(playerID, WonderEnum.StatueOfLiberty)
+#endif
+			;
+
 		/// <summary>
 		/// This function updates player government and diplomacy each turn
 		/// </summary>
@@ -20,6 +27,10 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2517_0004({playerID})");
 
 			// function body
+#if EXPANDED
+			this.parent.Expanded.BeginTurn(playerID);
+
+#endif
 			if (this.parent.GameData.Players[playerID].GovernmentType == GovernmentTypeEnum.Anarchy)
 			{
 				if (playerID == this.parent.GameData.HumanPlayerID && (this.parent.GameData.TurnCount & 0x3) == 0)
@@ -37,7 +48,7 @@ namespace OpenCiv1
 				}
 				else
 				{
-					if (this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(playerID, WonderEnum.Pyramids) || (this.parent.GameData.TurnCount & 0x3) == 0)
+					if (HasFreeGovernment(playerID) || (this.parent.GameData.TurnCount & 0x3) == 0)
 					{
 						// Instruction address 0x2517:0x006e, size: 3
 						F0_2517_04a1_ChangeCurrentGovernment(playerID, GovernmentTypeEnum.Despotism);
@@ -222,7 +233,7 @@ namespace OpenCiv1
 
 						for (int i = 1; i < 6; i++)
 						{
-							if (!this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(playerID, WonderEnum.Pyramids))
+							if (!HasFreeGovernment(playerID))
 							{
 								switch (i)
 								{
@@ -627,7 +638,7 @@ namespace OpenCiv1
 			int missingTechnologyPlayer1 = -1;
 			int missingTechnologyPlayer2 = -1;
 
-			for (int i = 0; i < 72; i++)
+			for (int i = 0; i < Limits.AllTechnologies; i++)
 			{
 				if (!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID1, (TechnologyAdvanceEnum)i) &&
 					this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID2, (TechnologyAdvanceEnum)i))

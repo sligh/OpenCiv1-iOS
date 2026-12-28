@@ -2,6 +2,8 @@
 
 The tests need .NET 10 and the original game files, they work on copies in a temporary folder.
 
+Editor, EditorUi and Multiplayer test the original, or Civilization Expanded if they are built with `dotnet build -c Release -p:Expanded=true`. The environment variable `PART=1/4` runs a quarter of Editor or Multiplayer, to have several parts side by side, and `ONLY="map to zoom"` only the tests with this name.
+
     cd tests/Editor
     dotnet run -c Release -- <original game files> <folder with CIVIL*.SVE and CIVIL*.MAP> [folder for pictures]
 

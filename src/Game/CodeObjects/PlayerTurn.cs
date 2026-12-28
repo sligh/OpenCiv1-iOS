@@ -108,7 +108,7 @@ namespace OpenCiv1
 
 			if (this.parent.GameData.Players[playerID].Units[unitID].UnitType == UnitTypeEnum.None) goto Label18;
 
-			if ((int)this.parent.GameData.Players[playerID].Units[unitID].UnitType > 27)
+			if ((int)this.parent.GameData.Players[playerID].Units[unitID].UnitType >= Limits.Units)
 			{
 				throw new Exception($"The unit has invalid UnitType of {(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType}, " +
 					$"unitID: {unitID}, player {this.parent.GameData.Players[playerID].Name}");
@@ -285,7 +285,7 @@ namespace OpenCiv1
 
 			if ((this.parent.GameData.Players[playerID].Units[unitID].Status & UnitStatusEnum.SettlerBuildIrrigation) != UnitStatusEnum.None)
 			{
-				if (this.parent.GameData.Players[playerID].Units[unitID].UnitType != UnitTypeEnum.Settler)
+				if (!this.parent.GameData.Players[playerID].Units[unitID].UnitType.IsSettler())
 				{
 					command = 'm';
 				}
@@ -338,7 +338,7 @@ namespace OpenCiv1
 				}
 			}
 
-			if (unitID < 128 && this.parent.GameData.Players[playerID].Units[unitID].UnitType == UnitTypeEnum.Settler)
+			if (unitID < 128 && this.parent.GameData.Players[playerID].Units[unitID].UnitType.IsSettler())
 			{
 				if (!flag6)
 				{
@@ -569,6 +569,13 @@ namespace OpenCiv1
 				{
 					TerrainTypeEnum newTerrainType1 = this.parent.MapManagement.GetTerrainType(mouseX, mouseY);
 
+#if EXPANDED
+					if (this.parent.Expanded.TryFlight(playerID, unitID, mouseX, mouseY))
+					{
+						// It's there already
+					}
+					else
+#endif
 					// local_36 == 2 || will never happen, because local_36 has only two values 0 and 1
 					if ((this.parent.GameData.MapVisibility[mouseX, mouseY] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0 &&
 						((this.parent.GameData.Units[(int)this.parent.GameData.Players[playerID].Units[unitID].UnitType].MovementType == UnitMovementTypeEnum.Air && newTerrainType1 == TerrainTypeEnum.Water) ||
@@ -683,6 +690,14 @@ namespace OpenCiv1
 				case -2:
 					if (this.parent.MenuBoxDialog.ShowDialog(this.parent.LanguageTools.F0_2f4d_044f_GetTextFromKingSection("*REV"), 64, 80) == 1)
 					{
+#if EXPANDED
+						if (this.parent.Expanded.HasWonder(playerID, WonderEnum.StatueOfLiberty))
+						{
+							this.parent.Diplomacy.F0_2517_04a1_ChangeCurrentGovernment(playerID, GovernmentTypeEnum.Despotism);
+							break;
+						}
+
+#endif
 						this.parent.GameData.Players[playerID].GovernmentType = GovernmentTypeEnum.Anarchy;
 
 						this.parent.News.F21_0000_0000_ShowNews(-1, $"The {this.parent.GameData.Players[playerID].Nation} are\nrevolting! Citizens\ndemand new government.\n");
@@ -737,7 +752,7 @@ namespace OpenCiv1
 					if (unit == null || unitID >= 128) break;
 
 					if (!this.parent.MapManagement.GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y).HasFlag(TerrainImprovementFlagsEnum.City) &&
-						unit.UnitType != UnitTypeEnum.Fighter)
+						!unit.UnitType.IsFighter())
 					{
 						// Instruction address 0x1403:0x0df1, size: 5
 						int cityID = this.parent.MapManagement.FindNearestCity(unit.Position.X, unit.Position.Y);
@@ -794,7 +809,7 @@ namespace OpenCiv1
 				case 'b':
 					if (unit == null || unitID >= 128) break;
 
-					if (unit.UnitType != UnitTypeEnum.Settler)
+					if (!unit.UnitType.CanFoundCities())
 					{
 						// Instruction address 0x1403:0x19dd, size: 5
 						this.parent.Help.F4_0000_03aa_ShowInstantWarningPopup("*SETTLERS");
@@ -849,7 +864,7 @@ namespace OpenCiv1
 
 					if (this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land)
 					{
-						if (unit.UnitType != UnitTypeEnum.Settler)
+						if (!unit.UnitType.IsSettler())
 						{
 							unit.Status |= UnitStatusEnum.Fortifying;
 							unit.RemainingMoves = 0;
@@ -882,7 +897,7 @@ namespace OpenCiv1
 								// Instruction address 0x1403:0x1388, size: 5
 								F0_1403_3f13_DrawVisibleCellWithUnit(playerID, unitID);
 
-								unit.SpecialMoves++;
+								unit.SpecialMoves += unit.UnitType.WorkSpeed();
 
 								if ((this.parent.GameData.Terrains[(int)terrainType].MovementCost + 4) <= unit.SpecialMoves)
 								{
@@ -918,14 +933,14 @@ namespace OpenCiv1
 				case 'i':
 					if (unit == null || unitID >= 128) break;
 
-					if (unit.UnitType != UnitTypeEnum.Settler ||
+					if (!unit.UnitType.IsSettler() ||
 						(this.parent.GameData.RuleDebugFlags & RuleDebugFlagEnum.Bit1) == RuleDebugFlagEnum.None ||
 						this.parent.MapManagement.GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y).HasFlag(TerrainImprovementFlagsEnum.Irrigation))
 					{
 						// Instruction address 0x1403:0x15ce, size: 5
 						this.parent.MapManagement.CenterMap(playerID, unit.Position.X, unit.Position.Y);
 
-						if (unit.UnitType != UnitTypeEnum.Settler)
+						if (!unit.UnitType.IsSettler())
 						{
 							this.parent.Help.F4_0000_03aa_ShowInstantWarningPopup("*SETTLERS");
 						}
@@ -960,7 +975,7 @@ namespace OpenCiv1
 								unit.RemainingMoves = 0;
 								unit.GoToDestination = OpenCiv1Game.InvalidPosition;
 								unit.GoToNextDirection = -1;
-								unit.SpecialMoves++;
+								unit.SpecialMoves += unit.UnitType.WorkSpeed();
 
 								if (this.parent.GameData.TerrainModifications[(int)terrainType].IrrigationCost <= unit.SpecialMoves)
 								{
@@ -1006,13 +1021,13 @@ namespace OpenCiv1
 				case 'm':
 					if (unit == null || unitID >= 128) break;
 
-					if (unit.UnitType != UnitTypeEnum.Settler ||
+					if (!unit.UnitType.IsSettler() ||
 						this.parent.MapManagement.GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y).HasFlag(TerrainImprovementFlagsEnum.Mines))
 					{
 						// Instruction address 0x1403:0x17fc, size: 5
 						this.parent.MapManagement.CenterMap(playerID, unit.Position.X, unit.Position.Y);
 
-						if (unit.UnitType != UnitTypeEnum.Settler)
+						if (!unit.UnitType.IsSettler())
 						{
 							// Instruction address 0x1403:0x1822, size: 5
 							this.parent.Help.F4_0000_03aa_ShowInstantWarningPopup("*SETTLERS");
@@ -1047,13 +1062,13 @@ namespace OpenCiv1
 							unit.RemainingMoves = 0;
 							unit.GoToDestination = OpenCiv1Game.InvalidPosition;
 							unit.GoToNextDirection = -1;
-							unit.SpecialMoves++;
+							unit.SpecialMoves += unit.UnitType.WorkSpeed();
 
 							if (this.parent.GameData.TerrainModifications[(int)terrainType].MiningCost <= unit.SpecialMoves)
 							{
 								if (minedTerrainType >= 0)
 								{
-									unit.SpecialMoves++;
+									unit.SpecialMoves += unit.UnitType.WorkSpeed();
 
 									if (unit.SpecialMoves > 5)
 									{
@@ -1092,7 +1107,7 @@ namespace OpenCiv1
 				case 'p':
 					if (unit == null || unitID >= 128) break;
 
-					if (unit.UnitType != UnitTypeEnum.Settler)
+					if (!unit.UnitType.IsSettler())
 					{
 						// Instruction address 0x1403:0x119e, size: 5
 						this.parent.Help.F4_0000_03aa_ShowInstantWarningPopup("*SETTLERS");
@@ -1119,7 +1134,7 @@ namespace OpenCiv1
 							unit.RemainingMoves = 0;
 							unit.GoToDestination = OpenCiv1Game.InvalidPosition;
 							unit.GoToNextDirection = -1;
-							unit.SpecialMoves++;
+							unit.SpecialMoves += unit.UnitType.WorkSpeed();
 
 							if (unit.SpecialMoves >= 4)
 							{
@@ -1144,7 +1159,7 @@ namespace OpenCiv1
 				case 'r':
 					if (unit == null || unitID >= 128) break;
 
-					if (unit.UnitType != UnitTypeEnum.Settler)
+					if (!unit.UnitType.IsSettler())
 					{
 						// Instruction address 0x1403:0x141e, size: 5
 						this.parent.Help.F4_0000_03aa_ShowInstantWarningPopup("*SETTLERS");
@@ -1175,7 +1190,7 @@ namespace OpenCiv1
 
 								int oldSpecialMoves = unit.SpecialMoves;
 
-								unit.SpecialMoves++;
+								unit.SpecialMoves += unit.UnitType.WorkSpeed();
 
 								if ((((terrainImprovements.HasFlag(TerrainImprovementFlagsEnum.Road)) ? 4 : 2) * this.parent.GameData.Terrains[(int)terrainType].MovementCost) <= oldSpecialMoves)
 								{
@@ -1777,7 +1792,7 @@ namespace OpenCiv1
 			GameData data = this.parent.GameData;
 
 			// Trade and embassies are still possible
-			if (!this.parent.IsAttackForbidden(playerID, otherPlayerID) || (isCity && unit.UnitType is (UnitTypeEnum.Caravan or UnitTypeEnum.Diplomat)))
+			if (!this.parent.IsAttackForbidden(playerID, otherPlayerID) || (isCity && (unit.UnitType == UnitTypeEnum.Caravan || unit.UnitType.IsDiplomat())))
 				return false;
 
 			unit.GoToDestination = OpenCiv1Game.InvalidPosition;
@@ -1814,7 +1829,7 @@ namespace OpenCiv1
 				if (this.parent.MapManagement.ValidateMapCoordinates(unit.Position + direction))
 				{
 					// Barbarian units (excluding diplomat units)
-					if (playerID == 0 && unit.UnitType != UnitTypeEnum.Diplomat)
+					if (playerID == 0 && !unit.UnitType.IsDiplomat())
 					{
 						TerrainImprovementFlagsEnum terrainImprovements = this.parent.MapManagement.GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y);
 
@@ -1857,7 +1872,7 @@ namespace OpenCiv1
 						// Check if there are enemy units nearby
 						if (newActiveUnitID == -1 && this.parent.UnitManagement.F0_1866_1725_IsUnitNear(playerID, unit.Position.X, unit.Position.Y) &&
 							this.parent.UnitManagement.F0_1866_1725_IsUnitNear(playerID, newX, newY) &&
-							(unit.UnitType != UnitTypeEnum.Diplomat && unit.UnitType != UnitTypeEnum.Caravan) && currentTerrainType != TerrainTypeEnum.Water)
+							!unit.UnitType.IgnoresZones() && currentTerrainType != TerrainTypeEnum.Water)
 						{
 							if (playerID == this.parent.GameData.HumanPlayerID)
 							{
@@ -1881,8 +1896,16 @@ namespace OpenCiv1
 							newImprovements.HasFlag(TerrainImprovementFlagsEnum.City)))
 							return;
 
+#if EXPANDED
+						if (unit.UnitType == UnitTypeEnum.Explorer && newImprovements.HasFlag(TerrainImprovementFlagsEnum.City) && this.parent.MapManagement.GetCityOwner(newX, newY) != playerID)
+						{
+							unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+							return;
+						}
+
+#endif
 						// Diplomat or Caravan unit
-						if (unit.UnitType == UnitTypeEnum.Diplomat || unit.UnitType == UnitTypeEnum.Caravan)
+						if (unit.UnitType.IsDiplomat() || unit.UnitType == UnitTypeEnum.Caravan)
 						{
 							int cityID = this.parent.MapManagement.GetCityByLocation(newX, newY);
 
@@ -1894,7 +1917,7 @@ namespace OpenCiv1
 									return;
 
 								// Diplomat unit
-								if (unit.UnitType == UnitTypeEnum.Diplomat && playerID != this.parent.GameData.Cities[cityID].PlayerID)
+								if (unit.UnitType.IsDiplomat() && playerID != this.parent.GameData.Cities[cityID].PlayerID)
 								{
 									if (this.parent.GameData.HumanPlayerID == this.parent.GameData.Cities[cityID].PlayerID)
 									{
@@ -1940,7 +1963,7 @@ namespace OpenCiv1
 									int distance = this.parent.MapManagement.GetDistance(newX, newY, this.parent.GameData.Cities[unit.HomeCityID].Position);
 
 									if (this.parent.GameData.Cities[cityID].PlayerID != playerID ||
-										this.parent.GameData.Cities[cityID].CurrentProductionID < -24 || distance >= 10 ||
+										this.parent.GameData.Cities[cityID].CurrentProductionID < -Limits.Improvements || distance >= 10 ||
 										this.parent.MapManagement.GetGroupID(newX, newY) != this.parent.MapManagement.GetGroupID(
 											this.parent.GameData.Cities[unit.HomeCityID].Position.X, this.parent.GameData.Cities[unit.HomeCityID].Position.Y))
 									{
@@ -1951,7 +1974,7 @@ namespace OpenCiv1
 											StringBuilder caravanOptions = new();
 											caravanOptions.Append("Will you?\n Keep moving\n Establish trade route\n");
 
-											if (this.parent.GameData.Cities[cityID].PlayerID == playerID && this.parent.GameData.Cities[cityID].CurrentProductionID < -24)
+											if (this.parent.GameData.Cities[cityID].PlayerID == playerID && this.parent.GameData.Cities[cityID].CurrentProductionID < -Limits.Improvements)
 											{
 												// Instruction address 0x1403:0x209d, size: 5
 												caravanOptions.Append(" Help build WONDER.\n");
@@ -1984,7 +2007,7 @@ namespace OpenCiv1
 									}
 								}
 							}
-							else if (unit.UnitType == UnitTypeEnum.Diplomat && newActiveUnitID != -1 && playerID != newActiveUnitPlayerID)
+							else if (unit.UnitType.IsDiplomat() && newActiveUnitID != -1 && playerID != newActiveUnitPlayerID)
 							{
 								// Diplomat interaction with the unit
 								this.parent.DiplomatActions.F22_0000_0639_DiplomatInteractionWithUnit(playerID, unitID, newActiveUnitPlayerID, newActiveUnitID);
@@ -2009,7 +2032,7 @@ namespace OpenCiv1
 					}
 					else if (newActiveUnitID != -1 && playerID != newActiveUnitPlayerID)
 					{
-						if (currentTerrainType == TerrainTypeEnum.Water && this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land)
+						if (currentTerrainType == TerrainTypeEnum.Water && this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land && !unit.UnitType.AttacksFromShips())
 						{
 							if (playerID == this.parent.GameData.HumanPlayerID)
 							{
@@ -2023,7 +2046,7 @@ namespace OpenCiv1
 						}
 
 						// Cases where an invalid turn is made
-						if (unit.UnitType == UnitTypeEnum.Diplomat ||
+						if (unit.UnitType.IsDiplomat() ||
 							(newTerrainType != TerrainTypeEnum.Water && unit.UnitType == UnitTypeEnum.Submarine) ||
 							(playerID != this.parent.GameData.HumanPlayerID && this.parent.GameData.Units[(int)unit.UnitType].AttackStrength == 0))
 						{
@@ -2031,7 +2054,7 @@ namespace OpenCiv1
 						}
 
 						// Case where we want to attack a air unit
-						if (unit.UnitType != UnitTypeEnum.Fighter &&
+						if (!unit.UnitType.IsFighter() &&
 							this.parent.GameData.Units[(int)this.parent.GameData.Players[newActiveUnitPlayerID].Units[newActiveUnitID].UnitType].MovementType == UnitMovementTypeEnum.Air)
 						{
 							if (!newImprovements.HasFlag(TerrainImprovementFlagsEnum.City))
@@ -2083,6 +2106,13 @@ namespace OpenCiv1
 						if (attackResult == -1)
 							return;
 
+#if EXPANDED
+						if (unit.UnitType == UnitTypeEnum.CruiseMissile)
+						{
+							this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+						}
+
+#endif
 						if (unit.UnitType == UnitTypeEnum.None)
 						{
 							unit.RemainingMoves = 0;
@@ -2092,7 +2122,7 @@ namespace OpenCiv1
 						unit.RemainingMoves -= 3;
 
 						// A Bomber's turn ends after it attacks
-						if (unit.RemainingMoves < 0 || unit.UnitType == UnitTypeEnum.Bomber)
+						if (unit.RemainingMoves < 0 || unit.UnitType.IsBomber())
 						{
 							unit.RemainingMoves = 0;
 						}
@@ -2172,7 +2202,20 @@ namespace OpenCiv1
 					if (unit.UnitType != UnitTypeEnum.None && this.parent.GameData.Units[(int)unit.UnitType].MovementType != UnitMovementTypeEnum.Land &&
 						newImprovements.HasFlag(TerrainImprovementFlagsEnum.City) && this.parent.MapManagement.GetCityOwner(newX, newY) != playerID)
 					{
-						if (unit.UnitType != UnitTypeEnum.Nuclear)
+						if (unit.UnitType.CanTakeCities())
+						{
+							int ownerID = this.parent.MapManagement.GetCityOwner(newX, newY);
+
+							if (IsStoppedByPeace(unit, playerID, ownerID, true) ||
+								(playerID == this.parent.GameData.HumanPlayerID && this.parent.AttackActions.ConfirmAttackAction(ownerID) == -1))
+							{
+								unit.GoToDestination = OpenCiv1Game.InvalidPosition;
+								return;
+							}
+
+							this.parent.Diplomacy.F0_2517_0aa1_ClearDiplomacyFlags(playerID, ownerID, DiplomacyFlagsEnum.Peace);
+						}
+						else if (unit.UnitType != UnitTypeEnum.Nuclear)
 						{
 							// Instruction address 0x1403:0x2706, size: 5
 							this.parent.Help.F4_0000_03aa_ShowInstantWarningPopup("*OCCUPY");
@@ -2196,8 +2239,8 @@ namespace OpenCiv1
 
 					if (this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land)
 					{
-						if ((this.parent.MapManagement.GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y) & newImprovements).HasFlag(TerrainImprovementFlagsEnum.Road) &&
-							unit.RemainingMoves != 0)
+						if (((this.parent.MapManagement.GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y) & newImprovements).HasFlag(TerrainImprovementFlagsEnum.Road) ||
+							unit.UnitType.CrossesAnyTerrain()) && unit.RemainingMoves != 0)
 						{
 							if (!this.parent.MapManagement.GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y).HasFlag(TerrainImprovementFlagsEnum.RailRoad) ||
 								playerID != this.parent.GameData.HumanPlayerID || unit.GoToDestination.X != -1)
@@ -2266,7 +2309,7 @@ namespace OpenCiv1
 					if (ownerPlayerID != 0)
 					{
 						if (newTerrainType != TerrainTypeEnum.Water && currentTerrainType != TerrainTypeEnum.Water &&
-							(unit.UnitType != UnitTypeEnum.Diplomat && unit.UnitType != UnitTypeEnum.Caravan) &&
+							(!unit.UnitType.IsPeaceful()) &&
 							(newImprovements.HasFlag(TerrainImprovementFlagsEnum.City) || newImprovements.HasFlag(TerrainImprovementFlagsEnum.Irrigation) ||
 							newImprovements.HasFlag(TerrainImprovementFlagsEnum.Mines) || newImprovements.HasFlag(TerrainImprovementFlagsEnum.Road)) && ownerPlayerID != playerID)
 						{

@@ -864,11 +864,11 @@ namespace OpenCiv1.Multiplayer
 			{
 				UpdateMaximumTechnologyCount();
 				this.parent.Var_d2de = (data.Year < 0) ? 0 :
-					this.parent.CommonTools.CheckValueRange(data.MaximumTechnologyCount - (data.TurnCount / 9), 0, 6);
+					this.parent.CommonTools.CheckValueRange(this.parent.Rules.GetResearchLead(data.MaximumTechnologyCount, data.TurnCount), 0, 6);
 				this.parent.GameEngine.AddReplayStatistics(this.Players[data.HumanPlayerID]);
 			}
 
-			for (int i = 1; i < 22; i++)
+			for (int i = 1; i <= Limits.Wonders; i++)
 			{
 				int cityID = data.WonderCityID[i];
 

@@ -319,7 +319,12 @@ namespace OpenCiv1.UI
 			this.panelScroll.Content = panel;
 		}
 
-		private static string FormatTurn(int turn) => $"turn {turn}, {EditorFiles.FormatYear(Math.Max(GameEngine.GetYear(turn), (turn >= 200) ? 1 : -4000))}";
+		private string FormatTurn(int turn)
+		{
+			int original = this.start.Rules.GetOriginalTurn(turn);
+
+			return $"turn {turn}, {EditorFiles.FormatYear(Math.Max(GameEngine.GetYear(original), (original >= 200) ? 1 : -4000))}";
+		}
 
 		private static string Plural(int count, string text) => $"{count} {text}{((count == 1) ? "" : "s")}";
 

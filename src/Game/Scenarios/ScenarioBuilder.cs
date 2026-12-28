@@ -193,6 +193,38 @@ namespace OpenCiv1.Scenarios
 			}
 		}
 
+#if EXPANDED
+		/// <summary>The year from which a nation with the needed knowledge has a new advance</summary>
+		private static readonly (TechnologyAdvanceEnum Technology, int Year)[] laterAdvances =
+		{
+			(TechnologyAdvanceEnum.WarriorCode, -3000), (TechnologyAdvanceEnum.Seafaring, -900), (TechnologyAdvanceEnum.Leadership, 1650), (TechnologyAdvanceEnum.Economics, 1776),
+			(TechnologyAdvanceEnum.Sanitation, 1850), (TechnologyAdvanceEnum.Tactics, 1870), (TechnologyAdvanceEnum.Refrigeration, 1880), (TechnologyAdvanceEnum.MachineTools, 1890),
+			(TechnologyAdvanceEnum.Radio, 1920), (TechnologyAdvanceEnum.GuerillaWarfare, 1937), (TechnologyAdvanceEnum.AmphibiousWarfare, 1942), (TechnologyAdvanceEnum.CombinedArms, 1944),
+			(TechnologyAdvanceEnum.Espionage, 1947), (TechnologyAdvanceEnum.Miniaturization, 1965), (TechnologyAdvanceEnum.Environmentalism, 1970), (TechnologyAdvanceEnum.Stealth, 1981)
+		};
+
+		/// <summary>
+		/// The scenarios only name the advances of the original game. The new ones follow from what a nation knows, and from the time
+		/// </summary>
+		private void AddLaterAdvances()
+		{
+			for (int playerID = 1; playerID < 8; playerID++)
+			{
+				if (!this.Document.IsActive(playerID))
+					continue;
+
+				// The order is the one of history, so an advance another one needs comes first. The scenarios often forget pottery
+				foreach ((TechnologyAdvanceEnum technology, int year) in laterAdvances)
+				{
+					if (this.Document.Game.GameData.Year >= year && this.Document.GetRequiredTechnologies(technology).All(needed => needed == TechnologyAdvanceEnum.Pottery || this.Document.HasTechnology(playerID, needed)))
+					{
+						this.Document.SetTechnology(playerID, technology, true);
+					}
+				}
+			}
+		}
+
+#endif
 		public void Technologies(int playerID, params TechnologyAdvanceEnum[] technologies)
 		{
 			foreach (TechnologyAdvanceEnum technology in technologies)
@@ -223,6 +255,9 @@ namespace OpenCiv1.Scenarios
 
 		public void Finish()
 		{
+#if EXPANDED
+			AddLaterAdvances();
+#endif
 			foreach (ScenarioNation nation in this.Nations)
 			{
 				// The center of the world map of this player

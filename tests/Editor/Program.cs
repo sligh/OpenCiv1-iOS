@@ -22,12 +22,12 @@ namespace OpenCiv1.Tests
 
 			if (args.Length < 2)
 			{
-				Console.WriteLine("Usage: EditorTests <folder with the original game files> <folder with CIVIL*.SVE and CIVIL*.MAP> [folder for pictures | play <seed> | scenario <number> [nation] | tournament <number> <flags of the stronger players> <turns> <seed>]");
+				Console.WriteLine("Usage: EditorTests <folder with the original game files> <folder with CIVIL*.SVE and CIVIL*.MAP> [folder for pictures | play <seed> | scenario <number> [nation] | simulate <seed> <turns> <Standard|Short|Long> <civilizations without the additions> <seconds> | tournament <number> <flags of the stronger players> <turns> <seed>]");
 				return 2;
 			}
 
 			bool play = args.Length > 2 && args[2] == "play";
-			pictureFolder = args.Length > 2 && !play && args[2] != "scenario" && args[2] != "tournament" ? args[2] : null;
+			pictureFolder = args.Length > 2 && !play && args[2] != "scenario" && args[2] != "tournament" && args[2] != "simulate" ? args[2] : null;
 			bool playScenario = args.Length > 3 && args[2] == "scenario";
 
 			if (playScenario)
@@ -66,6 +66,12 @@ namespace OpenCiv1.Tests
 				if (args.Length > 6 && args[2] == "tournament")
 				{
 					Run("tournament", () => PlayTournament(Scenario.All[int.Parse(args[3])], int.Parse(args[4]), int.Parse(args[5]), uint.Parse(args[6])));
+					return failed;
+				}
+
+				if (args.Length > 7 && args[2] == "simulate")
+				{
+					Run("simulation", () => Simulate(uint.Parse(args[3]), int.Parse(args[4]), Enum.Parse<Enhancements.GameLength>(args[5]), int.Parse(args[6]), int.Parse(args[7])));
 					return failed;
 				}
 
@@ -153,6 +159,9 @@ namespace OpenCiv1.Tests
 				Run("rules: no nuclear weapons", TestNoNuclearWeapons);
 				Run("rules: peace", TestPeace);
 				Run("rules: turn limit", TestTurnLimit);
+#if EXPANDED
+				RunExpanded();
+#endif
 				Run("sharing", () => TestSharing(save));
 				Run("damaged shared files", () => TestDamagedSharing(save));
 			}
@@ -194,8 +203,14 @@ namespace OpenCiv1.Tests
 			return failed == 0 ? 0 : 1;
 		}
 
+		private static int testNumber = 0;
+
 		private static void Run(string name, Action test)
 		{
+			// A part of the tests, to run several parts side by side: PART="1/4"
+			if (Environment.GetEnvironmentVariable("PART")?.Split('/') is [string part, string count] && testNumber++ % int.Parse(count) != int.Parse(part) - 1)
+				return;
+
 			// To repeat some of the tests: ONLY="city list" EditorTests ...
 			if (Environment.GetEnvironmentVariable("ONLY") is string only && !name.Contains(only))
 				return;
@@ -296,6 +311,15 @@ namespace OpenCiv1.Tests
 		private static void TestRoundTrip(EditorFile file)
 		{
 			EditorDocument document = EditorDocument.Open(file);
+
+			if (Limits.Expanded)
+			{
+				// It converts a game of the original, its own ones stay the same
+				file = new() { Kind = EditorFileKind.Scenario, Path = EditorFiles.GetScenarioPath("converted") };
+				document.Save(file);
+				document = EditorDocument.Open(file);
+			}
+
 			byte[] original = File.ReadAllBytes(EditorFiles.GetSavePath(file.Path));
 			byte[] map = GBitmap.FromPICFile(file.Path, true)!.Pixels;
 

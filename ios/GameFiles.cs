@@ -9,6 +9,12 @@ namespace OpenCiv1
 			// Visible in the Files app as 'On My iPad/OpenCiv1'
 			mainPath = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
 			resourcePath = $"{mainPath}{Path.DirectorySeparatorChar}Civ1{Path.DirectorySeparatorChar}";
+#if EXPANDED
+			// The pictures and texts are the ones of the original game. Everything else has its own place, so the two games never touch each other's files
+			mainPath = $"{mainPath}{Path.DirectorySeparatorChar}{GameFiles.ExpandedFolder}";
+			gameFilePath = $"{mainPath}{Path.DirectorySeparatorChar}Games{Path.DirectorySeparatorChar}";
+			Directory.CreateDirectory(gameFilePath);
+#endif
 			savePath = $"{mainPath}{Path.DirectorySeparatorChar}Saves";
 		}
 	}
@@ -18,6 +24,9 @@ namespace OpenCiv1
 	/// </summary>
 	public static class GameFiles
 	{
+		/// <summary>The folder of Civilization Expanded in the folder of the app</summary>
+		public const string ExpandedFolder = "Expanded";
+
 		private static readonly HashSet<string> requiredFiles = new(OpenCiv1Game.RequiredResourceFiles.Select(name => name.ToUpperInvariant()));
 
 		private static bool IsSaveFile(string upperName) => upperName == "FAME.DTA" ||
@@ -41,8 +50,15 @@ namespace OpenCiv1
 
 			HashSet<string> existing = new(Directory.GetFiles(OpenCiv1Game.ResourcePath).Select(path => Path.GetFileName(path)));
 
-			foreach (string path in Directory.GetFiles(OpenCiv1Game.MainPath, "*", SearchOption.AllDirectories))
+			string root = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+			string expanded = Path.Combine(root, ExpandedFolder) + Path.DirectorySeparatorChar;
+
+			foreach (string path in Directory.GetFiles(root, "*", SearchOption.AllDirectories))
 			{
+				// The saved games of Civilization Expanded have the same names
+				if (path.StartsWith(expanded, StringComparison.OrdinalIgnoreCase))
+					continue;
+
 				string name = Path.GetFileName(path);
 				string upperName = name.ToUpperInvariant();
 

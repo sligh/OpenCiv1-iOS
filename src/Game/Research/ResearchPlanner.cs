@@ -1,3 +1,5 @@
+using OpenCiv1.Enhancements;
+
 namespace OpenCiv1.Research
 {
 	/// <summary>
@@ -19,6 +21,9 @@ namespace OpenCiv1.Research
 		/// <summary>Advances get more expensive after 1 AD if one civilization is far ahead</summary>
 		public int ExtraCost = 0;
 
+		/// <summary>The length of the game changes the costs</summary>
+		public GameRules Rules = new();
+
 		/// <summary>0 if it isn't known</summary>
 		public int Science = 0;
 
@@ -37,6 +42,7 @@ namespace OpenCiv1.Research
 				Difficulty = data.DifficultyLevel,
 				Turn = data.TurnCount,
 				ExtraCost = game.Var_d2de,
+				Rules = game.Rules,
 				Science = game.GetSciencePerTurn(playerID)
 			};
 
@@ -121,8 +127,12 @@ namespace OpenCiv1.Research
 		/// <summary>
 		/// The points needed for the next advance, see CityWorker.F0_1d12_0045_ProcessCityState
 		/// </summary>
-		public static int GetCost(int count, int difficulty, int extraCost, int turn) =>
-			((turn < ChristianEraTurn) ? 1 : 2) * ((count * Math.Max((difficulty * 2) + 6 + extraCost, 11 - count)) + 1);
+		public static int GetCost(int count, int difficulty, int extraCost, int turn, GameRules? rules = null)
+		{
+			rules ??= new GameRules();
+
+			return ((rules.GetOriginalTurn(turn) < ChristianEraTurn) ? 1 : 2) * (rules.AdjustResearchCost(count * Math.Max((difficulty * 2) + 6 + extraCost, 11 - count)) + 1);
+		}
 
 		/// <summary>
 		/// Everything the goals need and the player doesn't know. A known advance needs nothing more, a player can get it
@@ -248,19 +258,19 @@ namespace OpenCiv1.Research
 				// It's twice as fast for a Chieftain if another civilization has it already
 				int science = state.Science * ((state.Difficulty == 0 && ResearchTree.Contains(state.Discovered, step.Technology)) ? 2 : 1);
 
-				step.Cost = GetCost(count, state.Difficulty, state.ExtraCost, turn);
+				step.Cost = GetCost(count, state.Difficulty, state.ExtraCost, turn, state.Rules);
 
 				while (science > 0 && turn < MaximumTurn)
 				{
 					turn++;
 
-					if (turn == ChristianEraTurn)
+					if (state.Rules.GetOriginalTurn(turn) >= ChristianEraTurn && state.Rules.GetOriginalTurn(turn - 1) < ChristianEraTurn)
 					{
 						progress *= 2;
 					}
 
 					progress += science;
-					step.Cost = GetCost(count, state.Difficulty, state.ExtraCost, turn);
+					step.Cost = GetCost(count, state.Difficulty, state.ExtraCost, turn, state.Rules);
 
 					if (progress >= step.Cost)
 					{

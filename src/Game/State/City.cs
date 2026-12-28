@@ -11,7 +11,7 @@ namespace OpenCiv1
 		public CityStatusEnum Status = CityStatusEnum.Invalid;
 		public sbyte ActualSize = 0;
 		public sbyte VisibleSize = 0;
-		private uint improvementBitFlags = 0;
+		private ImprovementBits improvementBitFlags = 0;
 		private BHashSet<ImprovementEnum> Improvements = new BHashSet<ImprovementEnum>();
 		public sbyte CurrentProductionID = 0;
 		public sbyte BaseTrade = 0;
@@ -48,6 +48,9 @@ namespace OpenCiv1
 		/// <returns></returns>
 		public static ImprovementEnum BitToImprovementEnum(int bit)
 		{
+#if EXPANDED
+			return (bit >= 0 && bit < Limits.Improvements) ? (ImprovementEnum)(bit + 1) : ImprovementEnum.None;
+#else
 			switch (bit)
 			{
 				case 0:
@@ -125,6 +128,7 @@ namespace OpenCiv1
 				default:
 					return ImprovementEnum.None;
 			}
+#endif
 		}
 
 		/// <summary>
@@ -132,8 +136,11 @@ namespace OpenCiv1
 		/// </summary>
 		/// <param name="improvement"></param>
 		/// <returns></returns>
-		public static uint ImprovementEnumToBit(ImprovementEnum improvement)
+		public static ImprovementBits ImprovementEnumToBit(ImprovementEnum improvement)
 		{
+#if EXPANDED
+			return (improvement == ImprovementEnum.None) ? 0 : (ImprovementBits)1 << ((int)improvement - 1);
+#else
 			switch (improvement)
 			{
 				case ImprovementEnum.Palace:
@@ -211,6 +218,7 @@ namespace OpenCiv1
 				default:
 					return 0;
 			}
+#endif
 		}
 
 		// Emulate ImprovementFlags for now
@@ -219,20 +227,11 @@ namespace OpenCiv1
 			get => (ushort)(this.improvementBitFlags & 0xffff);
 			set
 			{
-				this.ImprovementFlags = (uint)((uint)(this.improvementBitFlags & 0xffff0000) | value);
+				this.ImprovementFlags = (this.improvementBitFlags & ~(ImprovementBits)0xffff) | value;
 			}
 		}
 
-		public ushort ImprovementFlags1
-		{
-			get => (ushort)((this.improvementBitFlags & 0xffff0000) >> 16);
-			set
-			{
-				this.ImprovementFlags = (uint)((uint)(this.improvementBitFlags & 0xffff) | (uint)((uint)value << 16));
-			}
-		}
-
-		public uint ImprovementFlags
+		public ImprovementBits ImprovementFlags
 		{
 			get
 			{
@@ -240,9 +239,9 @@ namespace OpenCiv1
 			}
 			set
 			{
-				for (int i = 0; i < 24; i++)
+				for (int i = 0; i < Limits.Improvements; i++)
 				{
-					uint bit = (uint)(1 << i);
+					ImprovementBits bit = (ImprovementBits)1 << i;
 
 					if ((value & bit) != (this.improvementBitFlags & bit))
 					{
@@ -296,11 +295,28 @@ namespace OpenCiv1
 			return this.Improvements.Contains(improvement);
 		}
 
-		public static City FromStream(int id, Stream stream)
+		public static City FromStream(int id, Stream stream, bool original = !Limits.Expanded)
 		{
 			City city = new City(id);
 
+#if EXPANDED
+			ulong improvements = LoadAndSave.ReadUInt32(stream);
+
+			if (original)
+			{
+				// The parts of the spaceship follow after the new buildings
+				ulong buildings = (1ul << Limits.OriginalBuildings) - 1;
+				improvements = (improvements & buildings) | ((improvements & ~buildings) << (Limits.Buildings - Limits.OriginalBuildings));
+			}
+			else
+			{
+				improvements |= (ulong)LoadAndSave.ReadUInt32(stream) << 32;
+			}
+
+			city.ImprovementFlags = improvements;
+#else
 			city.ImprovementFlags = LoadAndSave.ReadUInt32(stream);
+#endif
 			city.Position = new((sbyte)LoadAndSave.ReadUInt8(stream), (sbyte)LoadAndSave.ReadUInt8(stream));
 
 			int tempValue = LoadAndSave.ReadUInt8(stream);
@@ -313,6 +329,12 @@ namespace OpenCiv1
 			city.ActualSize = (sbyte)LoadAndSave.ReadUInt8(stream);
 			city.VisibleSize = (sbyte)LoadAndSave.ReadUInt8(stream);
 			city.CurrentProductionID = (sbyte)LoadAndSave.ReadUInt8(stream);
+
+			if (original && Limits.Expanded && city.CurrentProductionID < -Limits.OriginalBuildings)
+			{
+				city.CurrentProductionID -= Limits.Buildings - Limits.OriginalBuildings;
+			}
+
 			city.BaseTrade = (sbyte)LoadAndSave.ReadUInt8(stream);
 			city.PlayerID = (sbyte)LoadAndSave.ReadUInt8(stream);
 			city.FoodCount = LoadAndSave.ReadInt16(stream);
@@ -332,7 +354,10 @@ namespace OpenCiv1
 
 		public void ToStream(Stream stream)
 		{
-			LoadAndSave.WriteUInt32(stream, this.ImprovementFlags);
+			LoadAndSave.WriteUInt32(stream, (uint)this.ImprovementFlags);
+#if EXPANDED
+			LoadAndSave.WriteUInt32(stream, (uint)(this.ImprovementFlags >> 32));
+#endif
 			stream.WriteByte((byte)this.Position.X);
 			stream.WriteByte((byte)this.Position.Y);
 

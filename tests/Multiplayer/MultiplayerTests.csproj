@@ -7,6 +7,8 @@
     <RootNamespace>OpenCiv1.Tests</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- dotnet build -p:Expanded=true tests Civilization Expanded instead of the original -->
+    <DefineConstants Condition="'$(Expanded)' == 'true'">$(DefineConstants);EXPANDED</DefineConstants>
     <WarningsAsErrors>nullable</WarningsAsErrors>
   </PropertyGroup>
 
@@ -26,6 +28,7 @@
     <Compile Include="..\..\src\UI\MouseEvent.cs" Link="Shared\UI\MouseEvent.cs" />
     <Compile Include="..\..\src\UI\MessageBox\MessageBoxButtons.cs;..\..\src\UI\MessageBox\MessageBoxDefaultButton.cs;..\..\src\UI\MessageBox\MessageBoxIcon.cs;..\..\src\UI\MessageBox\MessageBoxResult.cs" LinkBase="Shared\UI" />
     <EmbeddedResource Include="..\..\src\Resources\CommonResources.resx" Link="Shared\Resources\CommonResources.resx" LogicalName="OpenCiv1.Resources.CommonResources.resources" />
+    <EmbeddedResource Include="..\..\src\Resources\ExpandedArt.bin" LogicalName="OpenCiv1.ExpandedArt.bin" Condition="'$(Expanded)' == 'true'" />
   </ItemGroup>
 
 </Project>

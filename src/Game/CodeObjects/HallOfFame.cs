@@ -41,7 +41,7 @@ namespace OpenCiv1
 			F3_0000_0000_InitHallOfFame();
 
 			// Instruction address 0x0000:0x0041, size: 5
-			FileStream file = new FileStream($"{OpenCiv1Game.ResourcePath}FAME.DTA", FileMode.Open, FileAccess.Read);
+			FileStream file = new FileStream($"{OpenCiv1Game.GamePath}FAME.DTA", FileMode.Open, FileAccess.Read);
 
 			for (int i = 0; i < 6; i++)
 			{
@@ -60,7 +60,7 @@ namespace OpenCiv1
 
 			// function body
 			// Instruction address 0x0000:0x0095, size: 5
-			FileStream file = new FileStream($"{OpenCiv1Game.ResourcePath}FAME.DTA", FileMode.OpenOrCreate, FileAccess.Write);
+			FileStream file = new FileStream($"{OpenCiv1Game.GamePath}FAME.DTA", FileMode.OpenOrCreate, FileAccess.Write);
 
 			for (int i = 0; i < 6; i++)
 			{

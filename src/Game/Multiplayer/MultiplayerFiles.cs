@@ -113,9 +113,17 @@ namespace OpenCiv1.Multiplayer
 		{
 			lock (this)
 			{
-				if (Directory.Exists(this.folder))
+				for (int i = 0; Directory.Exists(this.folder); i++)
 				{
-					Directory.Delete(this.folder, true);
+					try
+					{
+						Directory.Delete(this.folder, true);
+					}
+					catch (IOException) when (i < 5)
+					{
+						// Something was still being written into it
+						Thread.Sleep(20);
+					}
 				}
 			}
 		}
@@ -179,7 +187,7 @@ namespace OpenCiv1.Multiplayer
 				throw new OnlineException("game", "This is not a code for watching.");
 
 			string key = OnlineClient.WatchPrefix + watch;
-			OnlineState state = await new OnlineClient(address).GetStateAsync(code, key).ConfigureAwait(false);
+			OnlineState state = OnlineClient.CheckGame(await new OnlineClient(address).GetStateAsync(code, key).ConfigureAwait(false));
 			MultiplayerEntry entry = List().Find(entry => entry.Code == state.Code && entry.IsWatching) ?? Add(address, state, key, "", "", new());
 
 			entry.Key = key;

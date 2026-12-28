@@ -17,6 +17,8 @@ namespace OpenCiv1.UI
 	/// </summary>
 	public class LauncherView : UserControl
 	{
+		private const string Title = Limits.Expanded ? "Civilization Expanded" : "OpenCiv1";
+
 		private static readonly IBrush cardBrush = new SolidColorBrush(Color.FromRgb(36, 36, 42));
 		private static readonly IBrush pictureBrush = new SolidColorBrush(Color.FromRgb(24, 40, 64));
 		private static readonly IBrush textBrush = new SolidColorBrush(Color.FromRgb(190, 190, 200));
@@ -24,17 +26,37 @@ namespace OpenCiv1.UI
 		private readonly List<(Image Image, string FileName, PixelRect Area)> pictures = new();
 		private readonly Button soundButton = CreateButton();
 		private readonly Button enhancementsButton = CreateButton();
+#if EXPANDED
+		private readonly Button lengthButton = CreateButton();
+#endif
 
-		public LauncherView(Action startGame, Action openMultiplayer, Action openEditor, Action openScenarios, Action openResearch, Action openEnhancements)
+		public LauncherView(Action startGame, Action openMultiplayer, Action openEditor, Action openScenarios, Action openResearch, Action openEnhancements, Action? openOtherGame = null)
 		{
 			this.Background = new SolidColorBrush(Color.FromRgb(14, 14, 18));
 
-			UniformGrid cards = new() { Columns = 5 };
+			UniformGrid cards = new() { Columns = 3 };
+#if EXPANDED
+			cards.Children.Add(CreateCard(Title, "Start a new game, resume or load a saved game.", "DISCOVR2.PIC", new PixelRect(0, 0, 320, 200), "Play", startGame));
+#else
 			cards.Children.Add(CreateCard("OpenCiv1", "Start a new game, resume or load a saved game.", "LOGO.PIC", new PixelRect(0, 0, 320, 200), "Play", startGame));
+
+			if (openOtherGame != null)
+			{
+				cards.Children.Add(CreateCard("Civilization Expanded", "16 more advances, 16 units, 12 buildings and 7 wonders, and games of three lengths. With its own saved games.", "DISCOVR2.PIC", new PixelRect(0, 0, 320, 200), "Open", openOtherGame));
+			}
+#endif
+
 			cards.Children.Add(CreateCard("Multiplayer", "Play with others on this device or online.", "KING05.PIC", new PixelRect(182, 104, 136, 85), "Open", openMultiplayer));
 			cards.Children.Add(CreateCard("Map & Save Editor", "Edit maps and saved games.", "MAP.PIC", new PixelRect(0, 0, 80, 50), "Open", openEditor));
 			cards.Children.Add(CreateCard("Scenarios & Saves", "Play a scenario or continue a saved game.", "CUSTOM.PIC", new PixelRect(0, 0, 160, 100), "Open", openScenarios));
 			cards.Children.Add(CreateCard("Advances", "Find the quickest way to an advance and save plans.", "DISCOVR1.PIC", new PixelRect(0, 0, 320, 200), "Open", openResearch));
+#if EXPANDED
+
+			if (openOtherGame != null)
+			{
+				cards.Children.Add(CreateCard("Back to the original", "Civilization as it was in 1991, with your other saved games.", "LOGO.PIC", new PixelRect(0, 0, 320, 200), "Open", openOtherGame));
+			}
+#endif
 
 			StackPanel content = new()
 			{
@@ -44,7 +66,7 @@ namespace OpenCiv1.UI
 				VerticalAlignment = VerticalAlignment.Center,
 				Children =
 				{
-					new TextBlock { Text = "OpenCiv1", FontSize = 34, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
+					new TextBlock { Text = Title, FontSize = 34, FontWeight = FontWeight.Bold, Foreground = Brushes.White, HorizontalAlignment = HorizontalAlignment.Center },
 					cards,
 					new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center, Children = { this.soundButton, this.enhancementsButton } }
 				}
@@ -55,12 +77,24 @@ namespace OpenCiv1.UI
 			// Side by side on iPad, below each other where the screen is narrow
 			this.SizeChanged += (_, e) =>
 			{
-				cards.Columns = (e.NewSize.Width >= 1000) ? 5 : (e.NewSize.Width >= 700) ? 3 : (e.NewSize.Width >= 600) ? 2 : 1;
-				content.MaxWidth = (cards.Columns == 5) ? 1400 : (cards.Columns == 3) ? 960 : (cards.Columns == 2) ? 720 : 420;
+				cards.Columns = (e.NewSize.Width >= 700) ? 3 : (e.NewSize.Width >= 600) ? 2 : 1;
+				// Two rows fit on an iPad in landscape
+				content.MaxWidth = (cards.Columns == 3) ? 960 : (cards.Columns == 2) ? 720 : 420;
 			};
 
 			this.soundButton.Click += (_, _) => { SoundOutput.Enabled = !SoundOutput.Enabled; ShowSoundSetting(); };
 			this.enhancementsButton.Click += (_, _) => openEnhancements();
+#if EXPANDED
+			(this.soundButton.Parent as Panel)?.Children.Insert(0, this.lengthButton);
+			this.lengthButton.Click += (_, _) =>
+			{
+				GameRules rules = GameRules.LoadForNewGames();
+
+				rules.Length = rules.Length switch { GameLength.Short => GameLength.Standard, GameLength.Standard => GameLength.Long, _ => GameLength.Short };
+				rules.SaveForNewGames();
+				ShowSoundSetting();
+			};
+#endif
 			ShowSoundSetting();
 			LoadPictures();
 		}
@@ -75,7 +109,13 @@ namespace OpenCiv1.UI
 			int count = EnhancementSettings.All.Count(info => EnhancementSettings.IsOn(info.Enhancement));
 
 			this.soundButton.Content = SoundOutput.Enabled ? "Sound: on" : "Sound: off";
-			bool rules = !GameRules.LoadForNewGames().IsOriginal();
+			GameRules newGames = GameRules.LoadForNewGames();
+#if EXPANDED
+			this.lengthButton.Content = newGames.Length switch { GameLength.Short => "New games: short, 325 turns", GameLength.Long => "New games: long, 975 turns", _ => "New games: standard, 650 turns" };
+			// It has its own button
+			newGames.Length = GameLength.Standard;
+#endif
+			bool rules = !newGames.IsOriginal();
 
 			this.enhancementsButton.Content = (count == 0) ? (rules ? "Enhancements: house rules" : "Enhancements: off") : $"Enhancements: {count} on" + (rules ? ", house rules" : "");
 		}

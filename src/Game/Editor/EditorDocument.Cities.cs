@@ -421,7 +421,7 @@ namespace OpenCiv1.Editor
 		public IEnumerable<(int ID, string Name)> GetProductions() =>
 			this.Data.Units.Select((unit, i) => (i, unit.Name)).Concat(
 				this.Data.Improvements.Skip(1).Select((improvement, i) => (-1 - i, improvement.Name))).Concat(
-				this.Data.Wonders.Skip(1).Select((wonder, i) => (-25 - i, wonder.Name)));
+				this.Data.Wonders.Skip(1).Select((wonder, i) => (-Limits.Improvements - 1 - i, wonder.Name)));
 
 		public int GetProductionCost(int productionID) =>
 			((productionID >= 0) ? this.Data.Units[productionID].Cost : this.Data.GetImprovementType(-productionID).Cost) * 10;

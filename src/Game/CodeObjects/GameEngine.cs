@@ -209,7 +209,7 @@ namespace OpenCiv1
 				{
 					// Instruction address 0x1238:0x0484, size: 5
 					this.parent.Var_d2de = this.parent.CommonTools.CheckValueRange(
-						this.parent.GameData.MaximumTechnologyCount - (this.parent.GameData.TurnCount / 9), 0, 6);
+						this.parent.Rules.GetResearchLead(this.parent.GameData.MaximumTechnologyCount, this.parent.GameData.TurnCount), 0, 6);
 				}
 
 				AddReplayStatistics(humanPlayer);
@@ -224,7 +224,7 @@ namespace OpenCiv1
 				this.parent.Reports.F12_0000_09e2_PlayerHistoryRankingReport();
 			}
 
-			for (int i = 1; i < 22; i++)
+			for (int i = 1; i <= Limits.Wonders; i++)
 			{
 				int cityID = this.parent.GameData.WonderCityID[i];
 
@@ -432,6 +432,19 @@ namespace OpenCiv1
 		{
 			this.parent.GameData.TurnCount++;
 
+#if EXPANDED
+			// Short games pass two years of the original in a turn, in long ones the year stays the same in every third turn
+			int turn = this.parent.GameData.TurnCount;
+
+			for (int i = this.parent.Rules.GetOriginalTurn(turn - 1); i < this.parent.Rules.GetOriginalTurn(turn); i++)
+			{
+				AdvanceOriginalYear();
+			}
+		}
+
+		private void AdvanceOriginalYear()
+		{
+#endif
 			if (this.parent.GameData.Year < 1000)
 			{
 				this.parent.GameData.Year += 20;
@@ -688,7 +701,7 @@ namespace OpenCiv1
 								this.parent.MenuBoxDialog.ShowDialog(
 									$"Travellers report:\nGuerrilla uprising\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
 							}
-							else if ((this.parent.GameData.TechnologyFirstDiscoveredBy[68] & 7) != 0)
+							else if ((this.parent.GameData.TechnologyFirstDiscoveredBy[Limits.Technologies + 1] & 7) != 0)
 							{
 								this.parent.MenuBoxDialog.ShowDialog(
 									$"Travellers report:\nNative unrest\nnear {this.parent.Actions.F0_2459_08c6_GetCityName(selectedCityID)}!\n", 100, 32);
@@ -762,6 +775,9 @@ namespace OpenCiv1
 			// this.CPU.Log.EnterBlock("F0_1238_0da1()");
 
 			// function body
+			// The graph has room for the years of the original game
+			int graphTurn = this.parent.Rules.GetOriginalTurn(this.parent.GameData.TurnCount);
+
 			int[] rankingScores = new int[8];
 
 			for (int i = 1; i < 8; i++)
@@ -770,7 +786,7 @@ namespace OpenCiv1
 
 				rankingScores[i] = player.Coins / 32 + player.TotalCitySize * 8 + player.DiscoveredTechnologyCount;
 
-				for (int j = 0; j < 28; j++)
+				for (int j = 0; j < Limits.Units; j++)
 				{
 					rankingScores[i] += this.parent.GameData.Units[j].Cost * player.ActiveUnits[j];
 				}
@@ -780,9 +796,9 @@ namespace OpenCiv1
 					rankingScores[i] = 0;
 				}
 
-				if (this.parent.GameData.TurnCount < 600)
+				if (graphTurn < 600)
 				{
-					this.parent.GameData.ScoreGraphData[((this.parent.GameData.TurnCount / 4) % 150) * 8 + i] = (byte)this.parent.CommonTools.CheckValueRange(rankingScores[i] / 8, 0, 255);
+					this.parent.GameData.ScoreGraphData[((graphTurn / 4) % 150) * 8 + i] = (byte)this.parent.CommonTools.CheckValueRange(rankingScores[i] / 8, 0, 255);
 				}
 			
 				int peaceFlags = 0;
@@ -795,9 +811,9 @@ namespace OpenCiv1
 					}
 				}
 
-				if (this.parent.GameData.TurnCount < 600)
+				if (graphTurn < 600)
 				{
-					this.parent.GameData.PeaceGraphData[((this.parent.GameData.TurnCount / 4) % 150) * 8 + i] = (byte)peaceFlags;
+					this.parent.GameData.PeaceGraphData[((graphTurn / 4) % 150) * 8 + i] = (byte)peaceFlags;
 				}
 			}
 
@@ -895,14 +911,14 @@ namespace OpenCiv1
 			if (this.parent.GameData.Year < 0)
 			{
 				researchValue = (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchProgress * 2) /
-					((this.parent.GameData.DifficultyLevel * 2 + this.parent.Var_d2de + 6) *
-						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyCount + 1);
+					(this.parent.Rules.AdjustResearchCost((this.parent.GameData.DifficultyLevel * 2 + this.parent.Var_d2de + 6) *
+						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyCount) + 1);
 			}
 			else
 			{
 				researchValue = (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchProgress * 2) /
-					((this.parent.GameData.DifficultyLevel * 2 + this.parent.Var_d2de + 6) *
-						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyCount * 2 + 1);
+					(this.parent.Rules.AdjustResearchCost((this.parent.GameData.DifficultyLevel * 2 + this.parent.Var_d2de + 6) *
+						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyCount * 2) + 1);
 			}
 
 			// Instruction address 0x1238:0x1229, size: 5
@@ -1097,7 +1113,7 @@ namespace OpenCiv1
 		/// </summary>
 		/// <param name="turnCount"></param>
 		/// <returns></returns>
-		public int TurnCountToYear(int turnCount) => GetYear(turnCount);
+		public int TurnCountToYear(int turnCount) => GetYear(this.parent.Rules.GetOriginalTurn(turnCount));
 
 		public static int GetYear(int turnCount)
 		{
@@ -1179,7 +1195,7 @@ namespace OpenCiv1
 		{
 			for (int i = 0; i <= this.parent.GameData.DifficultyLevel; i++)
 			{
-				int wonderID = this.parent.GameRNG.Next(21) + 1;
+				int wonderID = this.parent.GameRNG.Next(Limits.Wonders) + 1;
 
 				if (this.parent.GameData.DifficultyLevel != 0 ||
 					this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID,
@@ -1191,7 +1207,7 @@ namespace OpenCiv1
 						{
 							if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid &&
 								this.parent.GameData.Cities[j].PlayerID == this.parent.GameData.HumanPlayerID &&
-								this.parent.GameData.Cities[j].CurrentProductionID == -(wonderID + 24))
+								this.parent.GameData.Cities[j].CurrentProductionID == -(wonderID + Limits.Improvements))
 							{
 								wonderID = 17;
 							}
@@ -1251,7 +1267,7 @@ namespace OpenCiv1
 								this.parent.MenuBoxDialog.ShowDialog($"{this.parent.Actions.F0_2459_08c6_GetCityName(cityID)} ({this.parent.GameData.Players[playerID].Nationality})\nbuilds " +
 									$"{this.parent.GameData.Wonders[wonderID].Name}.\n", 100, 80);
 
-								this.parent.Encyclopedia.DisplayEncyclopediaTopic(EncyclopediaTopicEnum.CityImprovement, wonderID + 24);
+								this.parent.Encyclopedia.DisplayEncyclopediaTopic(EncyclopediaTopicEnum.CityImprovement, wonderID + Limits.Improvements);
 
 								// Instruction address 0x1238:0x181c, size: 3
 								F0_1238_1b44_RedrawMapWithBlankingEffect();
@@ -1272,7 +1288,7 @@ namespace OpenCiv1
 								{
 									if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid &&
 										this.parent.GameData.Cities[j].PlayerID == this.parent.GameData.HumanPlayerID &&
-										this.parent.GameData.Cities[j].CurrentProductionID == -(wonderID + 24))
+										this.parent.GameData.Cities[j].CurrentProductionID == -(wonderID + Limits.Improvements))
 									{
 										// Instruction address 0x1238:0x1893, size: 5
 										this.parent.GameEngine.F0_1ade_03ea_ProcessCityState1AndRefreshMap(j);
@@ -1544,7 +1560,12 @@ namespace OpenCiv1
 					this.parent.GameData.Players[playerID].ScienceTaxRate++;
 				}
 
+#if EXPANDED
+				// The original stops after Robotics, but there is more to find here
+				if (!this.parent.Expanded.NeedsScience(playerID))
+#else
 				if (F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.Robotics))
+#endif
 				{
 					this.parent.GameData.Players[playerID].ScienceTaxRate = 0;
 				}
@@ -1597,7 +1618,7 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 1; i < 22; i++)
+			for (int i = 1; i <= Limits.Wonders; i++)
 			{
 				if (cityID == this.parent.GameData.WonderCityID[i])
 				{
@@ -1702,7 +1723,7 @@ namespace OpenCiv1
 				int[] researchIDList = new int[17];
 				int researchMaximumScore = -1;
 
-				for (int i = (int)TechnologyAdvanceEnum.Alphabet; i < 72; i++)
+				for (int i = (int)TechnologyAdvanceEnum.Alphabet; i < Limits.AllTechnologies; i++)
 				{
 					if (!F0_1ade_22b5_PlayerHasTechnology(playerID, (TechnologyAdvanceEnum)i) &&
 						F0_1ade_22b5_PlayerHasTechnology(playerID, this.parent.GameData.TechnologyAdvances[i].RequiresTechnologyAdvance1) &&
@@ -1747,7 +1768,7 @@ namespace OpenCiv1
 						int researchFileID = this.parent.Encyclopedia.GetTechnologyAdvanceFileID(this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID);
 						bool researchAnimation = false;
 
-						if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID != 71 && this.parent.Var_deba > 3 &&
+						if (this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID != Limits.AllTechnologies - 1 && this.parent.Var_deba > 3 &&
 							this.parent.GameData.GameSettingFlags.Animations && !this.parent.GlobalPreferences.Debug.FastMode)
 						{
 							researchAnimation = true;
@@ -1783,7 +1804,7 @@ namespace OpenCiv1
 							$"{(F0_1ade_22b5_PlayerHasTechnology(this.parent.GameData.HumanPlayerID, TechnologyAdvanceEnum.Invention) ? "scientists" : "wise men")}" +
 							$"\ndiscover the secret\nof " +
 							$"{this.parent.GameData.TechnologyAdvances[this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID].Name}" +
-							$"{((this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID == 71) ?
+							$"{((this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID == Limits.AllTechnologies - 1) ?
 								$" {++this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].FutureTechnologyCount}" : "")}!\n";
 
 						if (!researchAnimation)
@@ -1845,7 +1866,7 @@ namespace OpenCiv1
 
 						researchList.Append("So we can build:\n");
 
-						for (int i = 0; i < 28; i++)
+						for (int i = 0; i < Limits.Units; i++)
 						{
 							if (this.parent.GameData.Units[i].RequiredTechnology == (TechnologyAdvanceEnum)suggestedResearchField)
 							{
@@ -1856,7 +1877,7 @@ namespace OpenCiv1
 							}
 						}
 
-						for (int i = 0; i < 24; i++)
+						for (int i = 0; i < Limits.Improvements; i++)
 						{
 							if (this.parent.GameData.GetImprovementType(i).RequiredDiscovery == (TechnologyAdvanceEnum)suggestedResearchField)
 							{
@@ -1892,7 +1913,7 @@ namespace OpenCiv1
 
 					researchFieldCount = 0;
 
-					for (int i = 0; i < 72; i++)
+					for (int i = 0; i < Limits.AllTechnologies; i++)
 					{
 						// Instruction address 0x1ade:0x1b96, size: 3
 						if (!F0_1ade_22b5_PlayerHasTechnology(playerID, (TechnologyAdvanceEnum)i) &&
@@ -1923,7 +1944,7 @@ namespace OpenCiv1
 						// Instruction address 0x1ade:0x1d18, size: 5
 						this.parent.MenuBoxDialog.ShowDialog($" Future Technology {(this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].FutureTechnologyCount + 1)}\n", 100, 80);
 
-						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID = 71;
+						this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].ResearchTechnologyID = Limits.AllTechnologies - 1;
 
 						break;
 					}
@@ -1988,6 +2009,14 @@ namespace OpenCiv1
 			this.parent.Var_aa_Screen0_Rectangle.FontID = 1;
 
 			// Instruction address 0x1ade:0x18d3, size: 5
+#if EXPANDED
+			if (fileID >= ExpandedArt.FirstFileID)
+			{
+				this.parent.ExpandedArt.DrawAdvance(fileID, 174, modernScene ? 87 : 96);
+				return;
+			}
+
+#endif
 			this.parent.ImageTools.F0_2fa1_01a2_LoadBitmapOrPalette(1, 0, 0, $"ICONPG{(fileID / 9 + 1)}.PIC", false);
 
 			this.parent.Encyclopedia.DrawEncyclopediaImage(((fileID % 3) * 111) + 1, (((fileID % 9) / 3) * 69) + 1, 110, 68, 174, modernScene ? 87 : 96);
@@ -2030,7 +2059,7 @@ namespace OpenCiv1
 
 						if (playerID1 != this.parent.GameData.HumanPlayerID)
 						{
-							for (int i = 0; i < 24; i++)
+							for (int i = 0; i < Limits.Improvements; i++)
 							{
 								if (this.parent.GameData.GetImprovementType(i).RequiredDiscovery == technology)
 								{
@@ -2039,7 +2068,7 @@ namespace OpenCiv1
 								}
 							}
 
-							for (int i = 0; i < 28; i++)
+							for (int i = 0; i < Limits.Units; i++)
 							{
 								if (this.parent.GameData.Units[i].RequiredTechnology == (TechnologyAdvanceEnum)technology)
 								{
@@ -2160,7 +2189,7 @@ namespace OpenCiv1
 						// Instruction address 0x1ade:0x21a1, size: 5
 						this.parent.Replay.AddReplayData(5, (byte)playerID1, (byte)technology);
 
-						for (int i = 1; i < 22; i++)
+						for (int i = 1; i <= Limits.Wonders; i++)
 						{
 							// 128 marks a wonder that was destroyed with its city
 							if (this.parent.GameData.WonderCityID[i] != -1 && this.parent.GameData.WonderCityID[i] < 128 &&
@@ -2186,7 +2215,11 @@ namespace OpenCiv1
 						if (!F0_1ade_22b5_PlayerHasTechnology(greatLibraryPlayerID, technology))
 						{
 							// Instruction address 0x1ade:0x2265, size: 5
+							#if EXPANDED
+							if (this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(greatLibraryPlayerID, WonderEnum.GreatLibrary))
+#else
 							if (!this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(greatLibraryPlayerID, WonderEnum.GreatLibrary))
+#endif
 							{
 								int playerCount = 0;
 
@@ -2232,8 +2265,16 @@ namespace OpenCiv1
 			//	(this.oParent.CivState.Players[playerID].DiscoveredTechnologyFlags[technologyID >> 4] & (1 << (technologyID & 0xf))) == 0))) ? 0 : 1);
 		}
 
-		private static int[] technologyGradeCoefficient1 = { 5, 4, 4, 4, 3, 6, 4, 6, 6, 6, 4, 3, 4, 3, 3, 3, 3, 6, 5, 3, 4, 3, 3, 4, 4, 5, 4, 8, 3, 3, 3, 4, 5, 4, 8, 5, 5, 6, 4, 5, 4, 6, 6, 2, 5, 4, 6, 4, 6, 4, 3, 3, 4, 4, 3, 4, 5, 2, 8, 2, 4, 2, 5, 5, 6, 4, 3, 0, 0, 0, 0, 0 };
-		private static int[] technologyGradeCoefficient2 = { 0, 1, 1, 0, 2, 1, 0, -1, -1, -1, 0, 0, 0, 1, -2, 0, 1, -1, -2, 0, 0, 0, 1, -1, 1, 0, 0, -2, 1, 2, 2, -1, -1, -2, -2, -1, -1, -1, -1, -1, 1, 0, 1, 0, 1, 0, -2, 0, -2, 0, 0, 1, -1, 1, 1, 0, -1, 1, -1, 2, 1, 1, -2, -1, -1, -1, 0, 0, 0, 0, 0, 0 };
+		private static int[] technologyGradeCoefficient1 = { 5, 4, 4, 4, 3, 6, 4, 6, 6, 6, 4, 3, 4, 3, 3, 3, 3, 6, 5, 3, 4, 3, 3, 4, 4, 5, 4, 8, 3, 3, 3, 4, 5, 4, 8, 5, 5, 6, 4, 5, 4, 6, 6, 2, 5, 4, 6, 4, 6, 4, 3, 3, 4, 4, 3, 4, 5, 2, 8, 2, 4, 2, 5, 5, 6, 4, 3,
+#if EXPANDED
+			5, 5, 4, 4, 5, 4, 5, 3, 4, 4, 3, 5, 4, 4, 4, 3,
+#endif
+			0, 0, 0, 0, 0 };
+		private static int[] technologyGradeCoefficient2 = { 0, 1, 1, 0, 2, 1, 0, -1, -1, -1, 0, 0, 0, 1, -2, 0, 1, -1, -2, 0, 0, 0, 1, -1, 1, 0, 0, -2, 1, 2, 2, -1, -1, -2, -2, -1, -1, -1, -1, -1, 1, 0, 1, 0, 1, 0, -2, 0, -2, 0, 0, 1, -1, 1, 1, 0, -1, 1, -1, 2, 1, 1, -2, -1, -1, -1, 0,
+#if EXPANDED
+			-2, 0, 1, 1, -2, 1, -2, -1, -2, 1, -2, -1, -2, 0, -1, 1,
+#endif
+			0, 0, 0, 0, 0 };
 
 		/// <summary>
 		/// Grade technology in according with player ideology
@@ -2554,14 +2595,14 @@ namespace OpenCiv1
 					{
 						int selectedImprovement = 0;
 
-						while (selectedImprovement == 0 || (this.parent.GameData.Cities[cityID].ImprovementFlags & (0x1 << selectedImprovement)) == 0)
+						while (selectedImprovement == 0 || (this.parent.GameData.Cities[cityID].ImprovementFlags & ((ImprovementBits)0x1 << selectedImprovement)) == 0)
 						{
 							// Instruction address 0x0000:0x05f1, size: 5
-							selectedImprovement = 1 + this.parent.GameRNG.Next(23);
+							selectedImprovement = 1 + this.parent.GameRNG.Next(Limits.Buildings + 2);
 						}
 
-						this.parent.GameData.Cities[cityID].ImprovementFlags |= (uint)(0x1 << selectedImprovement);
-						this.parent.GameData.Cities[cityID].ImprovementFlags ^= (uint)(0x1 << selectedImprovement);
+						this.parent.GameData.Cities[cityID].ImprovementFlags |= ((ImprovementBits)0x1 << selectedImprovement);
+						this.parent.GameData.Cities[cityID].ImprovementFlags ^= ((ImprovementBits)0x1 << selectedImprovement);
 
 						// Instruction address 0x0000:0x064c, size: 5
 						ShowDisasterMessage(cityID, $"Earthquake in {this.parent.Actions.F0_2459_08c6_GetCityName(cityID)}!",
@@ -2646,14 +2687,14 @@ namespace OpenCiv1
 						// Instruction address 0x0000:0x0839, size: 5
 						int selectedImprovement = 0;
 
-						while (selectedImprovement == 0 || (this.parent.GameData.Cities[cityID].ImprovementFlags & (0x1 << selectedImprovement)) == 0)
+						while (selectedImprovement == 0 || (this.parent.GameData.Cities[cityID].ImprovementFlags & ((ImprovementBits)0x1 << selectedImprovement)) == 0)
 						{
 							// Instruction address 0x0000:0x05f1, size: 5
-							selectedImprovement = 1 + this.parent.GameRNG.Next(23);
+							selectedImprovement = 1 + this.parent.GameRNG.Next(Limits.Buildings + 2);
 						}
 
-						this.parent.GameData.Cities[cityID].ImprovementFlags |= (uint)(0x1 << selectedImprovement);
-						this.parent.GameData.Cities[cityID].ImprovementFlags ^= (uint)(0x1 << selectedImprovement);
+						this.parent.GameData.Cities[cityID].ImprovementFlags |= ((ImprovementBits)0x1 << selectedImprovement);
+						this.parent.GameData.Cities[cityID].ImprovementFlags ^= ((ImprovementBits)0x1 << selectedImprovement);
 
 						// Instruction address 0x0000:0x08a6, size: 5
 						ShowDisasterMessage(cityID, $"Fire sweeps through {this.parent.Actions.F0_2459_08c6_GetCityName(cityID)}!",
@@ -2934,7 +2975,7 @@ namespace OpenCiv1
 
 					this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].AchievementScore = 0;
 
-					for (int i = 1; i < 22; i++)
+					for (int i = 1; i <= Limits.Wonders; i++)
 					{
 						int wonderCityID = this.parent.GameData.WonderCityID[i];
 
@@ -2952,7 +2993,7 @@ namespace OpenCiv1
 								}
 
 								// Instruction address 0x0000:0x0f8c, size: 5
-								this.parent.CityWorker.F0_1d12_7045_DrawWonderOrImprovement(i + 24, xPosition, yPosition - 2);
+								this.parent.CityWorker.F0_1d12_7045_DrawWonderOrImprovement(i + Limits.Improvements, xPosition, yPosition - 2);
 
 								// Instruction address 0x0000:0x0fac, size: 5
 								this.parent.DrawTools.DrawStringToScreen0(this.parent.GameData.Wonders[i].Name, xPosition + 20, yPosition, 11);
@@ -3056,7 +3097,7 @@ namespace OpenCiv1
 
 					if (this.parent.Var_b884 != 0)
 					{
-						bonusScore = (550 - this.parent.GameData.TurnCount) * 2 + (this.parent.GameData.AIOpponentCount * 100) + 400;
+						bonusScore = (550 - this.parent.Rules.GetOriginalTurn(this.parent.GameData.TurnCount)) * 2 + (this.parent.GameData.AIOpponentCount * 100) + 400;
 					}
 
 					if (showDialog && yPosition < 186)

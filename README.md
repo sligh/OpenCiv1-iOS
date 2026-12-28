@@ -6,6 +6,7 @@ A touch version of [OpenCivOne](https://codeberg.org/rhorvat/OpenCivOne), the op
 
 ## What it adds
 
+- **A second game, Civilization Expanded**: 16 more advances, 16 units, 12 buildings and 7 wonders with new pictures, and short, standard or long games. It's a separate copy with its own saved games, the original stays as it was. See [ios/EXPANDED.md](ios/EXPANDED.md)
 - Touch controls, for portrait and landscape
 - Sound and music, from the AdLib driver in your game files
 - A map and saved game editor

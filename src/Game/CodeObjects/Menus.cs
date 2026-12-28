@@ -281,9 +281,13 @@ namespace OpenCiv1
 				// All orders are enabled by default
 				this.parent.Var_b276_MenuBoxDisabledOptions = 0;
 
-				if (unit.UnitType == UnitTypeEnum.Settler)
+				if (unit.UnitType.IsSettler())
 				{
-					if (improvements.HasFlag(TerrainImprovementFlagsEnum.City))
+					if (!unit.UnitType.CanFoundCities())
+					{
+						// Engineers only work on the land
+					}
+					else if (improvements.HasFlag(TerrainImprovementFlagsEnum.City))
 					{
 						// Instruction address 0x2c84:0x027a, size: 5
 						menuText.Append(" Add to City \x008fb\n");
@@ -294,7 +298,10 @@ namespace OpenCiv1
 						menuText.Append(" Found New City \x008fb\n");
 					}
 
-					orders[orderCount++] = 'b';
+					if (unit.UnitType.CanFoundCities())
+					{
+						orders[orderCount++] = 'b';
+					}
 
 					if (!improvements.HasFlag(TerrainImprovementFlagsEnum.Road))
 					{
@@ -379,7 +386,7 @@ namespace OpenCiv1
 					}
 				}
 
-				if (unit.UnitType == UnitTypeEnum.Settler)
+				if (unit.UnitType.IsSettler())
 				{
 					// Instruction address 0x2c84:0x044c, size: 5
 					menuText.Append(" Build Fortress \x008ff\n");
@@ -407,8 +414,8 @@ namespace OpenCiv1
 				orders[orderCount++] = 'g';
 
 				if (((ushort)improvements & (ushort)TerrainImprovementFlagsEnum.PillageMask) != 0 && 
-					(unit.UnitType != UnitTypeEnum.Diplomat && unit.UnitType != UnitTypeEnum.Caravan) && 
-					unit.UnitType != UnitTypeEnum.Fighter)
+					(!unit.UnitType.IsPeaceful()) && 
+					!unit.UnitType.IsFighter())
 				{
 					// Instruction address 0x2c84:0x0528, size: 5
 					menuText.Append(" Pillage \x008fP\n");

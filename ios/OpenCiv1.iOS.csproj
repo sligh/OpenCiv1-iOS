@@ -14,7 +14,7 @@
     <!-- Override with -p:ApplicationId=... if signing needs another identifier -->
     <ApplicationId Condition="'$(ApplicationId)' == ''">local.openciv1.ipad</ApplicationId>
     <ApplicationTitle>OpenCiv1</ApplicationTitle>
-    <ApplicationDisplayVersion>1.6.2</ApplicationDisplayVersion>
+    <ApplicationDisplayVersion>2.0.0</ApplicationDisplayVersion>
     <ApplicationVersion>1</ApplicationVersion>
 
     <!-- The game uses reflection based XmlSerializer (fonts, maps) and JsonSerializer (preferences) -->
@@ -59,6 +59,14 @@
   <ItemGroup>
     <Compile Remove="Audio\**" />
     <ProjectReference Include="Audio\OpenCiv1.Audio.csproj" />
+  </ItemGroup>
+
+  <!-- Civilization Expanded is an own copy of the game, see the project there. Its types have the same names, so they need an alias -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Expanded\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="Expanded\OpenCiv1.Expanded.csproj" Aliases="expanded" />
   </ItemGroup>
 
   <!-- Shared game code is compiled in place, only the UI is specific to this platform -->

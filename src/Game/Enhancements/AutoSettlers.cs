@@ -34,7 +34,7 @@ namespace OpenCiv1.Enhancements
 
 		public bool IsAutomatic(int playerID, int unitID) => this.workers.ContainsKey((playerID, unitID)) && EnhancementSettings.IsOn(Enhancement.AutoSettlers) && IsSettler(playerID, unitID);
 
-		private bool IsSettler(int playerID, int unitID) => playerID is > 0 and < 8 && unitID is >= 0 and < 128 && this.parent.GameData.Players[playerID].Units[unitID].UnitType == UnitTypeEnum.Settler;
+		private bool IsSettler(int playerID, int unitID) => playerID is > 0 and < 8 && unitID is >= 0 and < 128 && this.parent.GameData.Players[playerID].Units[unitID].UnitType.IsSettler();
 
 		public void Start(int playerID, int unitID)
 		{
@@ -198,7 +198,7 @@ namespace OpenCiv1.Enhancements
 
 			for (int i = 0; i < units.Length; i++)
 			{
-				if (i == unitID || units[i].UnitType != UnitTypeEnum.Settler)
+				if (i == unitID || !units[i].UnitType.IsSettler())
 					continue;
 
 				if ((units[i].Status & (UnitStatusEnum.SettlerBuildRoadOrRail | UnitStatusEnum.SettlerBuildIrrigation | UnitStatusEnum.SettlerBuildMineOrForest)) != UnitStatusEnum.None)

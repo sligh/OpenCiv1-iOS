@@ -158,7 +158,14 @@ namespace OpenCiv1.Multiplayer
 		private static string Normalize(string password) => password.Trim().ToLowerInvariant();
 
 		public async Task<OnlineState> LookAsync(string code, string password = "") =>
-			GetState(await SendAsync("look", code, null, "", (password.Trim().Length > 0) ? Json(new { password = Normalize(password) }) : null).ConfigureAwait(false));
+			CheckGame(GetState(await SendAsync("look", code, null, "", (password.Trim().Length > 0) ? Json(new { password = Normalize(password) }) : null).ConfigureAwait(false)));
+
+		/// <summary>
+		/// The original game and Civilization Expanded can't be in the same online game
+		/// </summary>
+		public static OnlineState CheckGame(OnlineState state) => (GameRules.IsExpanded(state.Map) == Limits.Expanded) ? state :
+			throw new OnlineException("game", Limits.Expanded ? "This is a game of the original Civilization. Go back to the start of the app to join it." :
+				"This is a game of Civilization Expanded. Open Civilization Expanded from the start of the app to join it.");
 
 		public async Task<(OnlineState State, string Key)> JoinAsync(string code, string playerName, int nation, string password = "")
 		{

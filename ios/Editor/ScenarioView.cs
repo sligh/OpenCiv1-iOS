@@ -27,6 +27,7 @@ namespace OpenCiv1.UI
 		private readonly Action<(byte[] Save, GBitmap Map)> playGame;
 		private readonly Action<Scenario, int, bool> playWithOthers;
 		private readonly Action openReceived;
+		private readonly Action? showReceived;
 
 		// The page is shown again after a game
 		private Action showPage;
@@ -41,13 +42,15 @@ namespace OpenCiv1.UI
 		/// <param name="playGame">Starts a game that isn't in a slot</param>
 		/// <param name="playWithOthers">Prepares a multiplayer game with the scenario and the own nation, online or on this device</param>
 		/// <param name="openReceived">Lets the player choose a file from somebody else</param>
-		public ScenarioView(Action close, Action<int> playSave, Action<(byte[] Save, GBitmap Map)> playGame, Action<Scenario, int, bool> playWithOthers, Action openReceived)
+		/// <param name="showReceived">Shows the files that were added to the received ones</param>
+		public ScenarioView(Action close, Action<int> playSave, Action<(byte[] Save, GBitmap Map)> playGame, Action<Scenario, int, bool> playWithOthers, Action openReceived, Action? showReceived = null)
 		{
 			this.close = close;
 			this.playSave = playSave;
 			this.playGame = playGame;
 			this.playWithOthers = playWithOthers;
 			this.openReceived = openReceived;
+			this.showReceived = showReceived;
 			this.showPage = ShowList;
 			this.Background = EditorUi.WindowBrush;
 		}
@@ -93,6 +96,20 @@ namespace OpenCiv1.UI
 			controls.Add(EditorUi.Heading("Saved games"));
 			AddFiles(controls, EditorFiles.ListSaves(), "There are no saved games yet.", file => this.playSave(file.Slot));
 
+#if EXPANDED
+			controls.Add(EditorUi.Heading("From the original game"));
+			controls.Add(EditorUi.Text("Continue one of your original games with the new rules. It's copied, the original game keeps it as it is."));
+
+			foreach (EditorFile file in EditorFiles.ListOriginalSaves())
+			{
+				controls.Add(EditorUi.ListItem(file.Title, file.Details, () => Try(() =>
+				{
+					ReceivedFiles.Add(SharedFile.Create(file));
+					this.showReceived?.Invoke();
+				}, "copied")));
+			}
+
+#endif
 			controls.Add(EditorUi.Heading("From a friend"));
 			controls.Add(EditorUi.Text("A shared file opens by itself when you tap it, for example in Messages. You can also choose it here, or the two files of a saved game from the original game."));
 			controls.Add(EditorUi.Button("Open a shared file…", this.openReceived));

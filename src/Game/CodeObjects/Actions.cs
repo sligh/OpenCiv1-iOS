@@ -31,8 +31,30 @@ namespace OpenCiv1
 			}
 		}
 
+#if EXPANDED
+		private const ulong KeptBuildings = 0xaaaaaaaaaaaaaaaa;
+#else
+		private const uint KeptBuildings = 0xaaaa;
+#endif
+
 		public void ResolveCityTakeover(int playerID, int cityID, bool flag)
 		{
+#if EXPANDED
+			int oldPlayerID = this.parent.GameData.Cities[cityID].PlayerID;
+			int oldSize = this.parent.GameData.Cities[cityID].ActualSize;
+
+			TakeCity(playerID, cityID, flag);
+
+			// Not after a revolt: there was no fight
+			if (!flag)
+			{
+				this.parent.Expanded.CityLost(oldPlayerID, cityID, oldSize);
+			}
+		}
+
+		private void TakeCity(int playerID, int cityID, bool flag)
+		{
+#endif
 			this.parent.ReportBattle(playerID, this.parent.GameData.Cities[cityID].PlayerID);
 			this.parent.BuildQueues.Clear(cityID);
 
@@ -100,7 +122,7 @@ namespace OpenCiv1
 
 				if (!flag)
 				{
-					this.parent.GameData.Cities[cityID].ImprovementFlags &= (uint)(0xaaaa >> this.parent.GameRNG.Next(2));
+					this.parent.GameData.Cities[cityID].ImprovementFlags &= (ImprovementBits)(KeptBuildings >> this.parent.GameRNG.Next(2));
 				}
 
 				if (!flag || this.parent.GameData.Cities[cityID].ActualSize > 1)
@@ -340,7 +362,7 @@ namespace OpenCiv1
 			if (playerID1 != 0 && playerID2 != 0)
 			{
 				int latestTechnology = -1;
-				int[] undiscoveredTechnologies = new int[72];
+				int[] undiscoveredTechnologies = new int[Limits.AllTechnologies];
 				StringBuilder menuText = new();
 
 				// Instruction address 0x2459:0x0719, size: 5
@@ -349,7 +371,7 @@ namespace OpenCiv1
 				int maximumTechnologyGrade = -1;
 				int j = 0;
 
-				for (int i = 71; i >= 0; i--)
+				for (int i = Limits.AllTechnologies - 1; i >= 0; i--)
 				{
 					if (!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID1, (TechnologyAdvanceEnum)i) &&
 						this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID2, (TechnologyAdvanceEnum)i))

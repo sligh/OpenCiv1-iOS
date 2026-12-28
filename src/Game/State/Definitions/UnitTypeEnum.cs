@@ -37,6 +37,24 @@ namespace OpenCiv1
 		Nuclear = 25,
 		Diplomat = 26,
 		Caravan = 27,
+#if EXPANDED
+		Archers = 28,
+		Pikemen = 29,
+		Explorer = 30,
+		Dragoons = 31,
+		Engineers = 32,
+		Destroyer = 33,
+		AlpineTroops = 34,
+		Spy = 35,
+		Marines = 36,
+		Partisans = 37,
+		FieldGun = 38,
+		Paratroopers = 39,
+		Helicopter = 40,
+		CruiseMissile = 41,
+		StealthFighter = 42,
+		StealthBomber = 43,
+#endif
 		Max
 	}
 }

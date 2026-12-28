@@ -191,6 +191,15 @@ namespace OpenCiv1
 				}
 			}
 
+#if EXPANDED
+			if (this.parent.Expanded.HasWonder(visitingPlayerID, WonderEnum.EiffelTower))
+			{
+				// They forget old quarrels and ask for less
+				player.Diplomacy[visitingPlayerID] &= ~DiplomacyFlagsEnum.Vendetta;
+				playerStrength /= 2;
+			}
+
+#endif
 			if (player.Diplomacy[visitingPlayerID].HasFlag(DiplomacyFlagsEnum.Vendetta))
 			{
 				playerStrength *= 2;
@@ -327,7 +336,7 @@ namespace OpenCiv1
 				int playerTechnologyCount = 0;
 				int visitingPlayerTechnologyCount = 0;
 
-				for (int i = 0; i < 72; i++)
+				for (int i = 0; i < Limits.AllTechnologies; i++)
 				{
 					// Instruction address 0x0000:0x066d, size: 5
 					if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(visitingPlayerID, (TechnologyAdvanceEnum)i))
@@ -714,7 +723,7 @@ namespace OpenCiv1
 
 									this.parent.Var_3936 = -1;
 
-									for (int i = 0; i < 72; i++)
+									for (int i = 0; i < Limits.AllTechnologies; i++)
 									{
 										if (!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(visitingPlayerID, (TechnologyAdvanceEnum)i) &&
 											this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, (TechnologyAdvanceEnum)i))

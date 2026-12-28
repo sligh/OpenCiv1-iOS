@@ -43,8 +43,8 @@ namespace OpenCiv1.Enhancements
 			Player player = data.Players[playerID];
 			City[] cities = data.Cities.Where(city => city.Status != CityStatusEnum.Invalid && city.PlayerID == playerID).ToArray();
 			Unit? unit = (unitID is >= 0 and < 128) ? player.Units[unitID] : null;
-			bool settler = unit?.UnitType == UnitTypeEnum.Settler;
-			bool soldier = unit != null && unit.UnitType is not (UnitTypeEnum.Settler or UnitTypeEnum.Diplomat or UnitTypeEnum.Caravan) && data.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land;
+			bool settler = unit != null && unit.UnitType.IsSettler();
+			bool soldier = unit != null && !unit.UnitType.IsSettler() && !unit.UnitType.IsPeaceful() && data.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land;
 			string Name(City city) => game.Actions.F0_2459_08c6_GetCityName(city.ID).TrimEnd('\0', ' ');
 
 			if (cities.Length == 0)
@@ -92,7 +92,7 @@ namespace OpenCiv1.Enhancements
 				yield return new("Work", "Settlers can also improve the land around a city: 'Irrigate' gives food, 'Mine' gives shields on hills, and 'Road' gives trade and faster moves.");
 			}
 
-			if (cities.Length < 4 && data.TurnCount >= 5 && !cities.Any(city => city.CurrentProductionID == (int)UnitTypeEnum.Settler) && !player.Units.Any(other => other.UnitType == UnitTypeEnum.Settler))
+			if (cities.Length < 4 && data.TurnCount >= 5 && !cities.Any(city => city.CurrentProductionID == (int)UnitTypeEnum.Settler) && !player.Units.Any(other => other.UnitType.IsSettler()))
 			{
 				yield return new("BuildSettlers", "Let a protected city with at least two people build Settlers, so you can found the next city.");
 			}

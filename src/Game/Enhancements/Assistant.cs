@@ -260,7 +260,7 @@ namespace OpenCiv1.Enhancements
 			return city.FirstFortifiedCityUnits.Any(unit => unit != -1) || data.Players[city.PlayerID].Units.Any(unit => unit.UnitType != UnitTypeEnum.None &&
 				unit.Position == city.Position && data.Units[(int)unit.UnitType].DefenseStrength > 0 && data.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Land &&
 				// These have a strength of 1 only on paper
-				unit.UnitType is not (UnitTypeEnum.Settler or UnitTypeEnum.Diplomat or UnitTypeEnum.Caravan));
+				!unit.UnitType.IsSettler() && !unit.UnitType.IsPeaceful());
 		}
 
 		/// <summary>
@@ -274,9 +274,9 @@ namespace OpenCiv1.Enhancements
 			return product switch
 			{
 				>= 0 => data.Players[city.PlayerID].UnitCount < 127,
-				>= -21 => !city.HasImprovement(City.BitToImprovementEnum(-product - 1)),
-				>= -24 => (data.SpaceshipFlags & (1 << city.PlayerID)) == 0,
-				_ => data.WonderCityID[-product - 24] == -1
+				>= -Limits.Buildings => !city.HasImprovement(City.BitToImprovementEnum(-product - 1)),
+				>= -Limits.Improvements => (data.SpaceshipFlags & (1 << city.PlayerID)) == 0,
+				_ => data.WonderCityID[-product - Limits.Improvements] == -1
 			};
 		}
 

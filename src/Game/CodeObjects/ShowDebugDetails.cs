@@ -295,7 +295,7 @@ namespace OpenCiv1
 			this.parent.DrawTools.DrawStringToScreen0(this.parent.GameData.Players[playerID].Nationality, 128, 4, 15);
 
 			// Instruction address 0x0000:0x0078, size: 5
-			this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, 16, 4, this.parent.Array_d4ce[64 + (playerID * 32)]);
+			this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, 16, 4, this.parent.Array_d4ce[64 + (playerID * Limits.UnitBitmaps)]);
 
 			// Instruction address 0x0000:0x00b6, size: 5
 			this.parent.DrawTools.DrawStringToScreen0($"Government: {this.parent.Array_1966_GovernmentNames[(int)this.parent.GameData.Players[playerID].GovernmentType]}", 16, 24, 15);
@@ -393,7 +393,7 @@ namespace OpenCiv1
 			this.parent.DrawTools.DrawStringToScreen0("Technologies:", 16, yOffset, 15);
 			yOffset += 8;
 
-			for (int i = 0; i < 72 && yOffset < 193; i++)
+			for (int i = 0; i < Limits.AllTechnologies && yOffset < 193; i++)
 			{
 				// Instruction address 0x0000:0x04e2, size: 5
 				if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, (TechnologyAdvanceEnum)i))
@@ -438,7 +438,7 @@ namespace OpenCiv1
 			int xOffset = 0;
 			int yOffset = 18;
 
-			for (int i = 0; i < 28; i++)
+			for (int i = 0; i < Limits.Units; i++)
 			{
 				bool playerHasUnits = false;
 
@@ -455,7 +455,7 @@ namespace OpenCiv1
 					this.parent.Graphics.DrawLine(this.parent.Var_aa_Screen0_Rectangle, 36, yOffset - 1, 319, yOffset - 1, 9);
 
 					this.parent.Graphics.DrawBitmapToScreen(
-						this.parent.Var_aa_Screen0_Rectangle, ((xOffset & 1) * 16) + 2, yOffset - 4, this.parent.Array_d4ce[96 + i]);
+						this.parent.Var_aa_Screen0_Rectangle, ((xOffset & 1) * 16) + 2, yOffset - 4, this.parent.Array_d4ce[64 + Limits.UnitBitmaps + i]);
 
 					xOffset++;
 
@@ -470,11 +470,11 @@ namespace OpenCiv1
 				this.parent.DrawTools.DrawStringToScreen0($"{this.parent.GameData.Players[i].Ranking}", (i * 30) + 84, 1, 15);
 
 				this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
-					(30 * i) + 90, 2, this.parent.Array_d4ce[64 + (i * 32)]);
+					(30 * i) + 90, 2, this.parent.Array_d4ce[64 + (i * Limits.UnitBitmaps)]);
 
 				yOffset = 18;
 
-				for (int j = 0; j < 28; j++)
+				for (int j = 0; j < Limits.Units; j++)
 				{
 					bool anyPlayerHasUnits = false;
 
@@ -511,7 +511,7 @@ namespace OpenCiv1
 				this.parent.DrawTools.DrawStringWithShadowToScreen0(
 					this.parent.GameData.Players[i].Nationality, i * 40, 8, this.parent.Array_1946_PlayerColours[i]);
 
-				this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, i * 40, 16, this.parent.Array_d4ce[64 + (i * 32)]);
+				this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, i * 40, 16, this.parent.Array_d4ce[64 + (i * Limits.UnitBitmaps)]);
 
 				this.parent.DrawTools.DrawStringWithShadowToScreen0(
 					this.parent.GameData.Players[i].Nationality, 4, i * 12 + 32, this.parent.Array_1946_PlayerColours[i]);

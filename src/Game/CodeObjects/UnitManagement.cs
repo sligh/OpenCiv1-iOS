@@ -283,7 +283,7 @@ namespace OpenCiv1
 							int local_6 = 1;
 
 							if (activeUnitPlayerID != 0 &&
-								this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].UnitType != UnitTypeEnum.Diplomat &&
+								!this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].UnitType.IsDiplomat() &&
 								((this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].Status & UnitStatusEnum.Fortified) == UnitStatusEnum.None ||
 									this.parent.GameData.Units[(int)this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].UnitType].UnitRoleType != UnitStrategyTypeEnum.Defense))
 							{
@@ -294,7 +294,7 @@ namespace OpenCiv1
 							this.parent.AIEngine.PlayerAddUnitPolicy(playerID, newX, newY, UnitStrategyTypeEnum.LandAttack, (short)local_6);
 						}
 
-						if (this.parent.GameData.Players[playerID].Units[unitID].UnitType != UnitTypeEnum.Diplomat)
+						if (!this.parent.GameData.Players[playerID].Units[unitID].UnitType.IsDiplomat())
 						{
 							if (playerID == 0)
 							{
@@ -366,7 +366,12 @@ namespace OpenCiv1
 						}
 
 						if (activeUnitID != -1 && playerID != activeUnitPlayerID &&
+#if EXPANDED
+							(this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].UnitType != UnitTypeEnum.Submarine ||
+								this.parent.GameData.Players[playerID].Units[unitID].UnitType == UnitTypeEnum.Destroyer))
+#else
 							this.parent.GameData.Players[activeUnitPlayerID].Units[activeUnitID].UnitType != UnitTypeEnum.Submarine)
+#endif
 						{
 							if (!newVisibleTerrainImprovements.HasFlag(TerrainImprovementFlagsEnum.City))
 							{
@@ -739,7 +744,7 @@ namespace OpenCiv1
 		/// </summary>
 		public bool CanPillage(Unit unit)
 		{
-			if (unit.UnitType is UnitTypeEnum.None or UnitTypeEnum.Diplomat or UnitTypeEnum.Caravan or UnitTypeEnum.Fighter)
+			if (unit.UnitType == UnitTypeEnum.None || !unit.UnitType.CanPillage())
 				return false;
 
 			TerrainImprovementFlagsEnum improvements = this.parent.MapManagement.GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y);
@@ -1836,7 +1841,7 @@ namespace OpenCiv1
 						// Instruction address 0x1866:0x1f0a, size: 5
 						this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
 							mapX + (direction.X * i) + 1, mapY + (direction.Y * i) + 1,
-							this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID].Units[unitID].UnitType + (playerID * 32)]);
+							this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID].Units[unitID].UnitType + (playerID * Limits.UnitBitmaps)]);
 
 						// Instruction address 0x1866:0x1f16, size: 5
 						this.parent.CommonTools.WaitTimer(1);
@@ -1855,7 +1860,7 @@ namespace OpenCiv1
 						// Instruction address 0x1866:0x1f0a, size: 5
 						this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle,
 							mapX + (direction.X * i) + 1, mapY + (direction.Y * i) + 1,
-							this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID].Units[unitID].UnitType + (playerID * 32)]);
+							this.parent.Array_d4ce[64 + (int)this.parent.GameData.Players[playerID].Units[unitID].UnitType + (playerID * Limits.UnitBitmaps)]);
 
 						// Instruction address 0x1866:0x1f16, size: 5
 						this.parent.CommonTools.WaitTimer(1);

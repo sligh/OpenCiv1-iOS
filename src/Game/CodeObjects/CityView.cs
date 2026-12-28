@@ -156,7 +156,7 @@ namespace OpenCiv1
 				cityLayout[2, 0] = 15;
 			}
 
-			for (int i = 1; i <= 21; i++)
+			for (int i = 1; i <= Limits.Wonders; i++)
 			{
 				if (this.parent.GameData.WonderCityID[i] == cityID && ((1 << i) & 0x808a) == 0)
 				{
@@ -312,7 +312,7 @@ namespace OpenCiv1
 
 					if (this.parent.GameData.WonderCityID[wonderID1] == cityID)
 					{
-						if ((wonderID1 + 24) != wonderID)
+						if ((wonderID1 + Limits.Improvements) != wonderID)
 						{
 							if (((1 << wonderID1) & 0x808a) != 0)
 							{
@@ -394,7 +394,7 @@ namespace OpenCiv1
 							{
 								if (layoutElement >= 16)
 								{
-									if (wonderID + 14 != layoutElement && wonderID + 40 != layoutElement)
+									if (wonderID + 14 != layoutElement && wonderID + 64 - Limits.Improvements != layoutElement)
 									{
 										F19_0000_106c_DrawWonder(x1, y1, (ushort)(layoutElement - 16));
 									}
@@ -635,6 +635,19 @@ namespace OpenCiv1
 		{
 			//this.oCPU.Log.EnterBlock($"F19_0000_106c({xPos}, {yPos}, {bitmapID})");
 
+#if EXPANDED
+			// The places of the walls and of the spaceship are free here, the new buildings follow the 20 of the original
+			if ((bitmapID >= Limits.OriginalBuildings - 1 && bitmapID < 48) || bitmapID > 48 + Limits.OriginalWonders)
+			{
+				bool isBuilding = bitmapID < 48;
+				GBitmap bitmap = isBuilding ? this.parent.ExpandedArt.GetBuilding(bitmapID + 2) : this.parent.ExpandedArt.GetWonder(bitmapID - 48);
+
+				this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_19d4_Screen1_Rectangle,
+					this.parent.CommonTools.CheckValueRange(((y & 1) * 8) + (x * 16) - 9, 0, 999), isBuilding ? 16 + (y << 3) : Math.Max(0, 66 + (y * 8) - bitmap.Height), bitmap);
+				return;
+			}
+
+#endif
 			// function body
 			if (bitmapID < 48)
 			{

@@ -312,7 +312,7 @@ namespace OpenCiv1.Multiplayer
 				return;
 
 			List<ProposalType> types = new() { ProposalType.Peace, ProposalType.Embassies, ProposalType.Technology };
-			int[] offers = Enumerable.Range(0, 71).Where(i => HasTechnology(playerID, i) && !HasTechnology(toPlayerID, i)).ToArray();
+			int[] offers = Enumerable.Range(0, Limits.AllTechnologies - 1).Where(i => HasTechnology(playerID, i) && !HasTechnology(toPlayerID, i)).ToArray();
 
 			types.RemoveAll(type => (type == ProposalType.Technology) ? offers.Length == 0 :
 				!IsPossible(new() { Type = type, FromPlayerID = playerID, ToPlayerID = toPlayerID }));
@@ -344,7 +344,7 @@ namespace OpenCiv1.Multiplayer
 
 				proposal.OfferedTechnology = offers[index];
 
-				int[] wishes = Enumerable.Range(0, 71).Where(i => HasTechnology(toPlayerID, i) && !HasTechnology(playerID, i)).ToArray();
+				int[] wishes = Enumerable.Range(0, Limits.AllTechnologies - 1).Where(i => HasTechnology(toPlayerID, i) && !HasTechnology(playerID, i)).ToArray();
 				int[] prices = [50, 100, 200, 300, 500, 1000];
 				List<string> options = new() { "Nothing" };
 

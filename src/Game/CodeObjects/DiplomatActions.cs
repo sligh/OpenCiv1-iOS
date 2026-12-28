@@ -29,6 +29,16 @@ namespace OpenCiv1
 			}
 		}
 
+		/// <summary>A diplomat is used up by a mission</summary>
+		private void EndMission(int playerID, int unitID)
+		{
+#if EXPANDED
+			this.parent.Expanded.EndMission(playerID, unitID);
+#else
+			this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
+#endif
+		}
+
 		public void ResolveDiplomatActionOnCity(int diplomatPlayerID, int diplomatUnitID, int destinationCityID)
 		{
 			//this.oCPU.Log.EnterBlock($"F22_0000_0000({cityID}, {playerID}, {unitID})");
@@ -98,7 +108,7 @@ namespace OpenCiv1
 						this.parent.GameData.Players[diplomatPlayerID].Diplomacy[cityPlayerID] |= DiplomacyFlagsEnum.EmbassyEstablished;
 
 						// Instruction address 0x0000:0x0164, size: 5
-						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);
+						EndMission(diplomatPlayerID, diplomatUnitID);
 
 						this.parent.Reports.F14_0000_1164_IntelligenceReport(cityPlayerID);
 
@@ -109,7 +119,7 @@ namespace OpenCiv1
 						this.parent.GameEngine.F0_1ade_03ea_ProcessCityState1AndRefreshMap(destinationCityID);
 
 						// Instruction address 0x0000:0x0141, size: 5
-						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);
+						EndMission(diplomatPlayerID, diplomatUnitID);
 
 						return;
 
@@ -123,11 +133,11 @@ namespace OpenCiv1
 
 								if (diplomatPlayerID != 0)
 								{
-									int technologyIndex = this.parent.GameRNG.Next(72);
+									int technologyIndex = this.parent.GameRNG.Next(Limits.AllTechnologies);
 
-									for (int i = 0; i < 72; i++)
+									for (int i = 0; i < Limits.AllTechnologies; i++)
 									{
-										TechnologyAdvanceEnum selectedTechnology = (TechnologyAdvanceEnum)((technologyIndex + i) % 72);
+										TechnologyAdvanceEnum selectedTechnology = (TechnologyAdvanceEnum)((technologyIndex + i) % Limits.AllTechnologies);
 
 										if (this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(cityPlayerID, selectedTechnology) &&
 											!this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(diplomatPlayerID, selectedTechnology))
@@ -146,7 +156,7 @@ namespace OpenCiv1
 											this.parent.GameData.Cities[destinationCityID].Status |= CityStatusEnum.TechnologyStolen;
 
 											// Instruction address 0x0000:0x0141, size: 5
-											this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);
+											EndMission(diplomatPlayerID, diplomatUnitID);
 
 											return;
 										}
@@ -169,7 +179,7 @@ namespace OpenCiv1
 						{
 							for (int i = 0; i < 99; i++)
 							{
-								int improvementBit = 1 + this.parent.GameRNG.Next(23);
+								int improvementBit = 1 + this.parent.GameRNG.Next(Limits.Improvements - 1);
 
 								if (this.parent.GameData.Cities[destinationCityID].HasImprovement(City.BitToImprovementEnum(improvementBit)))
 								{
@@ -183,7 +193,7 @@ namespace OpenCiv1
 										$"in {this.parent.Actions.F0_2459_08c6_GetCityName(destinationCityID)}.\n", 80, 80);
 
 									// Instruction address 0x0000:0x0141, size: 5
-									this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);
+									EndMission(diplomatPlayerID, diplomatUnitID);
 
 									return;
 								}
@@ -212,7 +222,7 @@ namespace OpenCiv1
 						}
 
 						// Instruction address 0x0000:0x0141, size: 5
-						this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);
+						EndMission(diplomatPlayerID, diplomatUnitID);
 
 						return;
 
@@ -273,7 +283,7 @@ namespace OpenCiv1
 								this.parent.MapManagement.DrawCellWithUnit(this.parent.GameData.Cities[destinationCityID].Position.X, this.parent.GameData.Cities[destinationCityID].Position.Y);
 
 								// Instruction address 0x0000:0x05dc, size: 5
-								this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(diplomatPlayerID, diplomatUnitID);
+								EndMission(diplomatPlayerID, diplomatUnitID);
 
 								// Instruction address 0x0000:0x05e4, size: 5
 								this.parent.GameEngine.F0_1238_107e_ReportHumanTaxAndPopulation();
@@ -332,7 +342,7 @@ namespace OpenCiv1
 				int actionCost = ((this.parent.GameData.Players[destinationPlayerID].Coins + 750) / (local_8 + 2)) *
 					this.parent.GameData.Units[(int)this.parent.GameData.Players[destinationPlayerID].Units[destinationUnitID].UnitType].Cost;
 
-				if (this.parent.GameData.Players[destinationPlayerID].Units[destinationUnitID].UnitType != UnitTypeEnum.Settler)
+				if (!this.parent.GameData.Players[destinationPlayerID].Units[destinationUnitID].UnitType.IsSettler())
 				{
 					actionCost /= 2;
 				}

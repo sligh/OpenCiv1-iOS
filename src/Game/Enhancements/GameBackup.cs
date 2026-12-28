@@ -29,6 +29,8 @@ namespace OpenCiv1.Enhancements
 		{
 			public int Version { get; set; } = GameBackup.Version;
 			public DateTime Time { get; set; }
+			/// <summary>Of Civilization Expanded, whose files are different</summary>
+			public bool Expanded { get; set; }
 		}
 
 		public DateTime Time { get; private init; }
@@ -98,9 +100,9 @@ namespace OpenCiv1.Enhancements
 		{
 			List<(string, string)> list = new();
 
-			if (Directory.Exists(OpenCiv1Game.ResourcePath))
+			if (Directory.Exists(OpenCiv1Game.GamePath))
 			{
-				list.AddRange(Directory.GetFiles(OpenCiv1Game.ResourcePath).Where(path => gameFile.IsMatch(Path.GetFileName(path))).Select(path => (GameFolder + Path.GetFileName(path), path)));
+				list.AddRange(Directory.GetFiles(OpenCiv1Game.GamePath).Where(path => gameFile.IsMatch(Path.GetFileName(path))).Select(path => (GameFolder + Path.GetFileName(path), path)));
 			}
 
 			foreach (string folder in folders)
@@ -133,7 +135,7 @@ namespace OpenCiv1.Enhancements
 					entry.Write(data);
 				}
 
-				Add(InfoName, JsonSerializer.SerializeToUtf8Bytes(new Info { Time = this.Time }));
+				Add(InfoName, JsonSerializer.SerializeToUtf8Bytes(new Info { Time = this.Time, Expanded = Limits.Expanded }));
 
 				foreach ((string name, byte[] data) in this.files)
 				{
@@ -164,6 +166,9 @@ namespace OpenCiv1.Enhancements
 
 				if (info.Version > Version)
 					throw new EditorException("This backup was made with a newer version of the app.");
+
+				if (info.Expanded != Limits.Expanded)
+					throw new EditorException(Limits.Expanded ? "This is a backup of the original game. Restore it there." : "This is a backup of Civilization Expanded. Restore it there.");
 
 				GameBackup backup = new() { Time = info.Time };
 				long total = 0;
@@ -252,7 +257,7 @@ namespace OpenCiv1.Enhancements
 				if (parts[0] == "Multiplayer" && parts.Length == 3 && onlineGames.Contains(parts[1]))
 					continue;
 
-				string path = name.StartsWith(GameFolder) ? Path.Combine(OpenCiv1Game.ResourcePath, name.Substring(GameFolder.Length)) : Path.Combine(OpenCiv1Game.MainPath, Path.Combine(parts));
+				string path = name.StartsWith(GameFolder) ? Path.Combine(OpenCiv1Game.GamePath, name.Substring(GameFolder.Length)) : Path.Combine(OpenCiv1Game.MainPath, Path.Combine(parts));
 
 				EditorFiles.Replace(path, temporaryPath => File.WriteAllBytes(temporaryPath, data));
 			}

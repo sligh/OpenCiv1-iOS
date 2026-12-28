@@ -695,7 +695,7 @@ namespace OpenCiv1
 						// There are multiple units stacked
 
 						this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x + 1, y + 1,
-							this.parent.Array_d4ce[64 + (playerID * 32) + (int)unit.UnitType]);
+							this.parent.Array_d4ce[64 + (playerID * Limits.UnitBitmaps) + (int)unit.UnitType]);
 					}
 
 					DrawUnitWithStatus(playerID, unitID, x, y);
@@ -721,7 +721,7 @@ namespace OpenCiv1
 			Unit unit = this.parent.GameData.Players[playerID].Units[unitID];
 
 			this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y,
-				this.parent.Array_d4ce[64 + (playerID * 32) + (int)unit.UnitType]);
+				this.parent.Array_d4ce[64 + (playerID * Limits.UnitBitmaps) + (int)unit.UnitType]);
 
 			if ((unit.Status & UnitStatusEnum.Fortified) != UnitStatusEnum.None)
 			{
@@ -747,7 +747,7 @@ namespace OpenCiv1
 
 				if ((unit.Status & UnitStatusEnum.SettlerBuildIrrigation) != UnitStatusEnum.None)
 				{
-					status = (unit.UnitType != UnitTypeEnum.Settler) ? "?" : "I";
+					status = (!unit.UnitType.IsSettler()) ? "?" : "I";
 				}
 
 				if ((unit.Status & UnitStatusEnum.SettlerBuildMineOrForest) != UnitStatusEnum.None)
