@@ -7,7 +7,7 @@ A second game in the same app, with its own card on the start screen: Civilizati
 The source is compiled twice. Without the symbol `EXPANDED` it's the original game, with it, it's Expanded. The app contains both as two assemblies (`ios/OpenCiv1.iOS.csproj` and `ios/Expanded/OpenCiv1.Expanded.csproj`), so they share no numbers, no state and no files:
 
 - Everything new is inside `#if EXPANDED`, or behind a number in `Limits` that is a constant with the old value in the original.
-- Two complete games played by the computer are compared to the last byte in the tests (`fingerprint`). The ones of the original are the same as before Expanded existed.
+- Two complete games played by the computer are compared to the last byte in the tests (`fingerprint`). Expanded didn't change the ones of the original.
 - Expanded keeps its saved games, maps, scenarios, plans, settings, statistics and online games in `Documents/Expanded`. Only the pictures and sounds of the original game files are shared.
 - A saved game of the original can be continued in Expanded, under *Scenarios & Saves*. It's copied. The other direction isn't possible, and the original refuses the files of Expanded with a message, also in online games and backups.
 
@@ -18,7 +18,6 @@ The source is compiled twice. Without the symbol `EXPANDED` it's the original ga
 - A new game has 325, 650 or 975 turns, chosen on the start screen. Standard is as long as the original. In short games research is cheaper and in long ones more expensive, each turn covers more or fewer years.
 - Computer players research, build and use everything here. In 16 test games, half of the players with the additions and half without, both sides had 8 wins and almost the same points. The additions give more ways to play and no way that always wins.
 - The scenarios give each nation the new advances that fit its knowledge and the year.
-- Two details that look like mistakes in the code this project is based on are different: Women's Suffrage makes people less unhappy about units abroad, and the Great Library gives advances its owner doesn't have.
 
 ## Advances
 

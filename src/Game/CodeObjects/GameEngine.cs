@@ -2215,11 +2215,7 @@ namespace OpenCiv1
 						if (!F0_1ade_22b5_PlayerHasTechnology(greatLibraryPlayerID, technology))
 						{
 							// Instruction address 0x1ade:0x2265, size: 5
-							#if EXPANDED
 							if (this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(greatLibraryPlayerID, WonderEnum.GreatLibrary))
-#else
-							if (!this.parent.CityWorker.F0_1d12_6c97_PlayerHasWonder(greatLibraryPlayerID, WonderEnum.GreatLibrary))
-#endif
 							{
 								int playerCount = 0;
 

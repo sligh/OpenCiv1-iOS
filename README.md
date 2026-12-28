@@ -27,7 +27,7 @@ A touch version of [OpenCivOne](https://codeberg.org/rhorvat/OpenCivOne), the op
 
 The rules come from OpenCivOne, whose author studied the disassembled DOS program, version 475.05, and rewrote it in C#. Pictures, lettering, texts, music and sounds are read from your own game files when the app runs. The sound driver of the original game runs in a small 8086 interpreter with an emulated AdLib chip. Saved games have the original format.
 
-It isn't a perfect replica. OpenCivOne deliberately changed the random number generator, the *go to* command, a detail of the map generator, and the distance used for trade income, see [the list](CONTRIBUTING/changes.md). This version also fixes some crashes and freezes. The scenarios and the multiplayer mode are new.
+It isn't a perfect replica. OpenCivOne deliberately changed the random number generator, the *go to* command, a detail of the map generator, and the distance used for trade income, see [the list](CONTRIBUTING/changes.md). This version also fixes some crashes and freezes, and two wonders that worked the wrong way round in OpenCivOne: Women's Suffrage and the Great Library now do the same as in the DOS program. The scenarios and the multiplayer mode are new.
 
 ## What you need
 

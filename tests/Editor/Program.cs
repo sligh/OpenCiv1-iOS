@@ -136,6 +136,8 @@ namespace OpenCiv1.Tests
 					Run($"city list {file.Title}", () => TestCityOverview(file));
 				}
 
+				Run("Women's Suffrage", TestWomensSuffrage);
+				Run("Great Library", TestGreatLibrary);
 				Run("fingerprint", TestFingerprint);
 				Run("same game with enhancements", TestSameGame);
 				Run("enhancements: disorder", TestDisorder);

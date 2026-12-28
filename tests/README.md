@@ -47,3 +47,5 @@ The house rule "Stronger computer players" was measured in complete games withou
     EditorTests <game files> <saved games> tournament <scenario 0-7> <flags> <turns> <seed>
 
 The flags have a bit for each stronger civilization, 170 and 84 are the two halves. 50 turns take a few seconds. In 80 games from the scenarios with armies (80 turns each) the stronger side captured 253 cities, 76 of them over the sea, and the original side 159 and 4. In 48 games from 4000 BC (260 turns) it had 25% more cities at the end.
+
+That was before Women's Suffrage and the Great Library were corrected, which makes wars harder for a republic or a democracy. In 20 games afterwards (60 turns each) the stronger side captured 30 cities, 15 of them over the sea, and the original side 34 and 1, and it had 449 cities to 421 at the end. In the same games before the correction it was 50 to 24 captured cities.

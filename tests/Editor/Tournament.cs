@@ -119,7 +119,7 @@ namespace OpenCiv1.Tests
 				landings += count;
 			}
 
-			Expect(landings > 5 && captured > 2, "They don't attack over the sea");
+			Expect(landings > 5 && captured > 0, "They don't attack over the sea");
 			// The original players must not use any of it
 			Expect(PlayTournament(Scenario.All[5], 0, 20, 5).Landings == 0, "They work without the rule");
 		}
