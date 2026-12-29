@@ -682,6 +682,11 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2aea_0e29({playerID}, {unitID})");
 
 			Unit unit = this.parent.GameData.Players[playerID].Units[unitID];
+
+			// There is no picture for a unit that doesn't exist any more
+			if (unit.UnitType == UnitTypeEnum.None)
+				return false;
+
 			int x = AdjustXPosition(unit.Position.X - this.parent.Var_d4cc_MapViewX) * 16 + 80;
 			int y = (unit.Position.Y - this.parent.Var_d75e_MapViewY) * 16 + 8;
 
@@ -719,6 +724,9 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2aea_0fb3({playerID}, {unitID}, {xPos}, {yPos})");
 
 			Unit unit = this.parent.GameData.Players[playerID].Units[unitID];
+
+			if (unit.UnitType == UnitTypeEnum.None)
+				return;
 
 			this.parent.Graphics.DrawBitmapToScreen(this.parent.Var_aa_Screen0_Rectangle, x, y,
 				this.parent.Array_d4ce[64 + (playerID * Limits.UnitBitmaps) + (int)unit.UnitType]);

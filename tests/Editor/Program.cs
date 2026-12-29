@@ -138,6 +138,11 @@ namespace OpenCiv1.Tests
 
 				Run("Women's Suffrage", TestWomensSuffrage);
 				Run("Great Library", TestGreatLibrary);
+				Run("device: own city", TestOwnCity);
+				Run("device: lost unit", TestDrawLostUnit);
+#if EXPANDED
+				Run("device: long list", TestLongProductionList);
+#endif
 				Run("fingerprint", TestFingerprint);
 				Run("same game with enhancements", TestSameGame);
 				Run("enhancements: disorder", TestDisorder);

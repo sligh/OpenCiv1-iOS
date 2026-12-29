@@ -2352,6 +2352,17 @@ namespace OpenCiv1
 
 					int cityPlayerID1 = this.parent.MapManagement.GetCityOwner(newX, newY);
 
+					// The map keeps the owner of a city in the same place as the owner of a unit, so it can be wrong. Nobody conquers an own city
+					if (newImprovements.HasFlag(TerrainImprovementFlagsEnum.City) && cityPlayerID1 != playerID)
+					{
+						int enteredCityID = this.parent.MapManagement.GetCityByLocation(newX, newY);
+
+						if (enteredCityID != -1 && this.parent.GameData.Cities[enteredCityID].PlayerID == playerID)
+						{
+							cityPlayerID1 = playerID;
+						}
+					}
+
 					if (playerID == 0 && newTerrainType != TerrainTypeEnum.Water &&
 						(this.parent.GameData.MapVisibility[unit.Position.X, unit.Position.Y] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0 &&
 						(unit.VisibleByPlayer & (0x1 << this.parent.GameData.HumanPlayerID)) == 0 &&
@@ -2506,6 +2517,13 @@ namespace OpenCiv1
 					this.parent.UnitManagement.F0_1866_01dc_UpdateUnitVisibility(newX, newY, playerID, unitID, true);
 
 					this.parent.Multiplayer?.RecordMove(playerID, unitID, movedUnitType, new GPoint(oldX, oldY), new GPoint(newX, newY), oldVisibility | unit.VisibleByPlayer);
+
+					// Whatever happened there, the unit can be gone now
+					if (unit.UnitType == UnitTypeEnum.None)
+					{
+						unitMoveCount = 0;
+						return;
+					}
 
 					if (this.parent.MapManagement.CellHasMinorTribeHut(newX, newY, newTerrainType))
 					{

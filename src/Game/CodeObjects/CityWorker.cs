@@ -3719,7 +3719,7 @@ namespace OpenCiv1
 		public int GetMaintenance(int playerID, int improvementID) => this.parent.Expanded.GetMaintenance(playerID, improvementID);
 
 		/// <summary>The units with a score like those of the original. Diplomats, caravans, spies and explorers have an own one</summary>
-		private static bool IsMilitary(int productID) => productID is >= 0 and not ((int)UnitTypeEnum.Diplomat or (int)UnitTypeEnum.Caravan or (int)UnitTypeEnum.Spy or (int)UnitTypeEnum.Explorer);
+		private static bool IsMilitary(int productID) => productID is >= 0 and < Limits.Units and not ((int)UnitTypeEnum.Diplomat or (int)UnitTypeEnum.Caravan or (int)UnitTypeEnum.Spy or (int)UnitTypeEnum.Explorer);
 #else
 		private const ImprovementBits PowerPlants = 0x1c0000;
 
