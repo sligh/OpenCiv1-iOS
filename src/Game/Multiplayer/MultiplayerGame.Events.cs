@@ -59,6 +59,7 @@ namespace OpenCiv1.Multiplayer
 			{
 				int newX = this.parent.MapManagement.AdjustXPosition(x + this.parent.MoveDirections[i].X);
 				int newY = y + this.parent.MoveDirections[i].Y;
+				this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 				if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 				{
@@ -80,7 +81,7 @@ namespace OpenCiv1.Multiplayer
 				if (humanID != viewer)
 				{
 					this.state.AddReport(humanID, MenuBoxReportTypeEnum.DefenseMinisterReport, $"{this.Players[playerID].Nation} use\nnuclear weapons" +
-						((nearestCityID >= 0 && nearestCityID < 128) ? $"\nnear {GetCityName(nearestCityID)}!" : "!"));
+						((nearestCityID >= 0 && nearestCityID < this.Data.Cities.Length) ? $"\nnear {GetCityName(nearestCityID)}!" : "!"));
 				}
 			}
 		}
@@ -320,7 +321,7 @@ namespace OpenCiv1.Multiplayer
 
 				if (this.Background || humanID != this.Data.HumanPlayerID)
 				{
-					for (int i = 0; i < 128; i++)
+					for (int i = 0; i < this.Data.Cities.Length; i++)
 					{
 						if (this.Data.Cities[i].Status != CityStatusEnum.Invalid && this.Data.Cities[i].PlayerID == humanID &&
 							this.Data.Cities[i].CurrentProductionID == -(wonderID + Limits.Improvements))

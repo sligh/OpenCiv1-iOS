@@ -36,9 +36,9 @@ namespace OpenCiv1
 
 			int playerBitMask = 0x1 << selectedPlayerID;
 
-			for (int i = 0; i < 50; i++)
+			for (int i = 0; i < this.parent.GameData.MapHeight; i++)
 			{
-				for (int j = 0; j < 80; j++)
+				for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 				{
 					if ((this.parent.GameData.MapVisibility[j, i] & playerBitMask) != 0 || this.parent.GlobalPreferences.Debug.DebugMode)
 					{

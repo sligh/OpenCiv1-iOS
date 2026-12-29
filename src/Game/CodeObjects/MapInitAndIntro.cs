@@ -64,6 +64,13 @@ namespace OpenCiv1
 
 			CustomMap? customMap = this.parent.StartupMap;
 
+			int width = this.parent.GameData.MapWidth, height = this.parent.GameData.MapHeight;
+			int capScale = height / GameData.NormalHeight, areaScale = capScale * capScale;
+			// Fewer, but larger continents
+			int cloudScale = (areaScale > 1) ? 3 : 1;
+			// The numbers for the continents of the original only work for its size
+			bool simpleGroups = customMap != null || this.parent.GameData.IsLargeWorld || this.parent.GameData.OpenPoles;
+
 			if (customMap != null)
 			{
 				this.map.CreateNewEmptyMap();
@@ -83,24 +90,24 @@ namespace OpenCiv1
 				#region Stage 1 - Generate continents
 				AdvanceAnimation();
 
-				int totalCellCount = this.parent.Var_7ef6_PlanetLandMass * 320 + 640;
+				int totalCellCount = (this.parent.Var_7ef6_PlanetLandMass * 320 + 640) * areaScale;
 
 				for (int i = 0; i < totalCellCount;)
 				{
 					int cloudCellCount = 0;
-					bool[,] cloud = new bool[80, 50];
+					bool[,] cloud = new bool[width, height];
 
-					for (int j = 0; j < 80; j++)
+					for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 					{
-						for (int k = 0; k < 50; k++)
+						for (int k = 0; k < this.parent.GameData.MapHeight; k++)
 						{
 							cloud[j, k] = false;
 						}
 					}
 
-					int x = rng.Next(72) + 4;
-					int y = rng.Next(34) + 8;
-					int cloudSize = rng.Next(64) + 1;
+					int x = rng.Next(width - 8) + 4;
+					int y = rng.Next(height - 16) + 8;
+					int cloudSize = rng.Next(64 * cloudScale) + 1;
 
 					do
 					{
@@ -140,12 +147,12 @@ namespace OpenCiv1
 
 						cloudSize--;
 
-					} while (cloudSize > 0 && y > 4 && y < 45);
+					} while (cloudSize > 0 && y > 4 && y < height - 5);
 
 					// Copy the map cloud to actual map
-					for (int j = 0; j < 80; j++)
+					for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 					{
-						for (int k = 0; k < 50; k++)
+						for (int k = 0; k < this.parent.GameData.MapHeight; k++)
 						{
 							if (cloud[j, k])
 							{
@@ -175,7 +182,7 @@ namespace OpenCiv1
 					AdvanceAnimation();
 				}
 
-				/*for (int i = 0; i < 80; i++)
+				/*for (int i = 0; i < this.parent.GameData.MapWidth; i++)
 				{
 					for (int j = 1; j < 49; j++)
 					{
@@ -214,14 +221,14 @@ namespace OpenCiv1
 				#endregion
 
 				#region Stage 2 - Add map details according to temperature
-				for (int i = 0; i < 80; i++)
+				for (int i = 0; i < this.parent.GameData.MapWidth; i++)
 				{
-					for (int j = 0; j < 50; j++)
+					for (int j = 0; j < this.parent.GameData.MapHeight; j++)
 					{
 						// Instruction address 0x0000:0x01e2, size: 5
 						if (this.map.GetTerrainType(i, j) == TerrainTypeEnum.Plains)
 						{
-							switch ((Math.Abs(rng.Next(8) + j - 29) + (1 - this.parent.Var_7ef8_PlanetTemperature)) / 6 + 1)
+							switch ((Math.Abs(rng.Next(8) + (j * GameData.NormalHeight / height) - 29) + (1 - this.parent.Var_7ef8_PlanetTemperature)) / 6 + 1)
 							{
 								case 0:
 								case 1:
@@ -255,12 +262,12 @@ namespace OpenCiv1
 				#endregion
 
 				#region Stage 3 - Adjust climate regions
-				for (int i = 0; i < 50; i++)
+				for (int i = 0; i < this.parent.GameData.MapHeight; i++)
 				{
-					int medianY = Math.Abs(25 - i);
+					int medianY = Math.Abs(25 - (i * GameData.NormalHeight / height));
 					int climateValue = 0;
 
-					for (int j = 0; j < 80; j++)
+					for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 					{
 						// Instruction address 0x0000:0x030d, size: 5
 						TerrainTypeEnum cellValue = this.map.GetTerrainType(j, i);
@@ -312,7 +319,7 @@ namespace OpenCiv1
 
 					climateValue = 0;
 
-					for (int j = 79; j >= 0; j--)
+					for (int j = width - 1; j >= 0; j--)
 					{
 						// Instruction address 0x0000:0x03dc, size: 5
 						TerrainTypeEnum cellValue = this.map.GetTerrainType(j, i);
@@ -383,7 +390,7 @@ namespace OpenCiv1
 				#region Stage 4 - Adjust planet age
 				int cellX = 0;
 				int cellY = 0;
-				int ageValue = 800 + 800 * this.parent.Var_7efc_PlanetAge;
+				int ageValue = (800 + 800 * this.parent.Var_7efc_PlanetAge) * areaScale;
 
 				for (int i = 0; i < ageValue; i++)
 				{
@@ -399,14 +406,14 @@ namespace OpenCiv1
 
 						if (!this.parent.MapManagement.ValidateMapCoordinates(cellX, cellY))
 						{
-							cellX = rng.Next(80);
-							cellY = rng.Next(50);
+							cellX = rng.Next(width);
+							cellY = rng.Next(height);
 						}
 					}
 					else
 					{
-						cellX = rng.Next(80);
-						cellY = rng.Next(50);
+						cellX = rng.Next(width);
+						cellY = rng.Next(height);
 					}
 
 					// Instruction address 0x0000:0x049d, size: 5				
@@ -467,20 +474,20 @@ namespace OpenCiv1
 
 				// !!! This needs to be reworked, not generating rivers properly (logically)
 				#region Stage 5 - Generate rivers
-				int riverValue = (this.parent.Var_7ef6_PlanetLandMass + this.parent.Var_7efa_PlanetClimate) * 2 + 6;
+				int riverValue = (this.parent.Var_7ef6_PlanetLandMass + this.parent.Var_7efa_PlanetClimate) * 2 * areaScale + (6 * areaScale);
 				int riverCellCount = 0;
-				TerrainTypeEnum[,] mapCopy = new TerrainTypeEnum[80, 50];
+				TerrainTypeEnum[,] mapCopy = new TerrainTypeEnum[width, height];
 
-				for (int i = 0; i < 256 && riverCellCount <= riverValue; i++)
+				for (int i = 0; i < 256 * areaScale && riverCellCount <= riverValue; i++)
 				{
 					int riverStepCount = 0;
 					int riverX;
 					int riverY;
 
 					// make a copy of the map
-					for (int j = 0; j < 80; j++)
+					for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 					{
-						for (int k = 0; k < 50; k++)
+						for (int k = 0; k < this.parent.GameData.MapHeight; k++)
 						{
 							mapCopy[j, k] = this.map.GetTerrainType(j, k);
 						}
@@ -488,9 +495,9 @@ namespace OpenCiv1
 
 					bool hasHills = false;
 
-					for (int j = 0; j < 80 && !hasHills; j++)
+					for (int j = 0; j < this.parent.GameData.MapWidth && !hasHills; j++)
 					{
-						for (int k = 0; k < 50; k++)
+						for (int k = 0; k < this.parent.GameData.MapHeight; k++)
 						{
 							if (this.map.GetTerrainType(j, k) == TerrainTypeEnum.Hills)
 							{
@@ -506,8 +513,8 @@ namespace OpenCiv1
 					// Rivers start at hills
 					do
 					{
-						riverX = rng.Next(80);
-						riverY = rng.Next(50);
+						riverX = rng.Next(width);
+						riverY = rng.Next(height);
 					}
 					while (this.map.GetTerrainType(riverX, riverY) != TerrainTypeEnum.Hills);
 
@@ -553,7 +560,8 @@ namespace OpenCiv1
 							newRiverX = this.parent.MapManagement.AdjustXPosition(newRiverX);
 							newRiverY += direction1.Y;
 
-							if (this.parent.MapManagement.ValidateMapCoordinates(newRiverX, newRiverY))
+							// In the original the rivers end inside of the map. That would leave a large world almost without them
+							if (this.parent.MapManagement.ValidateMapCoordinates(newRiverX, newRiverY) != this.parent.GameData.IsLargeWorld)
 							{
 								cellTerrainType = TerrainTypeEnum.Invalid;
 								break;
@@ -569,9 +577,9 @@ namespace OpenCiv1
 					if ((!riverEnds && cellTerrainType != TerrainTypeEnum.River) || riverStepCount < 5)
 					{
 						// restore map copy, the new river path has failed
-						for (int j = 0; j < 80; j++)
+						for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 						{
-							for (int k = 0; k < 50; k++)
+							for (int k = 0; k < this.parent.GameData.MapHeight; k++)
 							{
 								this.map.SetTerrainType(j, k, mapCopy[j, k]);
 							}
@@ -603,13 +611,13 @@ namespace OpenCiv1
 
 			// !!! This needs to be reworked, map could have more than 14 groups
 			#region Stage 6 - Generage map groups
-			int[,] groupIDs = new int[80, 50];
+			int[,] groupIDs = new int[width, height];
 
-			for (int i = 0; i < 2 && customMap == null; i++)
+			for (int i = 0; i < 2 && !simpleGroups; i++)
 			{
-				for (int j = 0; j < 80; j++)
+				for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 				{
-					for (int k = 0; k < 50; k++)
+					for (int k = 0; k < this.parent.GameData.MapHeight; k++)
 					{
 						groupIDs[j, k] = 0;
 					}
@@ -617,12 +625,12 @@ namespace OpenCiv1
 
 				int newGroupID = 0;
 
-				for (int j = 0; j < 50; j++)
+				for (int j = 0; j < this.parent.GameData.MapHeight; j++)
 				{
 					int currentGroupID = -1;
 					bool keepGroupID = false;
 
-					for (int k = 0; k < 80; k++)
+					for (int k = 0; k < this.parent.GameData.MapWidth; k++)
 					{
 						if (((this.map.GetTerrainType(k, j) == TerrainTypeEnum.Water) ? 0 : 1) == ((i < 1) ? 1 : 0))
 						{
@@ -630,7 +638,7 @@ namespace OpenCiv1
 							{
 								int xOffset = (k != 0) ? -1 : 0;
 
-								if (((k >= 79) ? 0 : 1) >= xOffset)
+								if (((k >= width - 1) ? 0 : 1) >= xOffset)
 								{
 									int tempX = k + xOffset;
 									int tempY = j;
@@ -642,7 +650,7 @@ namespace OpenCiv1
 									else
 									{
 										tempX--;
-										tempY = 49;
+										tempY = height - 1;
 									}
 
 									int groupID = groupIDs[tempX, tempY];
@@ -653,7 +661,7 @@ namespace OpenCiv1
 										{
 											for (int l = 0; l <= j; l++)
 											{
-												for (int m = 0; m < 80; m++)
+												for (int m = 0; m < this.parent.GameData.MapWidth; m++)
 												{
 													if (groupIDs[m, l] == currentGroupID)
 													{
@@ -684,7 +692,7 @@ namespace OpenCiv1
 								L0b87:
 									xOffset++;
 
-									if (((k >= 79) ? 0 : 1) >= xOffset)
+									if (((k >= width - 1) ? 0 : 1) >= xOffset)
 									{
 										tempX = k + xOffset;
 										tempY = j;
@@ -696,7 +704,7 @@ namespace OpenCiv1
 										else
 										{
 											tempX--;
-											tempY = 49;
+											tempY = height - 1;
 										}
 
 										groupID = groupIDs[tempX, tempY];
@@ -707,7 +715,7 @@ namespace OpenCiv1
 											{
 												for (int l = 0; l <= j; l++)
 												{
-													for (int m = 0; m < 80; m++)
+													for (int m = 0; m < this.parent.GameData.MapWidth; m++)
 													{
 														if (groupIDs[m, l] == currentGroupID)
 														{
@@ -847,9 +855,9 @@ namespace OpenCiv1
 
 				newGroupIDs[0] = 0;
 
-				for (int j = 0; j < 80; j++)
+				for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 				{
-					for (int k = 0; k < 50; k++)
+					for (int k = 0; k < this.parent.GameData.MapHeight; k++)
 					{
 						int groupID = newGroupIDs[groupIDs[j, k]];
 
@@ -909,7 +917,7 @@ namespace OpenCiv1
 			#endregion
 
 			// For 'Save game' compatibility reasons
-			if (customMap != null)
+			if (simpleGroups && !this.parent.GameData.OpenPoles)
 			{
 				// The loop above can't handle a map with a large number of small islands
 				MapAnalysis.CalculateGroups(this.parent);
@@ -920,39 +928,55 @@ namespace OpenCiv1
 
 			AdvanceAnimation();
 
-			CalculateBuildSites();
+			if (!this.parent.GameData.OpenPoles)
+			{
+				CalculateBuildSites();
+			}
 
 			#region Stage 8 - Generate polar caps
-			for (int i = 0; i < 80 && customMap == null; i++)
+			bool ownCaps = customMap != null || (this.parent.Var_d76a_EarthMap && this.parent.GameData.IsLargeWorld);
+
+			for (int i = 0; i < this.parent.GameData.MapWidth && !ownCaps; i++)
 			{
-				this.map.SetTerrainType(i, 0, TerrainTypeEnum.Arctic);
-				this.map.SetTerrainType(i, 49, TerrainTypeEnum.Arctic);
+				for (int j = 0; j < capScale; j++)
+				{
+					this.map.SetTerrainType(i, j, TerrainTypeEnum.Arctic);
+					this.map.SetTerrainType(i, height - 1 - j, TerrainTypeEnum.Arctic);
+				}
 			}
 
 			if (customMap != null)
 			{
 				// The custom map already contains its polar caps
 				customMap.SetPolarCaps(this.map, true);
-				customMap.FillStartPositions(this.parent);
 			}
 
-			for (int i = 0; i < 20 && customMap == null; i++)
+			for (int i = 0; i < 20 * areaScale && !ownCaps; i++)
 			{
-				this.map.SetTerrainType(rng.Next(80), 0, TerrainTypeEnum.Tundra);
-				this.map.SetTerrainType(rng.Next(80), 1, TerrainTypeEnum.Tundra);
+				this.map.SetTerrainType(rng.Next(width), 0, TerrainTypeEnum.Tundra);
+				this.map.SetTerrainType(rng.Next(width), capScale, TerrainTypeEnum.Tundra);
 
 				// We want to prevent polar caps to join with the continents (especially in earth map)
-				int xTemp = rng.Next(80);
-				if (this.map.GetTerrainType(xTemp, 47) == TerrainTypeEnum.Water &&
-					this.map.GetTerrainType(xTemp - 1, 47) == TerrainTypeEnum.Water &&
-					this.map.GetTerrainType(xTemp + 1, 47) == TerrainTypeEnum.Water)
+				int xTemp = rng.Next(width);
+				if (this.map.GetTerrainType(xTemp, height - 2 - capScale) == TerrainTypeEnum.Water &&
+					this.map.GetTerrainType(xTemp - 1, height - 2 - capScale) == TerrainTypeEnum.Water &&
+					this.map.GetTerrainType(xTemp + 1, height - 2 - capScale) == TerrainTypeEnum.Water)
 				{
-					this.map.SetTerrainType(xTemp, 48, TerrainTypeEnum.Tundra);
+					this.map.SetTerrainType(xTemp, height - 1 - capScale, TerrainTypeEnum.Tundra);
 				}
 
-				this.map.SetTerrainType(rng.Next(80), 49, TerrainTypeEnum.Tundra);
+				this.map.SetTerrainType(rng.Next(width), height - 1, TerrainTypeEnum.Tundra);
 			}
 			#endregion
+
+			if (this.parent.GameData.OpenPoles)
+			{
+				// The ice connects the land around it
+				MapAnalysis.CalculateGroups(this.parent);
+				CalculateBuildSites();
+			}
+
+			customMap?.FillStartPositions(this.parent);
 
 			while (AdvanceAnimation())
 			{
@@ -1000,9 +1024,9 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 2; i < 78; i++)
+			for (int i = 2; i < this.parent.GameData.MapWidth - 2; i++)
 			{
-				for (int j = 2; j < 48; j++)
+				for (int j = 2; j < this.parent.GameData.MapHeight - 2; j++)
 				{
 					TerrainTypeEnum terrainType = this.map.GetTerrainType(i, j);
 
@@ -1094,6 +1118,10 @@ namespace OpenCiv1
 					LandPath[i, j] = 0;
 				}
 			}
+
+			// Only the original ways were stored in this form, and nothing uses it any more
+			if (this.parent.GameData.IsLargeWorld)
+				return;
 
 			for (int i = 0; i < 20; i++)
 			{

@@ -48,7 +48,7 @@ namespace OpenCiv1.Enhancements
 
 			foreach (BuildQueue queue in list ?? new())
 			{
-				if (queue?.Items != null && queue.CityID is >= 0 and < 128)
+				if (queue?.Items != null && queue.CityID >= 0 && queue.CityID < this.parent.GameData.Cities.Length)
 				{
 					queue.Items = queue.Items.Where(IsProduct).Take(MaximumLength).ToList();
 

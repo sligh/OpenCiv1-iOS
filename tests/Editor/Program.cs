@@ -148,6 +148,7 @@ namespace OpenCiv1.Tests
 				Run("enhancements: disorder", TestDisorder);
 				Run("enhancements: attack", TestAttackQuestion);
 				Run("text of the leaders", TestLeaderTexts);
+				Run("small palaces", TestMiniPalaces);
 				Run("scene of a new advance", TestDiscoveryScene);
 				Run("backup and restore", TestBackup);
 				Run("statistics", TestStatistics);
@@ -168,6 +169,7 @@ namespace OpenCiv1.Tests
 				Run("rules: turn limit", TestTurnLimit);
 #if EXPANDED
 				RunExpanded();
+				RunLargeWorlds();
 #endif
 				Run("sharing", () => TestSharing(save));
 				Run("damaged shared files", () => TestDamagedSharing(save));

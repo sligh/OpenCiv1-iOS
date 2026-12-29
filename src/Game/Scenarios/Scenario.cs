@@ -187,7 +187,7 @@ namespace OpenCiv1.Scenarios
 		{
 			GameData data = document.Game.GameData;
 			// A bit more than the score, so it takes a while until the next one
-			int score = (document.GetCities(playerID).Sum(city => city.ActualSize) * 3 / 2) + (data.WonderCityID.Skip(1).Count(cityID => cityID != -1 && cityID < 128 && data.Cities[cityID].PlayerID == playerID) * 20);
+			int score = (document.GetCities(playerID).Sum(city => city.ActualSize) * 3 / 2) + (data.WonderCityID.Skip(1).Count(cityID => cityID != -1 && cityID < data.Cities.Length && data.Cities[cityID].PlayerID == playerID) * 20);
 			int count = 0;
 
 			while (score >= document.Game.GameEngine.F0_1238_16e7_GetPalaceBuildNewScoreThreshold(count + 1) && count < 37)

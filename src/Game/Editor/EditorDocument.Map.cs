@@ -77,6 +77,7 @@ namespace OpenCiv1.Editor
 				{
 					int x = this.Map.AdjustXPosition(cells[i].X + dx);
 					int y = cells[i].Y + dy;
+					this.Map.WrapPoles(ref x, ref y);
 
 					if (y >= 0 && y < Height && !visited[x, y] && this.Map.GetTerrainType(x, y) == terrainType)
 					{

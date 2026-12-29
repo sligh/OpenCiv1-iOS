@@ -289,6 +289,17 @@ namespace OpenCiv1
 				int destinationGroup = map.GetGroupID(unit.GoToDestination.X, unit.GoToDestination.Y);
 				TerrainMapGroupTypeEnum destinationGroupType = map.GetGroupType(unit.GoToDestination);
 
+				// Submarines cross from one ocean to another one under the ice
+				bool canDive = map.CanCrossUnderIce(unit.UnitType);
+
+				if (canDive && (startGroupType == TerrainMapGroupTypeEnum.Water || map.IsNorthernIce(unit.Position.X, unit.Position.Y)) &&
+					(destinationGroupType == TerrainMapGroupTypeEnum.Water || map.IsNorthernIce(unit.GoToDestination.X, unit.GoToDestination.Y)))
+				{
+					startGroupType = TerrainMapGroupTypeEnum.Water;
+					destinationGroupType = TerrainMapGroupTypeEnum.Water;
+					destinationGroup = startGroup;
+				}
+
 				unit.GoToPath.Clear();
 
 				switch (unitMovementType)
@@ -322,7 +333,7 @@ namespace OpenCiv1
 				{
 					for (int i = 1; i < 9; i++)
 					{
-						GPoint newPosition = unit.Position + moveDirections[i];
+						GPoint newPosition = map.Step(unit.Position, moveDirections[i]);
 
 						if (map.ValidateMapCoordinates(newPosition) && 
 							destinationGroup == map.GetGroupID(newPosition) && destinationGroupType == map.GetGroupType(newPosition))
@@ -337,7 +348,7 @@ namespace OpenCiv1
 				{
 					for (int i = 1; i < 9; i++)
 					{
-						GPoint newPosition = unit.Position + moveDirections[i];
+						GPoint newPosition = map.Step(unit.Position, moveDirections[i]);
 
 						if (map.ValidateMapCoordinates(newPosition) && 
 							startGroup == map.GetGroupID(newPosition) && startGroupType == map.GetGroupType(newPosition))
@@ -373,7 +384,7 @@ namespace OpenCiv1
 
 				if (!map.ValidateMapCoordinates(unit.Position) || !map.ValidateMapCoordinates(unit.GoToDestination) ||
 					unit.Position == unit.GoToDestination ||
-					(map.GetGroupType(unit.GoToDestination) != group1 && map.GetGroupType(unit.GoToDestination) != group2 && !landUnitCanMove && !waterUnitCanMove) ||
+					(destinationGroupType != group1 && destinationGroupType != group2 && !landUnitCanMove && !waterUnitCanMove) ||
 					(unitMovementType != UnitMovementTypeEnum.Air && startGroup != destinationGroup && !landUnitCanMove && !waterUnitCanMove) ||
 					(testVisibility && (this.parent.GameData.MapVisibility[unit.GoToDestination.X, unit.GoToDestination.Y] & (1 << unit.PlayerID)) == 0))
 				{
@@ -387,22 +398,14 @@ namespace OpenCiv1
 						((destinationGroupType != group1 || destinationGroupType != group2) ? destinationGroupType : group3);
 				}
 
-				AStarCell[,] cells = new AStarCell[80, 50];
-
-				for (int i = 0; i < cells.GetLength(0); i++)
-				{
-					for (int j = 0; j < cells.GetLength(1); j++)
-					{
-						cells[i, j] = new AStarCell(i, j);
-					}
-				}
+				AStarCell?[,] cells = new AStarCell?[map.Width, map.Height];
 
 				// Create a sorted open list in descending order (sorted from higher to lower value)
 				// We compare this list by cell's f value
 				List<AStarCell> openCells = new List<AStarCell>();
 
 				// Initialize start cell
-				AStarCell cell = cells[unit.Position.X, unit.Position.Y];
+				AStarCell cell = cells[unit.Position.X, unit.Position.Y] ??= new AStarCell(unit.Position.X, unit.Position.Y);
 				cell.GCost = 0.0;
 				cell.HCost = 0.0;
 				cell.FCost = 0.0;
@@ -431,13 +434,13 @@ namespace OpenCiv1
 								continue;
 
 							GPoint newPos = pos.Offset(j, i);
-							newPos = new(this.parent.MapManagement.AdjustXPosition(newPos.X), newPos.Y);
+							newPos = map.Step(newPos, new GPoint(0, 0));
 
 							// If new cell successor position is a valid position
 							if (map.ValidateMapCoordinates(newPos))
 							{
-								AStarCell newCell = cells[newPos.X, newPos.Y];
-								TerrainMapGroupTypeEnum cellGroupType = map.GetGroupType(newPos.X, newPos.Y);
+								AStarCell newCell = cells[newPos.X, newPos.Y] ??= new AStarCell(newPos.X, newPos.Y);
+								TerrainMapGroupTypeEnum cellGroupType = canDive && map.IsNorthernIce(newPos.X, newPos.Y) ? TerrainMapGroupTypeEnum.Water : map.GetGroupType(newPos.X, newPos.Y);
 
 								if (cellGroupType == group1 || cellGroupType == group2 || (newPos == unit.GoToDestination && cellGroupType == group3))
 								{
@@ -545,7 +548,7 @@ namespace OpenCiv1
 					GPoint pos = unit.GoToDestination;
 
 					// Exclude out source position
-					while ((cell = cells[pos.X, pos.Y]).ParentPos != pos)
+					while ((cell = cells[pos.X, pos.Y]!).ParentPos != pos)
 					{
 						unit.GoToPath.Push(pos); // Store in reverse order
 						pos = cell.ParentPos;

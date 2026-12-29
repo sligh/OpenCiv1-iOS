@@ -27,8 +27,9 @@ namespace OpenCiv1.Enhancements
 
 		public const int Width = 320, Height = 224;
 
-		private const int MapWidth = EditorDocument.Width, MapHeight = EditorDocument.Height;
-		private const int MapTop = 12, CellSize = 4;
+		private const int MapTop = 12;
+		/// <summary>The large world of Civilization Expanded has smaller cells</summary>
+		private int CellSize => Width / this.MapWidth;
 		private const int MaximumPictures = 160;
 		private const int UnknownPlayer = 8;
 		/// <summary>The same as in the replay of the original</summary>
@@ -45,6 +46,8 @@ namespace OpenCiv1.Enhancements
 		private const int Unknown = 5, White = 6, Black = 7, LandColors = 8, GrayText = 17, CityColors = 18;
 
 		public string Title { get; set; } = "";
+		public int MapWidth { get; set; } = GameData.NormalWidth;
+		public int MapHeight { get; set; } = GameData.NormalHeight;
 		public int PlayerID { get; set; }
 		public int StartTurn { get; set; }
 		public int EndTurn { get; set; }
@@ -72,24 +75,26 @@ namespace OpenCiv1.Enhancements
 				PlayerID = data.HumanPlayerID,
 				Title = $"{Clean(player.Name)} of the {Clean(player.Nation)}",
 				EndTurn = data.TurnCount,
-				Cells = new byte[MapWidth * MapHeight],
-				Groups = new byte[MapWidth * MapHeight],
+				MapWidth = data.MapWidth,
+				MapHeight = data.MapHeight,
+				Cells = new byte[data.MapWidth * data.MapHeight],
+				Groups = new byte[data.MapWidth * data.MapHeight],
 				Nations = data.Players.Select(item => Clean(item.Nation)).ToArray()
 			};
 
-			for (int y = 0; y < MapHeight; y++)
+			for (int y = 0; y < data.MapHeight; y++)
 			{
-				for (int x = 0; x < MapWidth; x++)
+				for (int x = 0; x < data.MapWidth; x++)
 				{
 					if (wholeWorld || (data.MapVisibility[x, y] & (1 << data.HumanPlayerID)) != 0)
 					{
-						film.Cells[(y * MapWidth) + x] = game.MapManagement.GetTerrainType(x, y) switch
+						film.Cells[(y * data.MapWidth) + x] = game.MapManagement.GetTerrainType(x, y) switch
 						{
 							TerrainTypeEnum.Water => 1,
 							TerrainTypeEnum.Hills or TerrainTypeEnum.Mountains or TerrainTypeEnum.Arctic => 4,
 							_ => 3
 						};
-						film.Groups[(y * MapWidth) + x] = (byte)game.MapManagement.GetGroupID(x, y);
+						film.Groups[(y * data.MapWidth) + x] = (byte)game.MapManagement.GetGroupID(x, y);
 					}
 				}
 			}
@@ -345,6 +350,13 @@ namespace OpenCiv1.Enhancements
 			{
 				int left = city.Key.X * CellSize, top = MapTop + (city.Key.Y * CellSize);
 
+				if (this.CellSize < 4)
+				{
+					// There is no space for a border
+					picture.FillRectangle(new GRectangle(left, top, CellSize, CellSize), (byte)(marked.Contains(city.Key) ? White : CityColors + city.Value), PixelWriteModeEnum.Normal);
+					continue;
+				}
+
 				picture.FillRectangle(new GRectangle(left, top, CellSize, CellSize), (byte)(marked.Contains(city.Key) ? White : Black), PixelWriteModeEnum.Normal);
 				picture.FillRectangle(new GRectangle(left + 1, top + 1, CellSize - 2, CellSize - 2), (byte)(CityColors + city.Value), PixelWriteModeEnum.Normal);
 			}
@@ -432,7 +444,12 @@ namespace OpenCiv1.Enhancements
 				using GZipStream zip = new(new MemoryStream(data), CompressionMode.Decompress);
 				MapFilm film = JsonSerializer.Deserialize<MapFilm>(zip) ?? throw new InvalidDataException("The film is empty.");
 
-				if (film.Cells?.Length != MapWidth * MapHeight || film.Groups?.Length != film.Cells.Length || film.Nations?.Length != 8 || film.Rules == null || film.Cities == null || film.Events == null ||
+				bool normal = film.MapWidth == GameData.NormalWidth && film.MapHeight == GameData.NormalHeight;
+#if EXPANDED
+				normal |= film.MapWidth == GameData.LargeWidth && film.MapHeight == GameData.LargeHeight;
+#endif
+
+				if (!normal || film.Cells?.Length != film.MapWidth * film.MapHeight || film.Groups?.Length != film.Cells.Length || film.Nations?.Length != 8 || film.Rules == null || film.Cities == null || film.Events == null ||
 					film.EndTurn < film.StartTurn || film.EndTurn > short.MaxValue || film.StartTurn < 0 || film.Cells.Any(cell => cell > 4) ||
 					film.Cities.Any(city => city.PlayerID is < 0 or > UnknownPlayer || !film.IsKnown(city.X, city.Y)) ||
 					film.Events.Any(item => item.Kind != EventKind.News && ((item.PlayerID is < 0 or > 7 && item.Kind != EventKind.Destroyed) || !film.IsKnown(item.X, item.Y))))

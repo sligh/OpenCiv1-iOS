@@ -677,7 +677,7 @@ namespace OpenCiv1
 			// function body
 			int minimumDistance = 16;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID &&
 					this.parent.GameData.Cities[i].HasImprovement(ImprovementEnum.Palace))

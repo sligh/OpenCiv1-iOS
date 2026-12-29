@@ -161,6 +161,7 @@ namespace OpenCiv1
 					// Instruction address 0x2459:0x0258, size: 5
 					int newX = this.parent.MapManagement.AdjustXPosition(cityX + direction.X);
 					int newY = cityY + direction.Y;
+					this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 					if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 					{
@@ -451,7 +452,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2459_08c6_GetCityName({cityID})");
 
 			// function body
-			if (cityID >= 0 && cityID < 128)
+			if (cityID >= 0 && cityID < this.parent.GameData.Cities.Length)
 			{
 				return this.parent.GameData.CityNames[this.parent.GameData.Cities[cityID].NameID];
 			}
@@ -592,7 +593,7 @@ namespace OpenCiv1
 
 			if (maximumTradeCityID != -1)
 			{
-				this.parent.GameData.Cities[homeCityID].TradeCityIDs[maximumTradeCityID] = (sbyte)cityID;
+				this.parent.GameData.Cities[homeCityID].TradeCityIDs[maximumTradeCityID] = (short)cityID;
 			}
 		}
 	}

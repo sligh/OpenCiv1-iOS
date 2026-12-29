@@ -1,3 +1,4 @@
+using OpenCiv1.Enhancements;
 using Avalonia.Media;
 using System.Diagnostics;
 
@@ -69,6 +70,59 @@ namespace OpenCiv1
 		}
 
 		/// <summary>
+		/// The size of the world for a new game. Only Civilization Expanded has a choice
+		/// </summary>
+		private void ApplyWorld()
+		{
+#if EXPANDED
+			WorldInfo world = this.parent.NewGameRules.World;
+
+			// The maps of the editor have the normal size
+			if (this.parent.StartupMap != null && world.IsLarge)
+			{
+				world = WorldInfo.Normal;
+			}
+
+			this.parent.GameData.SetWorld(world.Width, world.Height, world.OpenPoles);
+#endif
+		}
+
+#if EXPANDED
+		/// <summary>
+		/// The new questions of 'Customize World', on the other side of the screen. The answers are only for this game
+		/// </summary>
+		private void ChooseWorld()
+		{
+			GameRules rules = this.parent.NewGameRules;
+
+			// The pictures explain the first four questions, the letters can't be read on them
+			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 198, 200,
+				this.parent.Graphics.GetPixel(this.parent.Var_aa_Screen0_Rectangle.ScreenID, 196, 100));
+
+			rules.LargeWorld = Choose("WORLD SIZE:\n Normal, 80 x 50\n Large, 160 x 100\n", 1, rules.LargeWorld ? 1 : 0) == 1;
+			rules.OpenPoles = Choose("POLES:\n Closed\n Open, units cross\n", 51, (rules.OpenPoles ?? rules.LargeWorld) ? 1 : 0) == 1;
+
+			// There is more to explore in a large world
+			int length = (rules.Length == GameLength.Short) ? 0 : (rules.LargeWorld || rules.Length == GameLength.Long) ? 2 : 1;
+
+			rules.Length = Choose("GAME LENGTH:\n Short, 325 turns\n Standard, 650 turns\n Long, 975 turns\n", 101, length) switch { 0 => GameLength.Short, 2 => GameLength.Long, _ => GameLength.Standard };
+		}
+
+		private int Choose(string text, int y, int defaultIndex)
+		{
+			int result = -1;
+
+			while (result == -1)
+			{
+				this.parent.Var_2f9a_MenuBoxDefaultOptionIndex = defaultIndex;
+				result = this.parent.MenuBoxDialog.F0_2d05_0031_ShowMenuBox(text, 8, y, false, false, true);
+			}
+
+			return result;
+		}
+#endif
+
+		/// <summary>
 		/// Shows game logo and main game menu
 		/// </summary>
 		public void ShowLogoAndMainGameMenu()
@@ -86,6 +140,7 @@ namespace OpenCiv1
 			{
 				this.parent.Var_6b32_SelectedGameType = 2;
 				this.parent.MapInitAndIntro.ShowStory = false;
+				ApplyWorld();
 
 				this.parent.MapInitAndIntro.GenerateNewMap();
 
@@ -143,6 +198,7 @@ namespace OpenCiv1
 						this.parent.Var_7ef8_PlanetTemperature = 1;
 						this.parent.Var_7efa_PlanetClimate = 1;
 						this.parent.Var_7efc_PlanetAge = 1;
+						ApplyWorld();
 
 						// Intro...
 						this.parent.MapInitAndIntro.GenerateNewMap();
@@ -167,6 +223,7 @@ namespace OpenCiv1
 
 					case 2:
 						this.parent.Var_d76a_EarthMap = true;
+						ApplyWorld();
 
 						this.parent.MapInitAndIntro.GenerateNewMap();
 
@@ -246,6 +303,11 @@ namespace OpenCiv1
 								this.parent.Var_7efc_PlanetAge = -1;
 							}
 						}
+
+#if EXPANDED
+						ChooseWorld();
+#endif
+						ApplyWorld();
 
 						// Intro...
 						this.parent.MapInitAndIntro.GenerateNewMap();

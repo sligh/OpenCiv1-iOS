@@ -310,7 +310,7 @@ namespace OpenCiv1.Editor
 		/// <summary>
 		/// Opens the content without storing it
 		/// </summary>
-		public EditorDocument OpenDocument() => UseFiles(EditorDocument.Open);
+		public EditorDocument OpenDocument() => UseFiles(EditorDocument.OpenToRead);
 		#endregion
 
 		#region Store

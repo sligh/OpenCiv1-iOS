@@ -81,6 +81,33 @@ namespace OpenCiv1.Editor
 			return document;
 		}
 
+		/// <summary>
+		/// Only to look at the game of a file, not to change it. That works with large worlds too
+		/// </summary>
+		public static EditorDocument OpenToRead(EditorFile file)
+		{
+#if EXPANDED
+			if (file.Kind != EditorFileKind.Map)
+			{
+				byte[] save = System.IO.File.ReadAllBytes(EditorFiles.GetSavePath(file.Path));
+
+				if (EditorFiles.IsValidSave(save) && GBitmap.FromPICFile(file.Path, true) is GBitmap map && map.Width == GameData.LargeWidth * 4 && map.Height == GameData.LargeHeight * 4)
+				{
+					EditorDocument document = new(false) { Name = file.Title };
+
+					document.Game.LoadAndSave.LoadGame(save, map);
+
+					if (!document.Data.IsLargeWorld || document.Data.HumanPlayerID < 0 || document.Data.HumanPlayerID > 7)
+						throw new EditorException("This is not a valid saved game.");
+
+					return document;
+				}
+			}
+
+#endif
+			return Open(file);
+		}
+
 		public static EditorDocument FromMap(CustomMap map)
 		{
 			EditorDocument document = new(true);
@@ -167,6 +194,13 @@ namespace OpenCiv1.Editor
 			byte[] save = System.IO.File.ReadAllBytes(EditorFiles.GetSavePath(mapPath));
 			GBitmap? map = GBitmap.FromPICFile(mapPath, true);
 
+#if EXPANDED
+			if (EditorFiles.IsValidSave(save) && map != null && map.Width == GameData.LargeWidth * 4)
+			{
+				throw new EditorException("The editor can't open games with a large world yet.");
+			}
+
+#endif
 			if (!EditorFiles.IsValidSave(save) || map == null || map.Width != 320 || map.Height != 200)
 			{
 				throw new EditorException("This is not a valid saved game.");

@@ -460,7 +460,7 @@ namespace OpenCiv1.Multiplayer
 			{
 				ReadBytes(reader, MapWidth * MapHeight).CopyTo(state.KnownImprovements[i], 0);
 
-				for (int j = 0; j < 128; j++)
+				for (int j = 0; j < data.Cities.Length; j++)
 				{
 					state.KnownCitySizes[i][j] = reader.ReadSByte();
 				}

@@ -108,14 +108,16 @@ namespace OpenCiv1.UI
 			{
 				EditorDocument document = file.OpenDocument();
 
-				controls.Insert(0, ScenarioView.CreatePicture(document));
+				bool large = document.Game.GameData.IsLargeWorld;
+
+				controls.Insert(0, large ? EditorUi.Text($"A large world with {document.Game.GameData.MapWidth} x {document.Game.GameData.MapHeight} squares.") : ScenarioView.CreatePicture(document));
 
 				if (file.Description.Length > 0)
 				{
 					controls.Add(EditorUi.Text(file.Description));
 				}
 
-				if (file.Kind != SharedFileKind.Map && document.Check().Any(problem => problem.Serious))
+				if (file.Kind != SharedFileKind.Map && !large && document.Check().Any(problem => problem.Serious))
 				{
 					controls.Add(EditorUi.Text("This game has mistakes and could stop. The Map & Save Editor can repair it after you save it."));
 				}

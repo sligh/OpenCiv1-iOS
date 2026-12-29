@@ -244,19 +244,15 @@ namespace OpenCiv1
 
 					this.parent.Graphics.DrawImage(this.parent.Var_aa_Screen0_Rectangle, 80, 0, 240, 200, this.parent.Var_19d4_Screen1_Rectangle, 80, 0);
 
-					int newXWindow = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Players[playerID1].Units[unitID1].Position.X - this.parent.Var_d4cc_MapViewX) * 16 + 80;
-					int newYWindow = (this.parent.GameData.Players[playerID1].Units[unitID1].Position.Y - this.parent.Var_d75e_MapViewY) * 16 + 8;
+					GPoint screenPosition = this.parent.MapManagement.GetScreenPosition(this.parent.GameData.Players[playerID1].Units[unitID1].Position.X,
+						this.parent.GameData.Players[playerID1].Units[unitID1].Position.Y, out bool behindPole);
+					int newXWindow = screenPosition.X;
+					int newYWindow = screenPosition.Y;
 
-					int xStep = Math.Sign(this.parent.GameData.Players[playerID2].Units[unitID2].Position.X - this.parent.GameData.Players[playerID1].Units[unitID1].Position.X);
-					int yStep = Math.Sign(this.parent.GameData.Players[playerID2].Units[unitID2].Position.Y - this.parent.GameData.Players[playerID1].Units[unitID1].Position.Y);
-
-					if ((this.parent.GameData.Players[playerID1].Units[unitID1].Position.X == 0 &&
-						this.parent.GameData.Players[playerID2].Units[unitID2].Position.X == 79) ||
-						(this.parent.GameData.Players[playerID2].Units[unitID2].Position.X == 0 &&
-						this.parent.GameData.Players[playerID1].Units[unitID1].Position.X == 79))
-					{
-						xStep = -xStep;
-					}
+					GPoint attackOffset = this.parent.MapManagement.GetDistanceOffset(this.parent.GameData.Players[playerID1].Units[unitID1].Position,
+						this.parent.GameData.Players[playerID2].Units[unitID2].Position);
+					int xStep = Math.Sign(attackOffset.X) * (behindPole ? -1 : 1);
+					int yStep = Math.Sign(attackOffset.Y) * (behindPole ? -1 : 1);
 
 					if (this.parent.GlobalPreferences.Debug.FastMode)
 					{
@@ -443,6 +439,7 @@ namespace OpenCiv1
 
 							int newX = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Players[playerID2].Units[unitID2].Position.X + direction.X);
 							int newY = this.parent.GameData.Players[playerID2].Units[unitID2].Position.Y + direction.Y;
+							this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 							if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 							{
@@ -640,6 +637,7 @@ namespace OpenCiv1
 
 				int newX = this.parent.MapManagement.AdjustXPosition(x + direction.X);
 				int newY = y + direction.Y;
+				this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 				if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 				{
@@ -694,6 +692,7 @@ namespace OpenCiv1
 				// Instruction address 0x29f3:0x0f26, size: 5
 				int newX = this.parent.MapManagement.AdjustXPosition(x + direction.X);
 				int newY = y + direction.Y;
+				this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 				if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 				{

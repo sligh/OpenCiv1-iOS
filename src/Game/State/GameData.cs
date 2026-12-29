@@ -2,7 +2,7 @@
 
 namespace OpenCiv1
 {
-	public class GameData
+	public partial class GameData
 	{
 		// Game group data
 		public string GameKey = "";

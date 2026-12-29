@@ -473,7 +473,7 @@ namespace OpenCiv1.Multiplayer
 				{
 					int cityID = this.parent.MapManagement.GetCityByLocation(move.To.X, move.To.Y);
 
-					if (cityID >= 0 && cityID < 128 && this.Data.Cities[cityID].Position == move.To && move.Won)
+					if (cityID >= 0 && cityID < this.Data.Cities.Length && this.Data.Cities[cityID].Position == move.To && move.Won)
 					{
 						this.Data.Cities[cityID].PlayerID = (short)move.PlayerID;
 						this.parent.MapManagement.SetCityOwner(move.To.X, move.To.Y, move.PlayerID);

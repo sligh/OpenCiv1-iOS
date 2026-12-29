@@ -416,8 +416,9 @@ namespace OpenCiv1
 				goto Label151;
 			}
 
-			int mouseX = this.parent.MapManagement.AdjustXPosition(((mouseEvent.Position.X - 80) / 16) + this.parent.Var_d4cc_MapViewX);
-			int mouseY = ((mouseEvent.Position.Y - 8) / 16) + this.parent.Var_d75e_MapViewY;
+			GPoint mouseCell = this.parent.MapManagement.GetCellAt(mouseEvent.Position);
+			int mouseX = mouseCell.X;
+			int mouseY = mouseCell.Y;
 
 			if (mouseEvent.Position.Y < 8)
 			{
@@ -449,9 +450,12 @@ namespace OpenCiv1
 
 					//this.parent.MapManagement.F0_2aea_0008_DrawVisibleMap(playerID, mouseEvent.Position.X - 1, mouseEvent.Position.Y - 9);
 
+					int miniMapScale = this.parent.MapManagement.MiniMapScale;
+
 					this.parent.MapManagement.DrawVisibleMap(playerID,
-						this.parent.MapManagement.AdjustXPosition(mouseEvent.Position.X - 7 + this.parent.Var_6ed6_MiniMapX),
-						this.parent.CommonTools.CheckValueRange(mouseEvent.Position.Y - 14 + this.parent.Var_70ea_MiniMapY, 0, 49));
+						this.parent.MapManagement.AdjustXPosition((mouseEvent.Position.X * miniMapScale) - 7 + this.parent.Var_6ed6_MiniMapX),
+						this.parent.CommonTools.CheckValueRange(((mouseEvent.Position.Y - 8) * miniMapScale) - 6 + this.parent.Var_70ea_MiniMapY,
+							this.parent.GameData.OpenPoles ? -6 : 0, this.parent.GameData.MapHeight - 1));
 					//}
 				}
 				else if (mouseEvent.Position.Y < 72)
@@ -501,27 +505,18 @@ namespace OpenCiv1
 						if (mouseEvent.Buttons == MouseButtonsEnum.None)
 						{
 							// Instruction address 0x1403:0x0882, size: 5
-							mouseX = this.parent.MapManagement.AdjustXPosition((mouseEvent.Position.X - 80) / 16 + this.parent.Var_d4cc_MapViewX);
-							mouseY = ((mouseEvent.Position.Y - 8) / 16) + this.parent.Var_d75e_MapViewY;
+							mouseCell = this.parent.MapManagement.GetCellAt(mouseEvent.Position);
+							mouseX = mouseCell.X;
+							mouseY = mouseCell.Y;
 
 							// Instruction address 0x1403:0x08d0, size: 5
-							int distance = this.parent.MapManagement.GetDistance(
-								mouseX - this.parent.GameData.Players[playerID].Units[unitID].Position.X,
-								mouseY - this.parent.GameData.Players[playerID].Units[unitID].Position.Y);
-
-							if (Math.Abs(mouseX - this.parent.GameData.Players[playerID].Units[unitID].Position.X) == 79)
-							{
-								if (Math.Abs(mouseY - this.parent.GameData.Players[playerID].Units[unitID].Position.Y) <= 1)
-								{
-									distance = 1;
-								}
-							}
+							int distance = this.parent.MapManagement.GetDistance(this.parent.GameData.Players[playerID].Units[unitID].Position, mouseX, mouseY);
 
 							if (distance == 1)
 							{
 								// The distance is one cell, we can issue a command for this movement
 								Unit unit1 = this.parent.GameData.Players[playerID].Units[unitID];
-								GPoint newMove = new GPoint(mouseX - unit1.Position.X, mouseY - unit1.Position.Y);
+								GPoint newMove = this.parent.MapManagement.GetDistanceOffset(unit1.Position, mouseCell);
 
 								command = -1;
 
@@ -814,7 +809,7 @@ namespace OpenCiv1
 						// Instruction address 0x1403:0x19dd, size: 5
 						this.parent.Help.F4_0000_03aa_ShowInstantWarningPopup("*SETTLERS");
 					}
-					else if (terrainType != TerrainTypeEnum.Water && unit.Position.Y >= 2 && unit.Position.Y < 48)
+					else if (terrainType != TerrainTypeEnum.Water && unit.Position.Y >= 2 && unit.Position.Y < this.parent.GameData.MapHeight - 2)
 					{
 						if (this.parent.MapManagement.GetVisibleTerrainImprovements(unit.Position.X, unit.Position.Y).HasFlag(TerrainImprovementFlagsEnum.City))
 						{
@@ -1826,7 +1821,7 @@ namespace OpenCiv1
 			{
 				GPoint direction = this.parent.MoveDirections[newMoveDirection];
 
-				if (this.parent.MapManagement.ValidateMapCoordinates(unit.Position + direction))
+				if (this.parent.MapManagement.ValidateMapCoordinates(this.parent.MapManagement.Step(unit.Position, direction)))
 				{
 					// Barbarian units (excluding diplomat units)
 					if (playerID == 0 && !unit.UnitType.IsDiplomat())
@@ -1861,6 +1856,7 @@ namespace OpenCiv1
 					// New unit position
 					int newX = this.parent.MapManagement.AdjustXPosition(unit.Position.X + direction.X);
 					int newY = unit.Position.Y + direction.Y;
+					this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 					TerrainTypeEnum newTerrainType = this.parent.MapManagement.GetTerrainType(newX, newY);
 					TerrainImprovementFlagsEnum newImprovements = this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY);
 					int newActiveUnitID = this.parent.MapManagement.GetCellActiveUnitID(newX, newY);
@@ -2193,7 +2189,8 @@ namespace OpenCiv1
 
 					// Move water unit only if destination is water or a city
 					if (unit.UnitType != UnitTypeEnum.None && this.parent.GameData.Units[(int)unit.UnitType].MovementType == UnitMovementTypeEnum.Water &&
-						newTerrainType != TerrainTypeEnum.Water && !newImprovements.HasFlag(TerrainImprovementFlagsEnum.City))
+						newTerrainType != TerrainTypeEnum.Water && !newImprovements.HasFlag(TerrainImprovementFlagsEnum.City) &&
+						!this.parent.MapManagement.CanDive(unit.UnitType, newX, newY))
 					{
 						unit.GoToDestination = OpenCiv1Game.InvalidPosition;
 						return;
@@ -2286,7 +2283,8 @@ namespace OpenCiv1
 								}
 							}
 						}
-						unit.GoToNextDirection = (short)newMoveDirection;
+						// Behind the pole the same way has the opposite direction
+						unit.GoToNextDirection = (short)(this.parent.MapManagement.IsOverPole(unit.Position, direction) ? MapManagement.Reverse(newMoveDirection) : newMoveDirection);
 					}
 
 					if (newActiveUnitID != -1 && playerID == newActiveUnitPlayerID &&
@@ -2628,7 +2626,7 @@ namespace OpenCiv1
 			{
 				for (int i = 1; i < 9; i++)
 				{
-					GPoint newPosition = unit.Position + this.parent.MoveDirections[i];
+					GPoint newPosition = this.parent.MapManagement.Step(unit.Position, this.parent.MoveDirections[i]);
 
 					if (this.parent.MapManagement.ValidateMapCoordinates(newPosition) &&
 						this.parent.MapManagement.GetTerrainType(newPosition) != TerrainTypeEnum.Water)
@@ -2947,13 +2945,11 @@ namespace OpenCiv1
 		{
 			//this.oCPU.Log.EnterBlock("'Fn7'(Cdecl, Far, Return) at 0x4508");
 			// function body
-			if (x < 16 && this.parent.Var_d4cc_MapViewX >= 65)
-			{
-				x += 80;
-			}
+			this.parent.MapManagement.WrapPoles(ref x, ref y);
 
-			return (x >= this.parent.Var_d4cc_MapViewX && x < this.parent.Var_d4cc_MapViewX + 15 &&
-				y >= this.parent.Var_d75e_MapViewY && y < this.parent.Var_d75e_MapViewY + 12);
+			GPoint position = this.parent.MapManagement.GetScreenPosition(x, y);
+
+			return position.X >= 80 && position.X < 320 && position.Y >= 8 && position.Y < 200;
 		}
 
 		/// <summary>

@@ -22,7 +22,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F23_0000_0000_CityNameDialog({cityID})");
 
 			// function body
-			if (cityID >= 0 && cityID < 128)
+			if (cityID >= 0 && cityID < this.parent.GameData.Cities.Length)
 			{
 				string oldName = this.parent.GameData.CityNames[this.parent.GameData.Cities[cityID].NameID].TrimEnd(' ', '\x0');
 				string? newName = EditBox.ShowEditBoxDialog(this.parent.MainWindow, "City name", "The name of your city", oldName, 12, false);
@@ -211,7 +211,7 @@ namespace OpenCiv1
 				//string cityName = this.CPU.ReadString(this.CPU.DS.UInt16, 0xba06);
 
 				// Search all city names
-				for (int j = 0; j < 128; j++)
+				for (int j = 0; j < this.parent.GameData.Cities.Length; j++)
 				{
 					int cityNameID = this.parent.GameData.Cities[j].NameID;
 

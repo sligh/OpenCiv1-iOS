@@ -146,9 +146,9 @@ namespace OpenCiv1.Enhancements
 
 				for (int i = 0; i < 20; i++)
 				{
-					GPoint cell = new(map.AdjustXPosition(city.Position.X + this.parent.CityOffsets[i].X), city.Position.Y + this.parent.CityOffsets[i].Y);
+					GPoint cell = map.Step(city.Position, this.parent.CityOffsets[i]);
 
-					if (cell.Y < 2 || cell.Y >= 48 || taken.Contains(cell) || (worker.Failed.TryGetValue(cell, out int failed) && turn - failed < FailedTurns) ||
+					if (cell.Y < 2 || cell.Y >= data.MapHeight - 2 || taken.Contains(cell) || (worker.Failed.TryGetValue(cell, out int failed) && turn - failed < FailedTurns) ||
 						(data.MapVisibility[cell.X, cell.Y] & (1 << playerID)) == 0 || map.GetTerrainType(cell.X, cell.Y) == TerrainTypeEnum.Water || map.GetGroupID(cell) != groupID ||
 						map.GetPlayerLandOwnership(cell.X, cell.Y) is int owner && owner != playerID && owner is > 0 and < 8)
 						continue;

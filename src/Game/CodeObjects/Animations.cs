@@ -1,4 +1,5 @@
-﻿using Avalonia.Media;
+﻿using OpenCiv1.Graphics;
+using Avalonia.Media;
 
 namespace OpenCiv1
 {
@@ -35,8 +36,9 @@ namespace OpenCiv1
 				bitmaps[i] = this.parent.Graphics.ScreenToBitmap(1, ((i % 7) * 45) + 1, ((i / 7) * 45) + 1, 44, 44);
 			}
 
-			x = this.parent.CommonTools.CheckValueRange(this.parent.MapManagement.AdjustXPosition(x - this.parent.Var_d4cc_MapViewX) * 16 + 66, 80, 276);
-			y = this.parent.CommonTools.CheckValueRange((y - this.parent.Var_d75e_MapViewY) * 16 - 6, 8, 156);
+			GPoint screenPosition = this.parent.MapManagement.GetScreenPosition(x, y);
+			x = this.parent.CommonTools.CheckValueRange(screenPosition.X - 14, 80, 276);
+			y = this.parent.CommonTools.CheckValueRange(screenPosition.Y - 14, 8, 156);
 
 			// Instruction address 0x0000:0x0a41, size: 5
 			this.parent.CommonTools.PlayTune(42, 0);

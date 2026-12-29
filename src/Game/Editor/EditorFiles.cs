@@ -46,6 +46,11 @@ namespace OpenCiv1.Editor
 #else
 		public const int SaveLength = OriginalSaveLength;
 #endif
+#if EXPANDED
+		private static readonly int LongestSave = SaveLength + new WorldInfo(GameData.LargeWidth, GameData.LargeHeight, true).AdditionalSaveLength;
+#else
+		private const int LongestSave = SaveLength;
+#endif
 
 		/// <summary>
 		/// Checks the length, the kind and what is added at the end
@@ -53,13 +58,29 @@ namespace OpenCiv1.Editor
 		public static bool IsValidSave(byte[] save)
 		{
 			bool expanded = SaveFormat.IsExpanded(save);
-			int length = expanded ? SaveLength : OriginalSaveLength;
 
-			return (Limits.Expanded || !expanded) && save.Length >= length && IsSaveLength(save.Length) && Enhancements.SaveExtension.IsValid(save.AsSpan(length));
+			if (expanded && !Limits.Expanded)
+				return false;
+
+			int length = expanded ? SaveLength : OriginalSaveLength;
+#if EXPANDED
+
+			try
+			{
+				SaveFormat.ReadHeader(new MemoryStream(save), out WorldInfo world);
+				length += world.AdditionalSaveLength;
+			}
+			catch (Exception e) when (e is IOException or InvalidDataException)
+			{
+				return false;
+			}
+#endif
+
+			return save.Length >= length && IsSaveLength(save.Length) && Enhancements.SaveExtension.IsValid(save.AsSpan(length));
 		}
 
 		/// <summary>Enhanced games have more data at the end</summary>
-		public static bool IsSaveLength(long length) => length >= OriginalSaveLength && length <= SaveLength + SaveExtension.MaximumLength;
+		public static bool IsSaveLength(long length) => length >= OriginalSaveLength && length <= LongestSave + SaveExtension.MaximumLength;
 
 		private const int BackupCount = 30;
 
@@ -276,7 +297,8 @@ namespace OpenCiv1.Editor
 				if (!IsSaveLength(stream.Length))
 					return "Not a valid saved game";
 
-				int start = SaveFormat.ReadHeader(stream) ? SaveFormat.HeaderLength : 0;
+				SaveFormat.ReadHeader(stream, out _);
+				int start = (int)stream.Position;
 				short turn = LoadAndSave.ReadInt16(stream);
 				short player = LoadAndSave.ReadInt16(stream);
 				stream.Position = start + 8;

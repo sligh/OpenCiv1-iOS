@@ -13,22 +13,24 @@ namespace OpenCiv1.Editor
 		/// <summary>
 		/// The original game adds the polar caps after the continents are numbered, so they are not a part of any continent
 		/// </summary>
-		public static bool IsPolarCap(TerrainTypeEnum terrainType, int y) =>
-			(y < 2 || y >= Height - 2) && (terrainType == TerrainTypeEnum.Arctic || terrainType == TerrainTypeEnum.Tundra);
+		public static bool IsPolarCap(TerrainTypeEnum terrainType, int y, int height = Height) =>
+			(y < height / 25 || y >= height - (height / 25)) && (terrainType == TerrainTypeEnum.Arctic || terrainType == TerrainTypeEnum.Tundra);
 
 		private static bool IsLand(OpenCiv1Game game, int x, int y)
 		{
 			TerrainTypeEnum terrainType = game.MapManagement.GetTerrainType(x, y);
 
-			return terrainType != TerrainTypeEnum.Water && !IsPolarCap(terrainType, y);
+			return terrainType != TerrainTypeEnum.Water && (game.GameData.OpenPoles || !IsPolarCap(terrainType, y, game.GameData.MapHeight));
 		}
 
 		/// <summary>
 		/// Numbers the continents and oceans. The largest 14 have own numbers, the remaining ones share the number 15.
-		/// The same as in the original game, the areas are not connected over the map edge
+		/// The same as in the original game, the areas are not connected over the map edge. Only open poles connect them
 		/// </summary>
 		public static void CalculateGroups(OpenCiv1Game game)
 		{
+			int Width = game.GameData.MapWidth, Height = game.GameData.MapHeight;
+
 			int[] groups = new int[Width * Height];
 			List<(bool Land, int Size)> areas = new() { (false, 0) };
 			Stack<int> cells = new();
@@ -56,6 +58,12 @@ namespace OpenCiv1.Editor
 						{
 							int x = (cell % Width) + dx;
 							int y = (cell / Width) + dy;
+
+							if (game.GameData.OpenPoles)
+							{
+								x = game.MapManagement.AdjustXPosition(x);
+								game.MapManagement.WrapPoles(ref x, ref y);
+							}
 
 							if (x >= 0 && x < Width && y >= 0 && y < Height && groups[(y * Width) + x] == 0 && IsLand(game, x, y) == land)
 							{
@@ -98,6 +106,8 @@ namespace OpenCiv1.Editor
 
 		private static TerrainTypeEnum[,] RemovePolarCaps(MapManagement map)
 		{
+			int Width = map.Width, Height = map.Height;
+
 			TerrainTypeEnum[,] caps = new TerrainTypeEnum[Width, Height];
 
 			for (int x = 0; x < Width; x++)
@@ -107,7 +117,7 @@ namespace OpenCiv1.Editor
 					TerrainTypeEnum terrainType = map.GetTerrainType(x, y);
 					caps[x, y] = TerrainTypeEnum.Invalid;
 
-					if (IsPolarCap(terrainType, y))
+					if (IsPolarCap(terrainType, y, map.Height))
 					{
 						caps[x, y] = terrainType;
 						map.SetTerrainType(x, y, TerrainTypeEnum.Water);
@@ -120,6 +130,8 @@ namespace OpenCiv1.Editor
 
 		private static void RestorePolarCaps(MapManagement map, TerrainTypeEnum[,] caps)
 		{
+			int Width = map.Width, Height = map.Height;
+
 			for (int x = 0; x < Width; x++)
 			{
 				for (int y = 0; y < Height; y++)
@@ -150,7 +162,8 @@ namespace OpenCiv1.Editor
 		public static void Recalculate(OpenCiv1Game game, bool includingGroups)
 		{
 			MapManagement map = game.MapManagement;
-			TerrainTypeEnum[,] caps = RemovePolarCaps(map);
+			int Width = map.Width, Height = map.Height;
+			TerrainTypeEnum[,] caps = game.GameData.OpenPoles ? new TerrainTypeEnum[0, 0] : RemovePolarCaps(map);
 			int[,] owners = new int[Width, Height];
 
 			for (int x = 0; x < Width; x++)
@@ -179,7 +192,10 @@ namespace OpenCiv1.Editor
 
 			game.MapInitAndIntro.CalculateBuildSites();
 
-			RestorePolarCaps(map, caps);
+			if (!game.GameData.OpenPoles)
+			{
+				RestorePolarCaps(map, caps);
+			}
 
 			for (int x = 0; x < Width; x++)
 			{
@@ -208,6 +224,7 @@ namespace OpenCiv1.Editor
 			{
 				int x = game.MapManagement.AdjustXPosition(city.Position.X + game.MoveDirections[i].X);
 				int y = city.Position.Y + game.MoveDirections[i].Y;
+				game.MapManagement.WrapPoles(ref x, ref y);
 
 				if (game.MapManagement.ValidateMapCoordinates(x, y) && game.MapManagement.GetPlayerLandOwnership(x, y) > 7)
 				{
@@ -223,6 +240,8 @@ namespace OpenCiv1.Editor
 		/// </summary>
 		private static void MoveContinentStrategies(OpenCiv1Game game, int[,] oldGroups)
 		{
+			int Width = game.GameData.MapWidth, Height = game.GameData.MapHeight;
+
 			int[,] overlaps = new int[16, 16];
 
 			for (int x = 0; x < Width; x++)
@@ -254,6 +273,8 @@ namespace OpenCiv1.Editor
 		/// </summary>
 		public static void FillStartPositions(OpenCiv1Game game, GPoint[] positions)
 		{
+			int Width = game.GameData.MapWidth, Height = game.GameData.MapHeight;
+
 			MapManagement map = game.MapManagement;
 			List<GPoint> land = new(), villages = new();
 

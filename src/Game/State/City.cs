@@ -5,6 +5,11 @@ namespace OpenCiv1
 {
 	public class City
 	{
+#if EXPANDED
+		/// <summary>The bytes of a city in a saved game</summary>
+		public const int SaveLength = 32;
+
+#endif
 		public int ID = -1;
 
 		public GPoint Position = new GPoint(0, 0);
@@ -21,7 +26,7 @@ namespace OpenCiv1
 		public uint WorkerFlags = 0;
 		public ushort SpecialWorkerFlags = 0;
 		public byte NameID = 0;
-		public sbyte[] TradeCityIDs = new sbyte[3];
+		public short[] TradeCityIDs = new short[3];
 		public int[] FirstFortifiedCityUnits = new int[2];
 
 		public City(int id)
@@ -295,7 +300,7 @@ namespace OpenCiv1
 			return this.Improvements.Contains(improvement);
 		}
 
-		public static City FromStream(int id, Stream stream, bool original = !Limits.Expanded)
+		public static City FromStream(int id, Stream stream, bool original = !Limits.Expanded, bool wide = false)
 		{
 			City city = new City(id);
 
@@ -317,7 +322,7 @@ namespace OpenCiv1
 #else
 			city.ImprovementFlags = LoadAndSave.ReadUInt32(stream);
 #endif
-			city.Position = new((sbyte)LoadAndSave.ReadUInt8(stream), (sbyte)LoadAndSave.ReadUInt8(stream));
+			city.Position = LoadAndSave.ReadPosition(stream, wide);
 
 			int tempValue = LoadAndSave.ReadUInt8(stream);
 			if (tempValue == 0xff)
@@ -344,7 +349,7 @@ namespace OpenCiv1
 			city.NameID = LoadAndSave.ReadUInt8(stream);
 
 			for (int i = 0; i < city.TradeCityIDs.Length; i++)
-				city.TradeCityIDs[i] = (sbyte)LoadAndSave.ReadUInt8(stream);
+				city.TradeCityIDs[i] = LoadAndSave.ReadNumber(stream, wide);
 
 			for (int i = 0; i < city.FirstFortifiedCityUnits.Length; i++)
 				city.FirstFortifiedCityUnits[i] = (sbyte)LoadAndSave.ReadUInt8(stream);
@@ -380,7 +385,7 @@ namespace OpenCiv1
 			stream.WriteByte(this.NameID);
 
 			for (int i = 0; i < this.TradeCityIDs.Length; i++)
-				stream.WriteByte((byte)this.TradeCityIDs[i]);
+				stream.WriteByte(unchecked((byte)this.TradeCityIDs[i]));
 
 			for (int i = 0; i < this.FirstFortifiedCityUnits.Length; i++)
 				stream.WriteByte((byte)this.FirstFortifiedCityUnits[i]);

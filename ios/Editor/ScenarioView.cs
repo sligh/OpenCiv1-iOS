@@ -136,7 +136,7 @@ namespace OpenCiv1.UI
 		{
 			Button button = EditorUi.Button("Film", () => Try(() =>
 			{
-				MapFilm film = MapFilm.Create(EditorDocument.Open(file).Game, false);
+				MapFilm film = MapFilm.Create(EditorDocument.OpenToRead(file).Game, false);
 
 				if (!film.HasHistory())
 					throw new EditorException("not enough has happened in this game yet.");

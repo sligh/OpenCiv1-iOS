@@ -28,6 +28,7 @@ namespace OpenCiv1.UI
 		private readonly Button enhancementsButton = CreateButton();
 #if EXPANDED
 		private readonly Button lengthButton = CreateButton();
+		private readonly Button worldButton = CreateButton();
 #endif
 
 		public LauncherView(Action startGame, Action openMultiplayer, Action openEditor, Action openScenarios, Action openResearch, Action openEnhancements, Action? openOtherGame = null)
@@ -94,6 +95,16 @@ namespace OpenCiv1.UI
 				rules.SaveForNewGames();
 				ShowSoundSetting();
 			};
+			(this.soundButton.Parent as Panel)?.Children.Insert(1, this.worldButton);
+			this.worldButton.Click += (_, _) =>
+			{
+				GameRules rules = GameRules.LoadForNewGames();
+
+				// Normal, normal with open poles, large
+				(rules.LargeWorld, rules.OpenPoles) = rules.LargeWorld ? (false, null) : rules.World.OpenPoles ? (true, (bool?)null) : (false, true);
+				rules.SaveForNewGames();
+				ShowSoundSetting();
+			};
 #endif
 			ShowSoundSetting();
 			LoadPictures();
@@ -112,7 +123,8 @@ namespace OpenCiv1.UI
 			GameRules newGames = GameRules.LoadForNewGames();
 #if EXPANDED
 			this.lengthButton.Content = newGames.Length switch { GameLength.Short => "New games: short, 325 turns", GameLength.Long => "New games: long, 975 turns", _ => "New games: standard, 650 turns" };
-			// It has its own button
+			this.worldButton.Content = newGames.LargeWorld ? "World: large, 160 x 100" : newGames.World.OpenPoles ? "World: normal, open poles" : "World: normal, 80 x 50";
+			// They have their own buttons
 			newGames.Length = GameLength.Standard;
 #endif
 			bool rules = !newGames.IsOriginal();

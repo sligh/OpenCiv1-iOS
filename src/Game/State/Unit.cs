@@ -32,21 +32,21 @@ namespace OpenCiv1
 			return (this.Status & status) != status;
 		}
 
-		public static Unit FromStream(int id, Stream stream)
+		public static Unit FromStream(int id, Stream stream, bool wide = false)
 		{
 			Unit unit = new Unit();
 
 			unit.ID = id;
 			unit.Status = (UnitStatusEnum)LoadAndSave.ReadUInt8(stream);
-			unit.Position = new((sbyte)LoadAndSave.ReadUInt8(stream), (sbyte)LoadAndSave.ReadUInt8(stream));
+			unit.Position = LoadAndSave.ReadPosition(stream, wide);
 			unit.UnitType = (UnitTypeEnum)((sbyte)LoadAndSave.ReadUInt8(stream));
 			unit._remainingMoves = (sbyte)LoadAndSave.ReadUInt8(stream);
 			unit.SpecialMoves = (sbyte)LoadAndSave.ReadUInt8(stream);
-			unit.goToDestination = new((sbyte)LoadAndSave.ReadUInt8(stream), (sbyte)LoadAndSave.ReadUInt8(stream));
+			unit.goToDestination = LoadAndSave.ReadPosition(stream, wide);
 			unit.goToNextDirection = (sbyte)LoadAndSave.ReadUInt8(stream);
 			unit.VisibleByPlayer = LoadAndSave.ReadUInt8(stream);
 			unit.NextUnitID = (sbyte)LoadAndSave.ReadUInt8(stream);
-			unit.HomeCityID = (sbyte)LoadAndSave.ReadUInt8(stream);
+			unit.HomeCityID = LoadAndSave.ReadNumber(stream, wide);
 
 			return unit;
 		}

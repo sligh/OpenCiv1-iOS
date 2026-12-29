@@ -118,7 +118,7 @@ namespace OpenCiv1.Enhancements
 			return IsOwnCity(cityID, playerID) ? cityID : -1;
 		}
 
-		private bool IsOwnCity(int cityID, int playerID) => cityID is >= 0 and < 128 && this.parent.GameData.Cities[cityID].Status != CityStatusEnum.Invalid &&
+		private bool IsOwnCity(int cityID, int playerID) => cityID >= 0 && cityID < this.parent.GameData.Cities.Length && this.parent.GameData.Cities[cityID].Status != CityStatusEnum.Invalid &&
 			this.parent.GameData.Cities[cityID].PlayerID == playerID;
 
 		/// <summary>

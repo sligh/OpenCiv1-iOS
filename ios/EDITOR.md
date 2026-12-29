@@ -53,7 +53,7 @@ Open it with the *Map & Save Editor* card. All changes are made by the shared co
 ### Not included
 - Spaceships, the palace picture, the replay and the hall of fame
 - Rules other than the units (terrain, buildings, technologies): they are not stored in a saved game
-- A size other than 80 × 50, which is fixed in the game
+- A size other than 80 × 50. Games of Civilization Expanded with a large world can be played, but not opened in the editor yet
 - Loading a scenario directly from the start screen, this is planned for the third card. Until then open it in the editor and choose *Play*
 
 ## Limits of the game

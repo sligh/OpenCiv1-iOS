@@ -25,8 +25,20 @@ namespace OpenCiv1
 		private GameData gameData;
 
 		// Local variables used exclusively inside this section
-		public static GSize MapSize = new GSize(80, 50);
-		public static int XMedian = 80 / 2;
+		public int Width => this.gameData.MapWidth;
+		public int Height => this.gameData.MapHeight;
+		private int XMedian => this.gameData.MapWidth / 2;
+
+		// The map is one picture with 4 x 4 layers, each as large as the world
+		private int Layer2X => this.gameData.MapWidth;
+		private int Layer3X => this.gameData.MapWidth * 2;
+		private int Layer4X => this.gameData.MapWidth * 3;
+		private int Layer2Y => this.gameData.MapHeight;
+		private int Layer3Y => this.gameData.MapHeight * 2;
+		private int Layer4Y => this.gameData.MapHeight * 3;
+
+		/// <summary>The cells of the world for a point of the small map, which always has 80 x 50 points</summary>
+		public int MiniMapScale => this.gameData.MapWidth / GameData.NormalWidth;
 
 		/// <summary>Number of cities currently visible on the screen</summary>
 		private List<CityInfo> visibleCities = new List<CityInfo>();
@@ -45,6 +57,24 @@ namespace OpenCiv1
 		/// </summary>
 		public void LoadEarthMap()
 		{
+#if EXPANDED
+			if (this.gameData.IsLargeWorld)
+			{
+				CreateNewEmptyMap();
+
+				string[] rows = Expanded.EarthMap.Map.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(row => row.Trim()).Where(row => row.Length > 0).ToArray();
+
+				for (int y = 0; y < this.Height; y++)
+				{
+					for (int x = 0; x < this.Width; x++)
+					{
+						SetTerrainType(x, y, (TerrainTypeEnum)Scenarios.ScenarioMaps.Letters.IndexOf(rows[y][x]));
+					}
+				}
+
+				return;
+			}
+#endif
 			GBitmap? earthMap = GBitmap.FromPICFile(OpenCiv1Game.ResourcePath + "MAP.PIC", true);
 
 			if (earthMap == null)
@@ -55,7 +85,7 @@ namespace OpenCiv1
 			{
 				bool visible = this.gameData.Map.Visible;
 
-				this.gameData.Map = new GBitmap(320, 200);
+				this.gameData.Map = new GBitmap(this.Width * 4, this.Height * 4);
 				this.gameData.Map.Visible = visible;
 				this.gameData.Map.DrawBitmap(0, 0, earthMap, false);
 
@@ -77,9 +107,9 @@ namespace OpenCiv1
 		{
 			bool visible = this.gameData.Map.Visible;
 
-			this.gameData.Map = new GBitmap(320, 200);
+			this.gameData.Map = new GBitmap(this.Width * 4, this.Height * 4);
 			this.gameData.Map.Visible = visible;
-			this.gameData.Map.FillRectangle(new GRectangle(0, 0, 80, 50), 1, PixelWriteModeEnum.Normal);
+			this.gameData.Map.FillRectangle(new GRectangle(0, 0, this.Width, this.Height), 1, PixelWriteModeEnum.Normal);
 
 			// Add this Map screen to a screen collection so we can inspect it later
 			// this.gameData.Map.Visible = true;
@@ -131,9 +161,21 @@ namespace OpenCiv1
 
 			bool flag = false;
 
-			if (x < 16 && this.parent.Var_d4cc_MapViewX > 64)
+			if (this.gameData.OpenPoles)
 			{
-				x += 80;
+				GPoint screenPosition = GetScreenPosition(x, y);
+
+				if (screenPosition.X < 80 + (2 * 16) || screenPosition.X > 80 + (13 * 16) || screenPosition.Y < 8 + (2 * 16) || screenPosition.Y > 8 + (9 * 16))
+				{
+					DrawVisibleMap(playerID, AdjustXPosition(x - 8), y - 6);
+				}
+
+				return;
+			}
+
+			if (x < 16 && this.parent.Var_d4cc_MapViewX > this.Width - 16)
+			{
+				x += this.Width;
 			}
 
 			if (x < this.parent.Var_d4cc_MapViewX + 2 || x > this.parent.Var_d4cc_MapViewX + 13 ||
@@ -165,7 +207,7 @@ namespace OpenCiv1
 			this.parent.GameEngine.F0_1238_107e_ReportHumanTaxAndPopulation();
 
 			this.parent.Var_d4cc_MapViewX = AdjustXPosition(x);
-			this.parent.Var_d75e_MapViewY = this.parent.CommonTools.CheckValueRange(y, 0, 38);
+			this.parent.Var_d75e_MapViewY = this.parent.CommonTools.CheckValueRange(y, this.gameData.OpenPoles ? -6 : 0, this.Height - (this.gameData.OpenPoles ? 6 : 12));
 
 			// Another error, the code modified first parameter (playerID) to a
 			// Visibility Mask and that conflicts with other code which expects playerID.
@@ -210,6 +252,8 @@ namespace OpenCiv1
 					int mapX = AdjustXPosition(this.parent.Var_d4cc_MapViewX + i);
 					int mapY = this.parent.Var_d75e_MapViewY + j;
 
+					WrapPoles(ref mapX, ref mapY);
+
 					if (this.parent.GlobalPreferences.Debug.DebugMode || (this.parent.GameData.MapVisibility[mapX, mapY] & mapPlayerVisibilityMask) != 0)
 					{
 						DrawCellWithUnit(mapX, mapY);
@@ -236,6 +280,12 @@ namespace OpenCiv1
 					this.parent.CommonTools.CheckValueRange(cityInfo.ScreenPos.X - 8, 80, 999), cityInfo.ScreenPos.Y + 16, 11);
 			}
 
+			if (this.MiniMapScale > 1)
+			{
+				DrawLargeMiniMap();
+				return;
+			}
+
 			int xMap = x - 32;
 			int yMap = y - 19;
 			int mapXSrc;
@@ -255,7 +305,7 @@ namespace OpenCiv1
 			}
 			else
 			{
-				mapXSrc = xMap + 80;
+				mapXSrc = xMap + this.Width;
 			}
 
 			mapXDst = 80;
@@ -267,7 +317,7 @@ namespace OpenCiv1
 
 			mapYSrc = (yMap >= 0) ? yMap : 0;
 			mapYOffset = mapYSrc - yMap;
-			mapYDst = 50 - mapYOffset;
+			mapYDst = this.Height - mapYOffset;
 
 			if (yMap > 0)
 			{
@@ -293,17 +343,17 @@ namespace OpenCiv1
 			}
 			else
 			{
-				this.parent.Graphics.DrawBitmapToScreen(this.gameData.Map, mapXSrc + 240, mapYSrc, mapXDst, mapYDst,
+				this.parent.Graphics.DrawBitmapToScreen(this.gameData.Map, mapXSrc + this.Layer4X, mapYSrc, mapXDst, mapYDst,
 					this.parent.Var_aa_Screen0_Rectangle, 0, mapYOffset + 8);
 
 				if (mapXDst < 80)
 				{
-					this.parent.Graphics.DrawBitmapToScreen(this.gameData.Map, 240, mapYSrc, 80 - mapXDst, mapYDst,
+					this.parent.Graphics.DrawBitmapToScreen(this.gameData.Map, this.Layer4X, mapYSrc, 80 - mapXDst, mapYDst,
 						this.parent.Var_aa_Screen0_Rectangle, mapXDst, mapYOffset + 8);
 				}
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
@@ -321,8 +371,156 @@ namespace OpenCiv1
 			}
 
 			this.parent.DrawTools.DrawShadowRectangle(0, 8, 79, 49, 15, 8);
-			this.parent.DrawTools.DrawRectangle(x - xMap - 1, y - yMap + 7, 17, 10, 15);
+			// With open poles a part of the screen can be behind the edge of the world
+			int top = Math.Max(y, 0), bottom = Math.Min(y + 12, this.Height);
+
+			this.parent.DrawTools.DrawRectangle(x - xMap - 1, top - yMap + 7, 17, this.parent.GameData.OpenPoles ? bottom - top + 1 : 10, 15);
 		}
+
+		/// <summary>
+		/// The whole world on the small map. The part on the screen is always in the middle of its width
+		/// </summary>
+		private void DrawLargeMiniMap()
+		{
+			const int width = GameData.NormalWidth, height = GameData.NormalHeight;
+			int scale = this.MiniMapScale, screenID = this.parent.Var_aa_Screen0_Rectangle.ScreenID;
+			int left = this.parent.Var_d4cc_MapViewX + 7 - (this.Width / 2);
+			int layer = this.parent.GlobalPreferences.Debug.DebugMode ? 0 : this.Layer4X;
+
+			// The points begin at even cells, so they don't flicker when the map moves
+			left -= left & (scale - 1);
+
+			this.parent.Var_6ed6_MiniMapX = left;
+			this.parent.Var_70ea_MiniMapY = 0;
+			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 8, width, height, 0);
+
+			for (int pointY = 0; pointY < height; pointY++)
+			{
+				for (int pointX = 0; pointX < width; pointX++)
+				{
+					byte color = 0;
+
+					for (int i = 0; i < scale * scale; i++)
+					{
+						byte value = this.gameData.Map.GetPixel(layer + AdjustXPosition(left + (pointX * scale) + (i % scale)), (pointY * scale) + (i / scale));
+
+						// Land is more important than water, and water more than an unknown cell
+						color = Math.Max(color, value);
+					}
+
+					if (color != 0)
+					{
+						this.parent.Graphics.SetPixel(screenID, pointX, pointY + 8, color);
+					}
+				}
+			}
+
+			foreach (City city in this.gameData.Cities)
+			{
+				if (city.Status != CityStatusEnum.Invalid && (city.VisibleSize != 0 || city.PlayerID == this.gameData.HumanPlayerID))
+				{
+					GPoint point = GetMiniMapPoint(city.Position.X, city.Position.Y);
+					this.parent.Graphics.SetPixel(screenID, point.X, point.Y + 8, this.parent.Array_1946_PlayerColours[city.PlayerID]);
+				}
+			}
+
+			this.parent.DrawTools.DrawShadowRectangle(0, 8, 79, 49, 15, 8);
+
+			int top = Math.Max(this.parent.Var_d75e_MapViewY, 0), bottom = Math.Min(this.parent.Var_d75e_MapViewY + 12, this.Height);
+
+			this.parent.DrawTools.DrawRectangle(((this.parent.Var_d4cc_MapViewX - left + this.Width) % this.Width / scale) - 1, (top / scale) + 7, 9, ((bottom - top) / scale) + 1, 15);
+		}
+
+		/// <summary>The point of the small map for a cell of the world, without the menu above</summary>
+		public GPoint GetMiniMapPoint(int x, int y) =>
+			new(AdjustXPosition(x - this.parent.Var_6ed6_MiniMapX) / this.MiniMapScale, (y - this.parent.Var_70ea_MiniMapY) / this.MiniMapScale);
+
+		#region Position on the screen
+		/// <summary>
+		/// The upper left corner of a cell on the screen. If the poles are open, the map on the screen goes on behind them with
+		/// the other side of the world, and cells there have their position in this part
+		/// </summary>
+		public GPoint GetScreenPosition(int x, int y) => GetScreenPosition(x, y, out _);
+
+		/// <param name="behindPole">The cell is shown behind a pole, where all directions are reversed</param>
+		public GPoint GetScreenPosition(int x, int y, out bool behindPole)
+		{
+			int column = AdjustXPosition(x - this.parent.Var_d4cc_MapViewX);
+			int row = y - this.parent.Var_d75e_MapViewY;
+
+			behindPole = false;
+
+			if (this.gameData.OpenPoles && (column >= 15 || row < 0 || row >= 12))
+			{
+				int otherColumn = AdjustXPosition(x + this.XMedian - this.parent.Var_d4cc_MapViewX);
+
+				foreach (int otherY in new int[] { -1 - y, (2 * this.Height) - 1 - y })
+				{
+					int otherRow = otherY - this.parent.Var_d75e_MapViewY;
+
+					if (otherColumn < 15 && otherRow >= 0 && otherRow < 12)
+					{
+						behindPole = true;
+						return new((otherColumn * 16) + 80, (otherRow * 16) + 8);
+					}
+				}
+			}
+
+			return new((column * 16) + 80, (row * 16) + 8);
+		}
+
+		/// <summary>The cell of the world at a point of the screen</summary>
+		public GPoint GetCellAt(GPoint screenPosition)
+		{
+			int x = AdjustXPosition(((screenPosition.X - 80) / 16) + this.parent.Var_d4cc_MapViewX);
+			int y = ((screenPosition.Y - 8) / 16) + this.parent.Var_d75e_MapViewY;
+
+			WrapPoles(ref x, ref y);
+
+			return new(x, y);
+		}
+		#endregion
+
+		#region Poles
+		/// <summary>
+		/// Brings a position above or below the map to the other side of the world. Without open poles it stays invalid
+		/// </summary>
+		public void WrapPoles(ref int x, ref int y)
+		{
+			if (!this.gameData.OpenPoles || (y >= 0 && y < this.Height))
+				return;
+
+			y = (y < 0) ? -1 - y : (2 * this.Height) - 1 - y;
+			x = AdjustXPosition(x + this.XMedian);
+		}
+
+		/// <summary>The cell in this direction. It can be outside of the map if the poles are closed</summary>
+		public GPoint Step(GPoint position, GPoint direction)
+		{
+			int x = AdjustXPosition(position.X + direction.X);
+			int y = position.Y + direction.Y;
+			WrapPoles(ref x, ref y);
+
+			WrapPoles(ref x, ref y);
+
+			return new(x, y);
+		}
+
+		/// <summary>A move over a pole. The unit goes on in the opposite direction there</summary>
+		public bool IsOverPole(GPoint position, GPoint direction) => this.gameData.OpenPoles && (position.Y + direction.Y < 0 || position.Y + direction.Y >= this.Height);
+
+		/// <summary>The opposite of the directions 1 to 8</summary>
+		public static int Reverse(int direction) => ((direction + 3) % 8) + 1;
+
+		/// <summary>The frozen sea around the north pole. Submarines can dive under it</summary>
+		public bool IsNorthernIce(int x, int y) => this.gameData.OpenPoles && y >= 0 && y < this.Height / 25 &&
+			GetTerrainType(x, y) is TerrainTypeEnum.Arctic or TerrainTypeEnum.Tundra &&
+			!GetVisibleTerrainImprovements(x, y).HasFlag(TerrainImprovementFlagsEnum.City);
+
+		public bool CanCrossUnderIce(UnitTypeEnum unitType) => this.gameData.OpenPoles && unitType == UnitTypeEnum.Submarine;
+
+		public bool CanDive(UnitTypeEnum unitType, int x, int y) => unitType == UnitTypeEnum.Submarine && IsNorthernIce(x, y);
+		#endregion
 
 		/// <summary>
 		/// Draws map cell with its terrain features, improvements, fog of war, Minor tribe hut and city if present
@@ -338,8 +536,9 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2aea_03ba({x}, {y})");
 
 			// Tile position in screen coordinates
-			int scrX = AdjustXPosition(x - this.parent.Var_d4cc_MapViewX) * 16 + 80;
-			int scrY = (y - this.parent.Var_d75e_MapViewY) * 16 + 8;
+			GPoint screenPosition = GetScreenPosition(x, y);
+			int scrX = screenPosition.X;
+			int scrY = screenPosition.Y;
 
 			if (scrX < 80 || scrX >= 320 || scrY < 8 || scrY > 192)
 			{
@@ -369,6 +568,7 @@ namespace OpenCiv1
 
 						int newX = AdjustXPosition(x + direction.X);
 						int newY = y + direction.Y;
+						WrapPoles(ref newX, ref newY);
 
 						if (ValidateMapCoordinates(newX, newY) && GetTerrainType(newX, newY) != TerrainTypeEnum.Water)
 						{
@@ -427,6 +627,7 @@ namespace OpenCiv1
 
 						int newX = AdjustXPosition(x + direction.X);
 						int newY = y + direction.Y;
+						WrapPoles(ref newX, ref newY);
 
 						if (ValidateMapCoordinates(newX, newY) && GetTerrainType(newX, newY) == TerrainTypeEnum.River)
 						{
@@ -461,6 +662,7 @@ namespace OpenCiv1
 
 						int newX = AdjustXPosition(x + direction.X);
 						int newY = y + direction.Y;
+						WrapPoles(ref newX, ref newY);
 
 						if (ValidateMapCoordinates(newX, newY))
 						{
@@ -497,6 +699,7 @@ namespace OpenCiv1
 
 						int newX = AdjustXPosition(x + direction.X);
 						int newY = y + direction.Y;
+						WrapPoles(ref newX, ref newY);
 
 						if (ValidateMapCoordinates(newX, newY) && GetTerrainType(newX, newY) == terrainType)
 						{
@@ -530,6 +733,7 @@ namespace OpenCiv1
 
 						int newX = AdjustXPosition(x + direction.X);
 						int newY = y + direction.Y;
+						WrapPoles(ref newX, ref newY);
 
 						if (ValidateMapCoordinates(newX, newY))
 						{
@@ -594,6 +798,7 @@ namespace OpenCiv1
 
 						int newX = AdjustXPosition(x + direction.X);
 						int newY = y + direction.Y;
+						WrapPoles(ref newX, ref newY);
 
 						if (ValidateMapCoordinates(newX, newY))
 						{
@@ -687,8 +892,9 @@ namespace OpenCiv1
 			if (unit.UnitType == UnitTypeEnum.None)
 				return false;
 
-			int x = AdjustXPosition(unit.Position.X - this.parent.Var_d4cc_MapViewX) * 16 + 80;
-			int y = (unit.Position.Y - this.parent.Var_d75e_MapViewY) * 16 + 8;
+			GPoint screenPosition = GetScreenPosition(unit.Position.X, unit.Position.Y);
+			int x = screenPosition.X;
+			int y = screenPosition.Y;
 
 			if (x >= 80 && x < 320 && y >= 8 && y < 193)
 			{
@@ -869,12 +1075,12 @@ namespace OpenCiv1
 		{
 			while (x < 0)
 			{
-				x += 80;
+				x += this.Width;
 			}
 
-			while (x >= 80)
+			while (x >= this.Width)
 			{
-				x -= 80;
+				x -= this.Width;
 			}
 
 			return x;
@@ -891,7 +1097,7 @@ namespace OpenCiv1
 			//this.oCPU.Log.EnterBlock($"F0_2aea_1326_CheckMapBounds({xPos}, {yPos})");
 
 			x = AdjustXPosition(x);
-			return x >= 0 && x < 80 && y >= 0 && y < 50;
+			return x >= 0 && x < this.Width && y >= 0 && y < this.Height;
 		}
 
 		/// <summary>
@@ -954,12 +1160,12 @@ namespace OpenCiv1
 
 		public int GetPlayerLandOwnership(int x, int y)
 		{
-			return this.gameData.Map.GetPixel(80 + AdjustXPosition(x), y);
+			return this.gameData.Map.GetPixel(this.Layer2X + AdjustXPosition(x), y);
 		}
 
 		public void SetPlayerLandOwnership(int x, int y, int playerID)
 		{
-			this.gameData.Map.SetPixel(80 + AdjustXPosition(x), y, (byte)playerID);
+			this.gameData.Map.SetPixel(this.Layer2X + AdjustXPosition(x), y, (byte)playerID);
 		}
 
 		/// <summary>
@@ -971,7 +1177,7 @@ namespace OpenCiv1
 		public int GetCityOwner(int x, int y)
 		{
 			// function body
-			return (this.gameData.Map.GetPixel(160 + AdjustXPosition(x), y) & 0x7);
+			return (this.gameData.Map.GetPixel(this.Layer3X + AdjustXPosition(x), y) & 0x7);
 		}
 
 		/// <summary>
@@ -983,9 +1189,9 @@ namespace OpenCiv1
 		public void SetCityOwner(int x, int y, int playerID)
 		{
 			x = AdjustXPosition(x);
-			byte oldValue = this.gameData.Map.GetPixel(x + 160, y);
+			byte oldValue = this.gameData.Map.GetPixel(x + this.Layer3X, y);
 
-			this.gameData.Map.SetPixel(160 + x, y, (byte)((oldValue & 0x8) | playerID), 0);
+			this.gameData.Map.SetPixel(this.Layer3X + x, y, (byte)((oldValue & 0x8) | playerID), 0);
 		}
 
 		/// <summary>
@@ -1006,7 +1212,7 @@ namespace OpenCiv1
 				this.parent.AttackActions.AddUnitToStack(playerID, unitID, activeUnitID);
 			}
 
-			this.gameData.Map.SetPixel(160 + x, y, (byte)(playerID | 0x8));
+			this.gameData.Map.SetPixel(this.Layer3X + x, y, (byte)(playerID | 0x8));
 		}
 
 		/// <summary>
@@ -1028,7 +1234,7 @@ namespace OpenCiv1
 			}
 			else
 			{
-				this.gameData.Map.SetPixel(x + 160, y, (byte)playerID);
+				this.gameData.Map.SetPixel(x + this.Layer3X, y, (byte)playerID);
 			}
 		}
 
@@ -1058,7 +1264,7 @@ namespace OpenCiv1
 				}
 
 				// Instruction address 0x2aea:0x14d3, size: 3
-				this.gameData.Map.SetPixel(x + 160, y, 0);
+				this.gameData.Map.SetPixel(x + this.Layer3X, y, 0);
 			}
 
 			return -1;
@@ -1073,7 +1279,7 @@ namespace OpenCiv1
 		public int GetCellActiveUnitPlayerID(int x, int y)
 		{
 			x = AdjustXPosition(x);
-			int value = this.gameData.Map.GetPixel(x + 160, y);
+			int value = this.gameData.Map.GetPixel(x + this.Layer3X, y);
 
 			if ((value & 8) != 0)
 			{
@@ -1095,7 +1301,7 @@ namespace OpenCiv1
 		public void ActiveUnitSetFlag8(int x, int y)
 		{
 			x = AdjustXPosition(x);
-			this.gameData.Map.SetPixel(x + 160, y, (byte)((this.gameData.Map.GetPixel(x + 160, y) & 0x7) | 0x8), 0);
+			this.gameData.Map.SetPixel(x + this.Layer3X, y, (byte)((this.gameData.Map.GetPixel(x + this.Layer3X, y) & 0x7) | 0x8), 0);
 		}
 
 		/// <summary>
@@ -1128,6 +1334,7 @@ namespace OpenCiv1
 
 				int newX = AdjustXPosition(x + direction.X);
 				int newY = y + direction.Y;
+				WrapPoles(ref newX, ref newY);
 
 				if (ValidateMapCoordinates(newX, newY))
 				{
@@ -1155,8 +1362,8 @@ namespace OpenCiv1
 		{
 			x = AdjustXPosition(x);
 
-			return (TerrainImprovementFlagsEnum)(this.gameData.Map.GetPixel(x, y + 100) |
-				(this.gameData.Map.GetPixel(x, y + 150) << 4));
+			return (TerrainImprovementFlagsEnum)(this.gameData.Map.GetPixel(x, y + this.Layer3Y) |
+				(this.gameData.Map.GetPixel(x, y + this.Layer4Y) << 4));
 		}
 
 		/// <summary>
@@ -1169,8 +1376,8 @@ namespace OpenCiv1
 		{
 			x = AdjustXPosition(x);
 
-			return (TerrainImprovementFlagsEnum)(this.gameData.Map.GetPixel(x + 80, y + 100) |
-				(this.gameData.Map.GetPixel(x + 80, y + 150) << 4));
+			return (TerrainImprovementFlagsEnum)(this.gameData.Map.GetPixel(x + this.Layer2X, y + this.Layer3Y) |
+				(this.gameData.Map.GetPixel(x + this.Layer2X, y + this.Layer4Y) << 4));
 		}
 
 		/// <summary>
@@ -1181,8 +1388,8 @@ namespace OpenCiv1
 		public void UpdateVisibleCellStatus(int x, int y)
 		{
 			x = AdjustXPosition(x);
-			this.gameData.Map.SetPixel(x + 80, y + 100, (byte)this.gameData.Map.GetPixel(x, y + 100), 0);
-			this.gameData.Map.SetPixel(x + 80, y + 150, (byte)this.gameData.Map.GetPixel(x, y + 150), 0);
+			this.gameData.Map.SetPixel(x + this.Layer2X, y + this.Layer3Y, (byte)this.gameData.Map.GetPixel(x, y + this.Layer3Y), 0);
+			this.gameData.Map.SetPixel(x + this.Layer2X, y + this.Layer4Y, (byte)this.gameData.Map.GetPixel(x, y + this.Layer4Y), 0);
 		}
 
 		/// <summary>
@@ -1200,26 +1407,26 @@ namespace OpenCiv1
 			if (improvements == TerrainImprovementFlagsEnum.None)
 			{
 				// Instruction address 0x2aea:0x16b7, size: 3
-				this.gameData.Map.SetPixel(x, y + 100, 0);
+				this.gameData.Map.SetPixel(x, y + this.Layer3Y, 0);
 
 				// Instruction address 0x2aea:0x16cf, size: 3
-				this.gameData.Map.SetPixel(x, y + 150, 0);
+				this.gameData.Map.SetPixel(x, y + this.Layer4Y, 0);
 			}
 			else if (improvements >= TerrainImprovementFlagsEnum.RailRoad)
 			{
 				// Instruction address 0x2aea:0x1691, size: 5
-				ushort current = this.gameData.Map.GetPixel(x, y + 150);
+				ushort current = this.gameData.Map.GetPixel(x, y + this.Layer4Y);
 
 				// Instruction address 0x2aea:0x16cf, size: 3
-				this.gameData.Map.SetPixel(x, y + 150, (byte)(((ushort)improvements >> 4) | current));
+				this.gameData.Map.SetPixel(x, y + this.Layer4Y, (byte)(((ushort)improvements >> 4) | current));
 			}
 			else
 			{
 				// Instruction address 0x2aea:0x1672, size: 5
-				ushort current = this.gameData.Map.GetPixel(x, y + 100);
+				ushort current = this.gameData.Map.GetPixel(x, y + this.Layer3Y);
 
 				// Instruction address 0x2aea:0x16cf, size: 3
-				this.gameData.Map.SetPixel(x, y + 100, (byte)(current | (ushort)improvements));
+				this.gameData.Map.SetPixel(x, y + this.Layer3Y, (byte)(current | (ushort)improvements));
 			}
 
 			if (this.parent.Var_6b90_CurrentPlayer == this.parent.GameData.HumanPlayerID)
@@ -1242,13 +1449,13 @@ namespace OpenCiv1
 			if (((int)improvements & 0xf) != 0)
 			{
 				// Instruction address 0x2aea:0x171c, size: 3
-				this.gameData.Map.SetPixel(x, y + 100, (byte)(((~(int)improvements) & this.gameData.Map.GetPixel(x, y + 100)) & 0xff), 0);
+				this.gameData.Map.SetPixel(x, y + this.Layer3Y, (byte)(((~(int)improvements) & this.gameData.Map.GetPixel(x, y + this.Layer3Y)) & 0xff), 0);
 			}
 
 			if ((((int)improvements & 0xf0) != 0))
 			{
 				// Instruction address 0x2aea:0x1751, size: 3
-				this.gameData.Map.SetPixel(x, y + 150, (byte)(((~((int)improvements >> 4)) & this.gameData.Map.GetPixel(x, y + 150)) & 0xff), 0);
+				this.gameData.Map.SetPixel(x, y + this.Layer4Y, (byte)(((~((int)improvements >> 4)) & this.gameData.Map.GetPixel(x, y + this.Layer4Y)) & 0xff), 0);
 			}
 		}
 
@@ -1256,14 +1463,14 @@ namespace OpenCiv1
 		{
 			x = AdjustXPosition(x);
 
-			this.gameData.Map.SetPixel(240 + x, y, (byte)value);
+			this.gameData.Map.SetPixel(this.Layer4X + x, y, (byte)value);
 		}
 
 		public int GetMiniMapCell(int x, int y)
 		{
 			x = AdjustXPosition(x);
 
-			return this.gameData.Map.GetPixel(240 + x, y);
+			return this.gameData.Map.GetPixel(this.Layer4X + x, y);
 		}
 
 		/// <summary>
@@ -1278,7 +1485,7 @@ namespace OpenCiv1
 
 			x = AdjustXPosition(x);
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
@@ -1306,7 +1513,7 @@ namespace OpenCiv1
 
 			x = AdjustXPosition(x);
 
-			if (y > 1 && y < 48 &&
+			if (y > 1 && y < this.Height - 2 &&
 				(((x & 0x3) * 4) + (y & 0x3)) == ((((x / 4) * 13) + ((y / 4) * 11) + this.parent.GameData.RandomSeed) & 0xf))
 			{
 				return true;
@@ -1328,7 +1535,7 @@ namespace OpenCiv1
 			x = AdjustXPosition(x);
 
 			// When 'Minor Tribe Hut' is explored the (this.oParent.GameData.MapVisibility[x, y] & 0x1) != 0
-			if (y > 1 && y < 48 && terrainType != TerrainTypeEnum.Water &&
+			if (y > 1 && y < this.Height - 2 && terrainType != TerrainTypeEnum.Water &&
 				!GetVisibleTerrainImprovements(x, y).HasFlag(TerrainImprovementFlagsEnum.City) &&
 				(this.parent.GameData.MapVisibility[x, y] & 0x1) == 0 &&
 				(((x & 0x3) * 4) + (y & 0x3)) == ((((x / 4) * 13) + ((y / 4) * 11) + this.parent.GameData.RandomSeed + 8) & 0x1f))
@@ -1360,7 +1567,7 @@ namespace OpenCiv1
 		{
 			x = AdjustXPosition(x);
 
-			return this.gameData.Map.GetPixel(x, y + 50);
+			return this.gameData.Map.GetPixel(x, y + this.Layer2Y);
 		}
 
 		/// <summary>
@@ -1373,7 +1580,7 @@ namespace OpenCiv1
 		{
 			x = AdjustXPosition(x);
 
-			this.gameData.Map.SetPixel(x, y + 50, (byte)groupID);
+			this.gameData.Map.SetPixel(x, y + this.Layer2Y, (byte)groupID);
 		}
 
 		/// <summary>
@@ -1402,14 +1609,14 @@ namespace OpenCiv1
 		{
 			x = AdjustXPosition(x);
 
-			return this.gameData.Map.GetPixel(x + 80, y + 50);
+			return this.gameData.Map.GetPixel(x + this.Layer2X, y + this.Layer2Y);
 		}
 
 		public void SetBuildLocationScore(int x, int y, int score)
 		{
 			x = AdjustXPosition(x);
 
-			this.gameData.Map.SetPixel(80 + x, y + 50, (byte)score);
+			this.gameData.Map.SetPixel(this.Layer2X + x, y + this.Layer2Y, (byte)score);
 		}
 
 		public TerrainMapGroupTypeEnum GetGroupType(int x, int y)
@@ -1537,15 +1744,33 @@ namespace OpenCiv1
 			size = GSize.Abs(size);
 
 			// Fix the Equator Line if required
-			if (size.Width > MapManagement.XMedian)
+			if (size.Width > this.XMedian)
 			{
-				size.Width = MapManagement.MapSize.Width - size.Width;
+				size.Width = this.Width - size.Width;
 			}
 
 			return Math.Max(size.Width, size.Height);
 		}
 
 		public GPoint GetDistanceOffset(GPoint start, GPoint end)
+		{
+			GPoint direct = GetDirectOffset(start, end);
+
+			if (!this.gameData.OpenPoles)
+				return direct;
+
+			// The way over one of the poles can be shorter
+			GPoint otherSide = new(AdjustXPosition(end.X + this.XMedian), 0);
+			GPoint north = GetDirectOffset(start, new GPoint(otherSide.X, -1 - end.Y));
+			GPoint south = GetDirectOffset(start, new GPoint(otherSide.X, (2 * this.Height) - 1 - end.Y));
+			GPoint overPole = (Length(north) <= Length(south)) ? north : south;
+
+			return (Length(overPole) < Length(direct)) ? overPole : direct;
+		}
+
+		private static int Length(GPoint offset) => Math.Max(Math.Abs(offset.X), Math.Abs(offset.Y));
+
+		private GPoint GetDirectOffset(GPoint start, GPoint end)
 		{
 			// Here we assume Y to be in the range 0..MapSize.Height, anything else is illegal
 			// Y = start.Y, Y1 = end.Y
@@ -1566,7 +1791,7 @@ namespace OpenCiv1
 				// X = 10, X1 = 70, (X1 - X) = 60 > 40 -> X1 - (X + 80) = 70 - 90 = -20, OK
 				// X = 19, X1 = 60, (X1 - X) = 41 > 40 -> X1 - (X + 80) = 60 - 99 = -39, OK
 				// X = 9, X1 = 50, (X1 - X) = 41 > 40 -> X1 - (X + 80) = 50 - 89 = -39, OK
-				return new GPoint(end.X - (start.X + MapSize.Width), end.Y - start.Y);
+				return new GPoint(end.X - (start.X + this.Width), end.Y - start.Y);
 			}
 			else if (start.X > end.X && (start.X - end.X) > XMedian)
 			{
@@ -1575,7 +1800,7 @@ namespace OpenCiv1
 				// X = 70, X1 = 10, (X - X1) = 60 > 40 -> (X1 + 80) - X = 90 - 70 = 20, OK
 				// X = 60, X1 = 19, (X - X1) = 41 > 40 -> (X1 + 80) - X = 99 - 60 = 39, OK
 				// X = 50, X1 = 9, (X - X1) = 41 > 40 -> (X1 + 80) - X = 89 - 50 = 39, OK
-				return new GPoint((end.X + MapSize.Width) - start.X, end.Y - start.Y);
+				return new GPoint((end.X + this.Width) - start.X, end.Y - start.Y);
 			}
 
 			// Both start and end X positions are in the same median area (difference is smaller than XMedian)
@@ -1628,7 +1853,7 @@ namespace OpenCiv1
 
 			x = AdjustXPosition(x);
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
@@ -1675,7 +1900,7 @@ namespace OpenCiv1
 			int minDistance = 999;
 			int cityID = -1;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 

@@ -89,6 +89,9 @@ namespace OpenCiv1.Tests
 				Run("city list", TestCityList);
 				Run("build queue", TestQueue);
 				Run("map to zoom", TestZoomMap);
+#if EXPANDED
+				Run("large world", TestLargeWorld);
+#endif
 				Run("backup page", TestBackupPage);
 				Run("campaign page", TestCampaignPage);
 				Run("film page", TestFilmPage);
@@ -1501,6 +1504,41 @@ namespace OpenCiv1.Tests
 			Click("Original view");
 			Expect(original, "The button doesn't work");
 		}
+
+#if EXPANDED
+		private static void TestLargeWorld()
+		{
+			OpenCiv1Game game = EditorDocument.NewMap("").Game;
+			game.GameData.SetWorld(160, 100, true);
+			game.Var_d76a_EarthMap = true;
+			game.MapInitAndIntro.GenerateNewMap();
+			game.StartGameMenu.LoadGameBitmaps();
+
+			List<GPoint> touches = new();
+			WorldView page = new((cell, _) => touches.Add(cell), () => { }, _ => { });
+			game.WorldMap.Active = true;
+			game.WorldMap.HandleRequests(1, 128);
+			Expect(page.Update(game.WorldMap), "There is no picture");
+			window.Content = page;
+			Update();
+			page.Canvas.ShowAll();
+			Update();
+			Picture("large world map");
+
+			foreach (GPoint cell in new GPoint[] { new(150, 40), new(20, 95), new(3, 2) })
+			{
+				page.Canvas.CenterOn(cell);
+				Update();
+				Point position = page.Canvas.TranslatePoint(page.Canvas.GetCellCenter(cell), window)!.Value;
+				window.MouseDown(position, MouseButton.Left);
+				window.MouseUp(position, MouseButton.Left);
+				Update();
+				Expect(touches.Count > 0 && touches[^1] == cell, $"The touch on {cell} has another cell");
+			}
+
+			Picture("large world pole");
+		}
+#endif
 
 		private static void TestRules()
 		{

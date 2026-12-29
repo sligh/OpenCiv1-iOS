@@ -48,6 +48,12 @@ namespace OpenCiv1
 				this.parent.GameData.Players[playerID].Continents[i].Attack = 0;
 			}
 
+			if (MapUnitRoles.GetLength(0) != this.parent.GameData.MapWidth / 4)
+			{
+				// The size of the world is known only when a game is started or loaded
+				MapUnitRoles = new int[this.parent.GameData.MapWidth / 4, (this.parent.GameData.MapHeight + 3) / 4];
+			}
+
 			for (int i = 0; i < MapUnitRoles.GetLength(0); i++)
 			{
 				for (int j = 0; j < MapUnitRoles.GetLength(1); j++)
@@ -113,7 +119,7 @@ namespace OpenCiv1
 				this.parent.GameData.Players[playerID].UnitsInProduction[i] = 0;
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
@@ -558,7 +564,7 @@ namespace OpenCiv1
 							minimumDistance = int.MaxValue;
 							int selectedCityID = -1;
 
-							for (int i = 0; i < 128; i++)
+							for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 							{
 								if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 								{
@@ -614,7 +620,7 @@ namespace OpenCiv1
 				{
 					int maximumAttackScore = -1;
 
-					for(int i = 0; i < 128; i++)
+					for(int i = 0; i < this.parent.GameData.Cities.Length; i++)
 					{
 						int attackScore = -1;
 
@@ -640,6 +646,7 @@ namespace OpenCiv1
 
 										int newX = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Cities[i].Position.X + direction.X);
 										int newY = this.parent.GameData.Cities[i].Position.Y + direction.Y;
+										this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 										if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 										{
@@ -675,7 +682,7 @@ namespace OpenCiv1
 						{
 							bool playerCityNearby = false;
 
-							for (int j = 0; j < 128; j++)
+							for (int j = 0; j < this.parent.GameData.Cities.Length; j++)
 							{
 								if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[j].PlayerID == playerID ||
 									this.parent.MapManagement.GetDistance(this.parent.GameData.Cities[i].Position,
@@ -712,6 +719,7 @@ namespace OpenCiv1
 
 						int newX = this.parent.MapManagement.AdjustXPosition(unit.GoToDestination.X + direction.X);
 						int newY = unit.GoToDestination.Y + direction.Y;
+						this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 						if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
 							this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY) == -1)
@@ -773,6 +781,7 @@ namespace OpenCiv1
 
 							int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
 							int newY = unitY + direction.Y;
+							this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 							if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 							{
@@ -823,10 +832,10 @@ namespace OpenCiv1
 
 				if (unitRoleType == UnitStrategyTypeEnum.Settle && unitType.CanFoundCities() &&
 					this.parent.GameData.DifficultyLevel != 0 &&
-					this.parent.GameData.HumanPlayerID == ((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
+					this.parent.GameData.HumanPlayerID == ((nearestCityID >= 0 && nearestCityID < this.parent.GameData.Cities.Length) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
 					!isUnitNear &&
 					nearestCityDistance > 1 &&
-					playerID != ((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
+					playerID != ((nearestCityID >= 0 && nearestCityID < this.parent.GameData.Cities.Length) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) &&
 					this.parent.GameData.Players[playerID].DiscoveredTechnologyCount < this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].DiscoveredTechnologyCount &&
 					buildScore > 8 &&
 					(14 - nearestCityDistance) <= buildScore)
@@ -937,7 +946,7 @@ namespace OpenCiv1
 						else
 						{
 							if (continentStrategy == UnitStrategyTypeEnum.SeaTransport &&
-								(nearestCityID >= 0 && nearestCityID < 128 && this.parent.GameData.Cities[nearestCityID].ActualSize / 5 < (newUnitDirection++)))
+								(nearestCityID >= 0 && nearestCityID < this.parent.GameData.Cities.Length && this.parent.GameData.Cities[nearestCityID].ActualSize / 5 < (newUnitDirection++)))
 							{
 								this.parent.GameData.Players[playerID].Units[nextUnitID].ClearStatusFlags(UnitStatusEnum.Fortified);
 
@@ -953,7 +962,7 @@ namespace OpenCiv1
 						int minimumDistance = 999;
 						UnitStrategyTypeEnum currentContinentStrategy = UnitStrategyTypeEnum.Settle;
 
-						for (int i = 0; i < 128; i++)
+						for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 						{
 							if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID &&
 								(this.parent.GameData.Cities[i].Status & CityStatusEnum.WaterAccess) != CityStatusEnum.None)
@@ -1023,6 +1032,7 @@ namespace OpenCiv1
 
 								int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
 								int newY = unitY + direction.Y;
+								this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 								if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
 									this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Water)
@@ -1053,7 +1063,7 @@ namespace OpenCiv1
 												chooseNewDirection = true;
 											}
 
-											if (chooseNewDirection && this.parent.GameData.Continents[newGroupID].BuildSiteCount > 4 && newY > 1 && newY < 48)
+											if (chooseNewDirection && this.parent.GameData.Continents[newGroupID].BuildSiteCount > 4 && newY > 1 && newY < this.parent.GameData.MapHeight - 2)
 											{
 												if (unit.RemainingMoves > 3)
 												{
@@ -1104,7 +1114,7 @@ namespace OpenCiv1
 							{
 								int minimumDistance = 999;
 
-								for (int i = (this.parent.GameData.TurnCount & 0x7); i < 128; i += 8)
+								for (int i = (this.parent.GameData.TurnCount & 0x7); i < this.parent.GameData.Cities.Length; i += 8)
 								{
 									int cityPlayerID = this.parent.GameData.Cities[i].PlayerID;
 
@@ -1135,7 +1145,7 @@ namespace OpenCiv1
 									selectedGroupID = groupID;
 								}
 
-								for (int i = 0; i < 128; i++)
+								for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 								{
 									if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 									{
@@ -1171,6 +1181,7 @@ namespace OpenCiv1
 
 									int newX = this.parent.MapManagement.AdjustXPosition((direction.X * i) + unit.Position.X);
 									int newY = (direction.Y * i) + unit.Position.Y;
+									this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 									if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) && 
 										this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Water &&
@@ -1281,6 +1292,7 @@ namespace OpenCiv1
 
 								int newX = this.parent.MapManagement.AdjustXPosition(direction.X + unitX);
 								int newY = direction.Y + unitY;
+								this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 								if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 								{
@@ -1298,8 +1310,7 @@ namespace OpenCiv1
 												this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Hills ||
 												this.parent.MapManagement.CellHasSpecialResource(newX, newY))
 											{
-												if (this.parent.MapManagement.GetDistance(newX - this.parent.GameData.Cities[nearestCityID].Position.X,
-													newY - this.parent.GameData.Cities[nearestCityID].Position.Y) < 3)
+												if (this.parent.MapManagement.GetDistance(newX, newY, this.parent.GameData.Cities[nearestCityID].Position) < 3)
 												{
 													unit.GoToDestination = new(newX, newY);
 
@@ -1315,7 +1326,7 @@ namespace OpenCiv1
 						if ((this.parent.MapManagement.GetVisibleTerrainImprovements(unitX, unitY) & TerrainImprovementFlagsEnum.Road) != TerrainImprovementFlagsEnum.Road &&
 							terrainType != TerrainTypeEnum.River || this.parent.GameEngine.F0_1ade_22b5_PlayerHasTechnology(playerID, TechnologyAdvanceEnum.BridgeBuilding))
 						{
-							if (((nearestCityID >= 0 && nearestCityID < 128) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) == playerID)
+							if (((nearestCityID >= 0 && nearestCityID < this.parent.GameData.Cities.Length) ? this.parent.GameData.Cities[nearestCityID].PlayerID : -1) == playerID)
 							{
 								if (nearestCityDistance > 2 || (terrainType != TerrainTypeEnum.Plains && terrainType != TerrainTypeEnum.Grassland))
 								{
@@ -1329,6 +1340,7 @@ namespace OpenCiv1
 
 										int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
 										int newY = unitY + direction.Y;
+										this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 										if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
 											(this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY) & TerrainImprovementFlagsEnum.Road) == TerrainImprovementFlagsEnum.Road)
@@ -1385,6 +1397,7 @@ namespace OpenCiv1
 
 						int newX = this.parent.MapManagement.AdjustXPosition(unit.Position.X + direction.X);
 						int newY = unit.Position.Y + direction.Y;
+						this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 						if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) && (GetMapUnitRoles(newX, newY) & 0x3) == 0)
 						{
@@ -1464,6 +1477,7 @@ namespace OpenCiv1
 
 					int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
 					int newY = unitY + direction.Y;
+					this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 					if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 					{
@@ -1718,6 +1732,7 @@ namespace OpenCiv1
 
 										newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
 										newY = unitY + direction.Y;
+										this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 										if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
 											this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Water && GetMapUnitRoles(newX, newY) == 0)
@@ -1731,6 +1746,7 @@ namespace OpenCiv1
 
 											int neighbourX = this.parent.MapManagement.AdjustXPosition(newX + direction.X);
 											int neighbourY = direction.Y + newY;
+											this.parent.MapManagement.WrapPoles(ref neighbourX, ref neighbourY);
 
 											if (this.parent.MapManagement.ValidateMapCoordinates(neighbourX, neighbourY))
 											{
@@ -1991,7 +2007,7 @@ namespace OpenCiv1
 		{
 			//this.oCPU.Log.EnterBlock($"F0_25fb_3459({playerID}, {groupID})");
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].PlayerID == playerID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 				{
@@ -2052,6 +2068,7 @@ namespace OpenCiv1
 
 				int newX = this.parent.MapManagement.AdjustXPosition(x + direction.X);
 				int newY = y + direction.Y;
+				this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 				if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) && 
 					this.parent.MapManagement.GetTerrainType(newX, newY) == TerrainTypeEnum.Water &&
@@ -2063,6 +2080,7 @@ namespace OpenCiv1
 
 						int newX1 = this.parent.MapManagement.AdjustXPosition(newX + direction.X);
 						int newY1 = newY + direction.Y;
+						this.parent.MapManagement.WrapPoles(ref newX1, ref newY1);
 
 						if (this.parent.MapManagement.ValidateMapCoordinates(newX1, newY1) &&
 							this.parent.MapManagement.GetTerrainType(newX1, newY1) != TerrainTypeEnum.Water &&
@@ -2110,7 +2128,7 @@ namespace OpenCiv1
 			int nearestCityID;
 			int nearestCityDistance;
 
-			if (unitY < 2 || unitY >= 48)
+			if (unitY < 2 || unitY >= this.parent.GameData.MapHeight - 2)
 			{
 				this.parent.UnitManagement.F0_1866_0f10_DeleteUnit(playerID, unitID);
 
@@ -2135,12 +2153,13 @@ namespace OpenCiv1
 
 					int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
 					int newY = unitY + direction.Y;
+					this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 					if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 					{
 						if (nearestCityDistance < 9 && this.parent.MapManagement.GetTerrainType(newX, newY) != TerrainTypeEnum.Water &&
 							!this.parent.MapManagement.GetVisibleTerrainImprovements(newX, newY).HasFlag(TerrainImprovementFlagsEnum.City) &&
-							this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY) == -1 && newY > 1 && newY < 48)
+							this.parent.MapManagement.GetCellActiveUnitPlayerID(newX, newY) == -1 && newY > 1 && newY < this.parent.GameData.MapHeight - 2)
 						{
 							if ((this.parent.GameData.MapVisibility[newX, newY] & (0x1 << this.parent.GameData.HumanPlayerID)) != 0 &&
 								this.parent.GameData.Cities[nearestCityID].PlayerID == this.parent.GameData.HumanPlayerID &&
@@ -2176,7 +2195,7 @@ namespace OpenCiv1
 					int maximumCityProfit = 0;
 					int cityID = -1;
 
-					for (int i = 0; i < 128; i++)
+					for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 					{
 						if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 						{
@@ -2317,6 +2336,7 @@ namespace OpenCiv1
 
 				int newX = this.parent.MapManagement.AdjustXPosition(unitX + direction.X);
 				int newY = unitY + direction.Y;
+				this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 				if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 				{

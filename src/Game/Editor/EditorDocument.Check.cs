@@ -155,7 +155,7 @@ namespace OpenCiv1.Editor
 
 					foreach (Unit unit in stack.Where(unit => unit.HomeCityID != -1))
 					{
-						if (unit.HomeCityID < 0 || unit.HomeCityID > 127 || GetCity(unit.HomeCityID).Status == CityStatusEnum.Invalid ||
+						if (unit.HomeCityID < 0 || unit.HomeCityID >= this.Data.Cities.Length || GetCity(unit.HomeCityID).Status == CityStatusEnum.Invalid ||
 							GetCity(unit.HomeCityID).PlayerID != playerID)
 						{
 							problems.Add(new(false, $"{name} has a home city that doesn't exist or belongs to another civilization.", stack.Key));
@@ -255,7 +255,7 @@ namespace OpenCiv1.Editor
 
 						ActivatePlayer(playerID);
 
-						if (unit.HomeCityID < -1 || unit.HomeCityID > 127 || (unit.HomeCityID != -1 &&
+						if (unit.HomeCityID < -1 || unit.HomeCityID >= this.Data.Cities.Length || (unit.HomeCityID != -1 &&
 							(GetCity(unit.HomeCityID).Status == CityStatusEnum.Invalid || GetCity(unit.HomeCityID).PlayerID != playerID)))
 						{
 							unit.HomeCityID = (short)FindHomeCity(playerID, unit.Position);

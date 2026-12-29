@@ -19,6 +19,16 @@ The source is compiled twice. Without the symbol `EXPANDED` it's the original ga
 - Computer players research, build and use everything here. In 16 test games, half of the players with the additions and half without, both sides had 8 wins and almost the same points. The additions give more ways to play and no way that always wins.
 - The scenarios give each nation the new advances that fit its knowledge and the year.
 
+## Large worlds and open poles
+
+Only new games can have them; the size of a world never changes afterwards. Games that were started before, scenarios, maps of the editor and online games stay as they are: 80 x 50 squares with closed poles.
+
+- **Where to choose:** the button "World" on the start screen, for "Start a New Game" and "EARTH". "Customize World" asks for the size, the poles and the length of the game after its other questions, and suggests 975 turns for a large world.
+- **Large world:** 160 x 100 squares, four times as many, and up to 250 cities instead of 128. A civilization still has up to 128 units. The small map shows the whole world at half of the scale.
+- **Earth:** a new map with 160 x 100 squares from the coastlines of [Natural Earth](https://www.naturalearthdata.com) (public domain), made by `ios/Scenarios/make-maps.py`.
+- **Open poles:** whoever leaves the map at the top or the bottom comes back at the same edge, half around the world: north of 10, 0 is 90, 0. The map on the screen continues there, and Go To takes the way over the pole if it is shorter. Land units and aircraft cross both poles. Submarines dive under the ice of the North Pole, but not of the South Pole, where there is land. Other ships can't. Large worlds have open poles if nothing else is chosen, normal worlds closed ones.
+- **Not yet:** the editor can't open games with a large world, and online games can't have one.
+
 ## Advances
 
 | Advance | Needs | Gives |

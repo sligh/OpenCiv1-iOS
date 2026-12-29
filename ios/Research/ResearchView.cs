@@ -180,7 +180,7 @@ namespace OpenCiv1.UI
 			{
 				try
 				{
-					EditorDocument document = EditorDocument.Open(file);
+					EditorDocument document = EditorDocument.OpenToRead(file);
 
 					this.start = ResearchState.FromGame(document.Game, document.HumanPlayerID);
 					this.startText = file.Details;

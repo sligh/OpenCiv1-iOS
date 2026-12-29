@@ -21,7 +21,8 @@ namespace OpenCiv1.Enhancements
 			public readonly HashSet<int> Attackers = new();
 		}
 
-		private const int Width = 80, Height = 50;
+		private int Width => this.Data.MapWidth;
+		private int Height => this.Data.MapHeight;
 		private const int Unreachable = int.MaxValue;
 
 		private readonly OpenCiv1Game parent;
@@ -67,7 +68,7 @@ namespace OpenCiv1.Enhancements
 		{
 			for (int i = 1; i < 9; i++)
 			{
-				GPoint neighbor = new(this.Map.AdjustXPosition(cell.X + this.parent.MoveDirections[i].X), cell.Y + this.parent.MoveDirections[i].Y);
+				GPoint neighbor = this.Map.Step(cell, this.parent.MoveDirections[i]);
 
 				if (this.Map.ValidateMapCoordinates(neighbor))
 				{
@@ -80,7 +81,7 @@ namespace OpenCiv1.Enhancements
 		{
 			for (int i = 1; i < 9; i++)
 			{
-				if (this.Map.AdjustXPosition(from.X + this.parent.MoveDirections[i].X) == to.X && from.Y + this.parent.MoveDirections[i].Y == to.Y)
+				if (this.Map.Step(from, this.parent.MoveDirections[i]) == to)
 					return i;
 			}
 

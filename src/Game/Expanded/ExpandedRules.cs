@@ -21,7 +21,7 @@ namespace OpenCiv1
 
 		private readonly OpenCiv1Game parent;
 		/// <summary>The turn in which an airport was used</summary>
-		private readonly int[] airlifts = new int[128];
+		private readonly int[] airlifts = new int[GameData.LargeCityCount];
 		private readonly HashSet<(int PlayerID, UnitTypeEnum UnitType)> reportedUpgrades = new();
 
 		public ExpandedRules(OpenCiv1Game parent)
@@ -137,7 +137,7 @@ namespace OpenCiv1
 
 			for (int i = 0; i < 21; i++)
 			{
-				GPoint cell = new(this.Map.AdjustXPosition(city.Position.X + this.parent.CityOffsets[i].X), city.Position.Y + this.parent.CityOffsets[i].Y);
+				GPoint cell = this.Map.Step(city.Position, this.parent.CityOffsets[i]);
 
 				if (this.Map.ValidateMapCoordinates(cell) && filter(cell))
 				{
@@ -421,7 +421,7 @@ namespace OpenCiv1
 
 		#region Flights
 		private GPoint GetNeighbour(GPoint position, int direction) =>
-			new(this.Map.AdjustXPosition(position.X + this.parent.MoveDirections[direction].X), position.Y + this.parent.MoveDirections[direction].Y);
+			this.Map.Step(position, this.parent.MoveDirections[direction]);
 
 		private bool IsFreeLand(GPoint cell) => this.Map.ValidateMapCoordinates(cell) && this.Map.GetTerrainType(cell.X, cell.Y) != TerrainTypeEnum.Water &&
 			this.Map.GetCellActiveUnitID(cell.X, cell.Y) == -1 && !this.Map.GetVisibleTerrainImprovements(cell.X, cell.Y).HasFlag(TerrainImprovementFlagsEnum.City);
@@ -542,9 +542,9 @@ namespace OpenCiv1
 			int bestDistance = int.MaxValue;
 			int group = this.Map.GetGroupID(unit.Position.X, unit.Position.Y);
 
-			for (int y = 1; y < 49; y++)
+			for (int y = 1; y < this.Map.Height - 1; y++)
 			{
-				for (int x = 0; x < 80; x++)
+				for (int x = 0; x < this.Map.Width; x++)
 				{
 					TerrainTypeEnum terrain = this.Map.GetTerrainType(x, y);
 					GPoint cell = new(x, y);

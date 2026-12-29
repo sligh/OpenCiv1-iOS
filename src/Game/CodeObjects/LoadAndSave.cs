@@ -126,7 +126,8 @@ namespace OpenCiv1
 			{
 				FileStream reader = new FileStream($"{OpenCiv1Game.GamePath}{filename}", FileMode.Open, FileAccess.Read);
 
-				int start = SaveFormat.ReadHeader(reader) ? SaveFormat.HeaderLength : 0;
+				SaveFormat.ReadHeader(reader, out _);
+				int start = (int)reader.Position;
 
 				reader.Seek(start + 2, SeekOrigin.Begin);
 				int humanPlayerID = ReadInt16(reader);
@@ -336,7 +337,16 @@ namespace OpenCiv1
 		public void ReadGameData(Stream reader)
 		{
 			// Games of the other version have another format
-			bool original = !SaveFormat.ReadHeader(reader);
+			bool original = !SaveFormat.ReadHeader(reader, out WorldInfo world);
+
+			if (this.parent.GameData.Map.Width != world.Width * 4 || this.parent.GameData.Map.Height != world.Height * 4)
+				throw new InvalidDataException("The map doesn't belong to this game.");
+
+			// Numbers up to 254 in place of the signed ones up to 127
+			bool wide = world.IsLarge;
+#if EXPANDED
+			this.parent.GameData.SetWorld(world.Width, world.Height, world.OpenPoles);
+#endif
 #if EXPANDED
 			int units = original ? Limits.OriginalUnits : Limits.Units;
 			int technologies = original ? Limits.OriginalAllTechnologies : Limits.AllTechnologies;
@@ -543,7 +553,7 @@ namespace OpenCiv1
 
 			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
-				this.parent.GameData.Cities[i] = City.FromStream(i, reader, original);
+				this.parent.GameData.Cities[i] = City.FromStream(i, reader, original, wide);
 			}
 
 			for (int i = 0; i < units; i++)
@@ -555,13 +565,13 @@ namespace OpenCiv1
 			{
 				for (int j = 0; j < 128; j++)
 				{
-					this.parent.GameData.Players[i].Units[j] = Unit.FromStream(j, reader);
+					this.parent.GameData.Players[i].Units[j] = Unit.FromStream(j, reader, wide);
 				}
 			}
 
-			for (int i = 0; i < 80; i++)
+			for (int i = 0; i < this.parent.GameData.MapWidth; i++)
 			{
-				for (int j = 0; j < 50; j++)
+				for (int j = 0; j < this.parent.GameData.MapHeight; j++)
 				{
 					this.parent.GameData.MapVisibility[i, j] = (ushort)((short)((sbyte)ReadUInt8(reader)));
 				}
@@ -587,7 +597,7 @@ namespace OpenCiv1
 			{
 				for (int j = 0; j < 16; j++)
 				{
-					this.parent.GameData.Players[i].ContinentPolicies[j].Position =new((sbyte)ReadUInt8(reader),0);
+					this.parent.GameData.Players[i].ContinentPolicies[j].Position = new(ReadNumber(reader, wide), 0);
 				}
 			}
 
@@ -595,7 +605,7 @@ namespace OpenCiv1
 			{
 				for (int j = 0; j < 16; j++)
 				{
-					this.parent.GameData.Players[i].ContinentPolicies[j].Position = new(this.parent.GameData.Players[i].ContinentPolicies[j].Position.X, (sbyte)ReadUInt8(reader));
+					this.parent.GameData.Players[i].ContinentPolicies[j].Position = new(this.parent.GameData.Players[i].ContinentPolicies[j].Position.X, ReadNumber(reader, wide));
 				}
 			}
 
@@ -713,12 +723,12 @@ namespace OpenCiv1
 
 			for (int i = 0; i < this.parent.GameData.CityPositions.Length; i++)
 			{
-				this.parent.GameData.CityPositions[i] = new((sbyte)ReadUInt8(reader), 0);
+				this.parent.GameData.CityPositions[i] = new(ReadNumber(reader, wide), 0);
 			}
 
 			for (int i = 0; i < this.parent.GameData.CityPositions.Length; i++)
 			{
-				this.parent.GameData.CityPositions[i] = new(this.parent.GameData.CityPositions[i].X, (sbyte)ReadUInt8(reader));
+				this.parent.GameData.CityPositions[i] = new(this.parent.GameData.CityPositions[i].X, ReadNumber(reader, wide));
 			}
 
 			this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].PalaceBuildCount = ReadInt16(reader);
@@ -918,7 +928,7 @@ namespace OpenCiv1
 		/// <param name="writer"></param>
 		public void WriteGameData(Stream writer)
 		{
-			SaveFormat.WriteHeader(writer);
+			SaveFormat.WriteHeader(writer, this.parent.GameData);
 			WriteInt16(writer, this.parent.GameData.TurnCount);
 			WriteInt16(writer, this.parent.GameData.HumanPlayerID);
 			WriteInt16(writer, this.parent.GameData.PlayerFlags);
@@ -1140,9 +1150,9 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 0; i < 80; i++)
+			for (int i = 0; i < this.parent.GameData.MapWidth; i++)
 			{
-				for (int j = 0; j < 50; j++)
+				for (int j = 0; j < this.parent.GameData.MapHeight; j++)
 				{
 					writer.WriteByte((byte)((sbyte)((short)this.parent.GameData.MapVisibility[i, j])));
 				}
@@ -1316,6 +1326,22 @@ namespace OpenCiv1
 			WriteInt16(writer, this.parent.GameData.PlayerIdentityFlags);
 
 			SaveExtension.Write(writer, this.parent);
+		}
+
+		/// <summary>A number of a city or a coordinate, 255 is -1</summary>
+		/// <param name="wide">In a large world, where the numbers go beyond 127</param>
+		public static short ReadNumber(Stream reader, bool wide)
+		{
+			byte value = ReadUInt8(reader);
+
+			return (wide && value != 0xff) ? value : (sbyte)value;
+		}
+
+		public static GPoint ReadPosition(Stream reader, bool wide)
+		{
+			short x = ReadNumber(reader, wide);
+
+			return new(x, ReadNumber(reader, wide));
 		}
 
 		/// <summary>

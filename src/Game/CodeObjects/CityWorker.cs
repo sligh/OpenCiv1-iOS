@@ -58,7 +58,7 @@ namespace OpenCiv1
 		private int ProcessCityState(int cityID, int flag)
 		{
 			// The city screen has to wait until the player is back
-			if (flag == 1 && this.parent.InBackground && cityID >= 0 && cityID < 128)
+			if (flag == 1 && this.parent.InBackground && cityID >= 0 && cityID < this.parent.GameData.Cities.Length)
 			{
 				this.parent.Multiplayer?.AddCityToVisit(cityID);
 				return 0;
@@ -66,7 +66,7 @@ namespace OpenCiv1
 
 			//this.CPU.Log.EnterBlock($"F0_1d12_0045({cityID}, {flag})");
 
-			if (cityID < 0 || cityID > 127)
+			if (cityID < 0 || cityID >= this.parent.GameData.Cities.Length)
 				return 0;
 
 			bool flag_b8 = false;
@@ -117,7 +117,7 @@ namespace OpenCiv1
 					city.ShieldsCount = 0;
 				}
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && i != city.ID)
 					{
@@ -138,6 +138,7 @@ namespace OpenCiv1
 								{
 									int newX = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Cities[i].Position.X + this.parent.CityOffsets[j].X);
 									int newY = this.parent.GameData.Cities[i].Position.Y + this.parent.CityOffsets[j].Y;
+									this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 									if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
 										Math.Abs(newX - city.Position.X) <= 2 && Math.Abs(newY - city.Position.Y) <= 2)
@@ -265,6 +266,7 @@ namespace OpenCiv1
 					{
 						int newX = this.parent.MapManagement.AdjustXPosition(city.Position.X + this.parent.CityOffsets[i].X);
 						int newY = city.Position.Y + this.parent.CityOffsets[i].Y;
+						this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 						if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
 							(this.Var_6548_PlayerID != this.parent.GameData.HumanPlayerID ||
@@ -286,8 +288,8 @@ namespace OpenCiv1
 								if (cityArea[this.parent.CityOffsets[i].X + 2, this.parent.CityOffsets[i].Y + 2])
 								{
 									// Instruction address 0x1d12:0x06f6, size: 5
-									this.parent.DrawTools.DrawRectangle(
-										(newX - this.parent.Var_d4cc_MapViewX) * 16 + 80, (newY - this.parent.Var_d75e_MapViewY) * 16 + 8, 15, 15, 12);
+									GPoint screenPosition = this.parent.MapManagement.GetScreenPosition(newX, newY);
+									this.parent.DrawTools.DrawRectangle(screenPosition.X, screenPosition.Y, 15, 15, 12);
 								}
 							}
 						}
@@ -475,6 +477,7 @@ namespace OpenCiv1
 
 					int newX = this.parent.MapManagement.AdjustXPosition(city.Position.X + this.parent.CityOffsets[i].X);
 					int newY = city.Position.Y + this.parent.CityOffsets[i].Y;
+					this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 					if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 					{
@@ -590,6 +593,7 @@ namespace OpenCiv1
 						{
 							int newX = this.parent.MapManagement.AdjustXPosition(city.Position.X + this.parent.CityOffsets[i].X);
 							int newY = city.Position.Y + this.parent.CityOffsets[i].Y;
+							this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 							if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 							{
@@ -643,6 +647,7 @@ namespace OpenCiv1
 						{
 							int newX = this.parent.MapManagement.AdjustXPosition(city.Position.X + this.parent.CityOffsets[i].X);
 							int newY = city.Position.Y + this.parent.CityOffsets[i].Y;
+							this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 							if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 							{
@@ -861,7 +866,7 @@ namespace OpenCiv1
 										int selectedTradeCityID = -1;
 										int maximumBaseTrade = -1;
 
-										for (int i = 0; i < 128; i++)
+										for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 										{
 											if (this.parent.GameData.Cities[i].PlayerID != this.Var_6548_PlayerID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
 												this.parent.GameData.Cities[i].PlayerID != this.parent.GameData.HumanPlayerID && this.parent.GameData.Cities[i].BaseTrade > maximumBaseTrade)
@@ -885,7 +890,7 @@ namespace OpenCiv1
 										int selectionVariance = 0;
 										int selectedCityID = 0;
 
-										for (int i = 0; i < 128; i++)
+										for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 										{
 											if (this.parent.GameData.Cities[i].PlayerID != this.parent.GameData.HumanPlayerID || this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 											{
@@ -1126,7 +1131,7 @@ namespace OpenCiv1
 
 								if (newProductionID == 1)
 								{
-									for (int i = 0; i < 128; i++)
+									for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 									{
 										if (this.parent.GameData.Cities[i].PlayerID == this.Var_6548_PlayerID)
 										{
@@ -1172,7 +1177,7 @@ namespace OpenCiv1
 
 								if (newProductionID == Limits.Improvements + (int)WonderEnum.ApolloProgram && this.Var_6548_PlayerID == this.parent.GameData.HumanPlayerID)
 								{
-									for (int i = 0; i < 128; i++)
+									for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 									{
 										if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID != this.Var_6548_PlayerID)
 										{
@@ -3235,6 +3240,7 @@ namespace OpenCiv1
 						{
 							int newX = this.parent.MapManagement.AdjustXPosition(city.Position.X + this.parent.CityOffsets[outsideUnitIndex].X);
 							int newY = city.Position.Y + this.parent.CityOffsets[outsideUnitIndex].Y;
+							this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 							if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
 								(this.parent.GameData.MapVisibility[newX, newY] & (0x1 << this.Var_6548_PlayerID)) != 0)
@@ -3602,6 +3608,7 @@ namespace OpenCiv1
 							int cityOffsetIndex = this.parent.GameRNG.Next(20);
 							int newX = this.parent.MapManagement.AdjustXPosition(this.parent.CityOffsets[cityOffsetIndex].X + cityX);
 							int newY = this.parent.CityOffsets[cityOffsetIndex].Y + cityY;
+							this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 							// Instruction address 0x1d12:0x6581, size: 5
 							if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY) &&
@@ -4003,7 +4010,7 @@ namespace OpenCiv1
 				int currentUnitCount = this.parent.GameData.Players[playerID].UnitCount;
 				this.parent.GameData.Players[playerID].UnitCount = 0;
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID &&
 						this.parent.MapManagement.GetGroupID(this.parent.GameData.Cities[i].Position.X, this.parent.GameData.Cities[i].Position.Y) == cityGroupID)
@@ -4644,6 +4651,7 @@ namespace OpenCiv1
 			GPoint direction = this.parent.CityOffsets[cityOffsetIndex];
 			int newX = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Cities[cityID].Position.X + direction.X);
 			int newY = this.parent.GameData.Cities[cityID].Position.Y + direction.Y;
+			this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 			int xStep = 0;
 			int totalResources = 0;
 
@@ -4928,7 +4936,7 @@ namespace OpenCiv1
 			}
 
 			// 128 marks a wonder that was destroyed with its city
-			if (i < 8 || this.parent.GameData.WonderCityID[(int)wonderType] == -1 || this.parent.GameData.WonderCityID[(int)wonderType] >= 128 ||
+			if (i < 8 || this.parent.GameData.WonderCityID[(int)wonderType] == -1 || this.parent.GameData.WonderCityID[(int)wonderType] >= this.parent.GameData.Cities.Length ||
 				this.parent.GameData.Cities[this.parent.GameData.WonderCityID[(int)wonderType]].PlayerID != playerID)
 			{
 				return false;
@@ -5238,13 +5246,15 @@ namespace OpenCiv1
 			// Instruction address 0x1d12:0x72d4, size: 5
 			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 101, 117, 120, 75, 0);
 
-			for (int yPos = 0; yPos < 50; yPos++)
+			int scale = this.parent.MapManagement.MiniMapScale;
+
+			for (int yPos = 0; yPos < GameData.NormalHeight; yPos++)
 			{
-				for (int xPos = 0; xPos < 80; xPos++)
+				for (int xPos = 0; xPos < GameData.NormalWidth; xPos++)
 				{
 					// Instruction address 0x1d12:0x731c, size: 5
-					int mapXPos = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart + xPos - 40);
-					int mapYPos = yPos;
+					int mapXPos = this.parent.MapManagement.AdjustXPosition(this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart + (xPos * scale) - (this.parent.GameData.MapWidth / 2));
+					int mapYPos = yPos * scale;
 
 					if ((this.parent.GameData.MapVisibility[mapXPos, mapYPos] & (1 << this.parent.GameData.HumanPlayerID)) != 0)
 					{
@@ -5287,7 +5297,8 @@ namespace OpenCiv1
 			{
 				// Instruction address 0x1d12:0x7405, size: 5
 				x = this.parent.MapManagement.AdjustXPosition(
-					x - this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart + 40);
+					x - this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart + (this.parent.GameData.MapWidth / 2)) / this.parent.MapManagement.MiniMapScale;
+				y /= this.parent.MapManagement.MiniMapScale;
 
 				// Instruction address 0x1d12:0x7444, size: 5
 				this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle,

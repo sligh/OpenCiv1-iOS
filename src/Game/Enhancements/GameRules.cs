@@ -1,5 +1,6 @@
 using OpenCiv1.Editor;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace OpenCiv1.Enhancements
@@ -46,6 +47,18 @@ namespace OpenCiv1.Enhancements
 		public TeamRule Teams { get; set; }
 		/// <summary>Always the original one outside of Civilization Expanded</summary>
 		public GameLength Length { get; set; }
+#if EXPANDED
+		/// <summary>A choice for new games on this device. A game stores the size of its world itself</summary>
+		[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+		public bool LargeWorld { get; set; }
+		/// <summary>Also only for new games. Null is the usual one: open in a large world, closed in one with the original size</summary>
+		[JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+		public bool? OpenPoles { get; set; }
+
+		[JsonIgnore]
+		public WorldInfo World => this.LargeWorld ? new(GameData.LargeWidth, GameData.LargeHeight, this.OpenPoles ?? true) :
+			new(GameData.NormalWidth, GameData.NormalHeight, this.OpenPoles ?? false);
+#endif
 		/// <summary>The turn the game was started in, scenarios don't start with turn 0</summary>
 		public int StartTurn { get; set; }
 

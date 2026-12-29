@@ -18,15 +18,15 @@ namespace OpenCiv1.UI
 	/// </summary>
 	public class MapCanvas : Control
 	{
-		private const int MapWidth = EditorDocument.Width;
-		private const int MapHeight = EditorDocument.Height;
-		private const int PictureWidth = MapWidth * EditorDocument.CellSize;
-		private const int PictureHeight = MapHeight * EditorDocument.CellSize;
+		private int MapWidth = EditorDocument.Width;
+		private int MapHeight = EditorDocument.Height;
+		private int PictureWidth => MapWidth * EditorDocument.CellSize;
+		private int PictureHeight => MapHeight * EditorDocument.CellSize;
 		private const double TapTolerance = 10;
 		private const double MaximumScale = 96;
 
-		private readonly WriteableBitmap picture = CreateBitmap(PictureWidth, PictureHeight);
-		private readonly WriteableBitmap overlay = CreateBitmap(MapWidth, MapHeight);
+		private WriteableBitmap picture = CreateBitmap(EditorDocument.Width * EditorDocument.CellSize, EditorDocument.Height * EditorDocument.CellSize);
+		private WriteableBitmap overlay = CreateBitmap(EditorDocument.Width, EditorDocument.Height);
 		private bool overlayVisible = false;
 
 		// The size of a cell and the map position at the top left corner, in cells
@@ -87,6 +87,29 @@ namespace OpenCiv1.UI
 			new(new PixelSize(width, height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Premul);
 
 		#region Pictures
+		/// <param name="width">The cells of the world from the west to the east</param>
+		/// <param name="cells">The changed cells, null for all</param>
+		public void UpdatePicture(int[] pixels, int width, List<GPoint>? cells)
+		{
+			if (width != this.MapWidth)
+			{
+				this.MapWidth = width;
+				this.MapHeight = pixels.Length / (width * EditorDocument.CellSize * EditorDocument.CellSize);
+				this.picture.Dispose();
+				this.overlay.Dispose();
+				this.picture = CreateBitmap(this.PictureWidth, this.PictureHeight);
+				this.overlay = CreateBitmap(this.MapWidth, this.MapHeight);
+				cells = null;
+
+				if (this.Bounds.Width > 0)
+				{
+					ShowAll();
+				}
+			}
+
+			UpdatePicture(pixels, cells);
+		}
+
 		/// <param name="cells">The changed cells, null for all</param>
 		public void UpdatePicture(int[] pixels, List<GPoint>? cells)
 		{
@@ -219,7 +242,7 @@ namespace OpenCiv1.UI
 		private GPoint GetCell(Point position) =>
 			new((int)Math.Floor(this.origin.X + (position.X / this.scale)), (int)Math.Floor(this.origin.Y + (position.Y / this.scale)));
 
-		private static GPoint WrapCell(GPoint cell) => new(((cell.X % MapWidth) + MapWidth) % MapWidth, cell.Y);
+		private GPoint WrapCell(GPoint cell) => new(((cell.X % MapWidth) + MapWidth) % MapWidth, cell.Y);
 
 		/// <summary>For the tests: the center of a cell in the coordinates of this control</summary>
 		public Point GetCellCenter(GPoint cell)
@@ -303,7 +326,7 @@ namespace OpenCiv1.UI
 		private void MoveToMiniMapPosition(Point position)
 		{
 			Rect area = this.MiniMapArea;
-			CenterOn(new GPoint((int)Math.Clamp((position.X - area.X) / 2, 0, MapWidth - 1), (int)Math.Clamp((position.Y - area.Y) / 2, 0, MapHeight - 1)), false);
+			CenterOn(new GPoint((int)Math.Clamp((position.X - area.X) * MapWidth / area.Width, 0, MapWidth - 1), (int)Math.Clamp((position.Y - area.Y) * MapHeight / area.Height, 0, MapHeight - 1)), false);
 		}
 
 		protected override void OnPointerMoved(PointerEventArgs e)
@@ -539,7 +562,8 @@ namespace OpenCiv1.UI
 
 			using (context.PushClip(area))
 			{
-				Rect view = new(area.X + (this.origin.X * 2), area.Y + (this.origin.Y * 2), this.Bounds.Width / this.scale * 2, this.Bounds.Height / this.scale * 2);
+				double size = area.Width / MapWidth;
+				Rect view = new(area.X + (this.origin.X * size), area.Y + (this.origin.Y * size), this.Bounds.Width / this.scale * size, this.Bounds.Height / this.scale * size);
 				context.DrawRectangle(null, new Pen(Brushes.White, 2), view);
 				context.DrawRectangle(null, new Pen(Brushes.White, 2), view.Translate(new Vector(-area.Width, 0)));
 			}

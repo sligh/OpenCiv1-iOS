@@ -447,7 +447,7 @@ namespace OpenCiv1
 				int selectedCityID = -1;
 				int bestCityScore = 0;
 
-				for (int i = 0; i < 128 && i != destinationCityID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
+				for (int i = 0; i < this.parent.GameData.Cities.Length && i != destinationCityID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
 					this.parent.GameData.Cities[i].PlayerID != cityPlayerID; i++)
 				{
 					// Instruction address 0x0000:0x0b67, size: 5
@@ -479,6 +479,7 @@ namespace OpenCiv1
 				{
 					int newX = this.parent.MapManagement.AdjustXPosition(this.parent.CityOffsets[i].X + cityX);
 					int newY = this.parent.CityOffsets[i].Y + cityY;
+					this.parent.MapManagement.WrapPoles(ref newX, ref newY);
 
 					if (this.parent.MapManagement.ValidateMapCoordinates(newX, newY))
 					{

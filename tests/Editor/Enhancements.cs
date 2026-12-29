@@ -249,11 +249,17 @@ namespace OpenCiv1.Tests
 			public readonly OpenCiv1Game Game;
 			private readonly Thread thread;
 			private Exception? error = null;
+			public bool Stopped => this.error != null;
 
-			public RunningGame(EditorDocument document)
+			public RunningGame(EditorDocument document) : this(new OpenCiv1Game(null!) { StartupGame = document.CreateStartupGame() })
+			{
+			}
+
+			/// <param name="menuIndex">The choice in the main menu, if the game doesn't know yet what to start</param>
+			public RunningGame(OpenCiv1Game game, int menuIndex = -1)
 			{
 				OpenCiv1.UI.EditBox.AcceptDefault = true;
-				this.Game = new(null!) { StartupGame = document.CreateStartupGame() };
+				this.Game = game;
 				this.Game.GlobalPreferences.Debug.FastMode = true;
 				this.thread = new(() =>
 				{
@@ -261,6 +267,33 @@ namespace OpenCiv1.Tests
 					catch (Exception e) { this.error = e; }
 				}, 16 * 1024 * 1024) { IsBackground = true };
 				this.thread.Start();
+
+				if (menuIndex != -1)
+				{
+					// Only to know when the menu is open
+					EnhancementSettings.Set(Enhancement.ReadableMessages, true);
+					DateTime next = DateTime.Now;
+
+					Wait(() =>
+					{
+						if (this.Game.MenuBoxDialog.Message != null)
+							return true;
+
+						if (this.Game.Keys.Count == 0 && DateTime.Now > next)
+						{
+							next = DateTime.Now.AddMilliseconds(100);
+							Press(0x20);
+						}
+
+						return false;
+					}, "The main menu doesn't open");
+					Thread.Sleep(200);
+					// The first letter selects the line
+					Press("slecv"[menuIndex]);
+					Press(0xd);
+					Wait(() => this.Game.MenuBoxDialog.Message == null || this.Game.Var_6b32_SelectedGameType != -1, "The menu doesn't close");
+				}
+
 				// Enter isn't an order, so it doesn't matter if the last one comes too late
 				WaitForOrders(0xd);
 				Wait(() => this.Game.Keys.Count == 0, "The game doesn't read the keys");
@@ -331,6 +364,30 @@ namespace OpenCiv1.Tests
 			{
 				this.Game.OnApplicationExit();
 				this.thread.Join(5000);
+			}
+		}
+
+		/// <summary>
+		/// The history report draws a palace for each leader, with any number of points
+		/// </summary>
+		private static void TestMiniPalaces()
+		{
+			OpenCiv1Game game = EditorDocument.NewMap("").Game;
+			game.GameData.HumanPlayerID = 1;
+
+			for (int player = 2; player < 8; player++)
+			{
+				game.GameData.Players[player].CityCount = 5;
+
+				for (int seed = 1; seed < 0x8000; seed += 997)
+				{
+					game.GameData.RandomSeed = (ushort)seed;
+
+					for (int level = 0; level < 40; level++)
+					{
+						game.GameEngine.F0_1238_14a3_DrawMiniPalace(player, level, 128, 40);
+					}
+				}
 			}
 		}
 
@@ -505,14 +562,14 @@ namespace OpenCiv1.Tests
 			WorldPage WaitForPage()
 			{
 				WorldPage? page = null;
-				running.Wait(() => (page = game.WorldMap.Take((picture, cells) => { picture.CopyTo(pixels, 0); changes = cells; })) != null, "There is no picture");
+				running.Wait(() => (page = game.WorldMap.Take((picture, _, cells) => { picture.CopyTo(pixels, 0); changes = cells; })) != null, "There is no picture");
 				return page!;
 			}
 
 			int firstUnitID = game.OrdersUnitID;
 			byte[] before = WriteGame(game);
 			int viewX = game.Var_d4cc_MapViewX, viewY = game.Var_d75e_MapViewY;
-			Expect(game.WorldMap.Take((_, _) => { }) == null, "Something was drawn although nobody looks at it");
+			Expect(game.WorldMap.Take((_, _, _) => { }) == null, "Something was drawn although nobody looks at it");
 			System.Diagnostics.Stopwatch time = System.Diagnostics.Stopwatch.StartNew();
 			game.WorldMap.Active = true;
 			WorldPage page = WaitForPage();
@@ -603,7 +660,7 @@ namespace OpenCiv1.Tests
 			running.WaitForOrders();
 			game.WorldMap.Active = false;
 			EndTurn(running);
-			Expect(game.WorldMap.Take((_, _) => { }) == null, "It's still drawn");
+			Expect(game.WorldMap.Take((_, _, _) => { }) == null, "It's still drawn");
 		}
 
 		/// <summary>

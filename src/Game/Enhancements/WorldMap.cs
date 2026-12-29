@@ -16,14 +16,15 @@ namespace OpenCiv1.Enhancements
 	/// </summary>
 	public class WorldMap
 	{
-		public const int Width = EditorDocument.Width;
-		public const int Height = EditorDocument.Height;
+		private int Width => this.parent.GameData.MapWidth;
+		private int Height => this.parent.GameData.MapHeight;
 		public const int CellSize = EditorDocument.CellSize;
 		private const int ScreenID = 9;
 
 		private readonly OpenCiv1Game parent;
 		private readonly object pageLock = new();
-		private readonly int[] picture = new int[Width * CellSize * Height * CellSize];
+		private int[] picture = Array.Empty<int>();
+		private int pictureWidth = 0;
 		private int[]? cellStates = null;
 		private int statesPlayerID = -1;
 
@@ -101,14 +102,14 @@ namespace OpenCiv1.Enhancements
 		/// <summary>
 		/// Gives the changes since the last call, on the thread of the screens
 		/// </summary>
-		public WorldPage? Take(Action<int[], List<GPoint>?> updatePicture)
+		public WorldPage? Take(Action<int[], int, List<GPoint>?> updatePicture)
 		{
 			lock (this.pageLock)
 			{
 				if (this.page is not WorldPage result)
 					return null;
 
-				updatePicture(this.picture, result.Cells);
+				updatePicture(this.picture, this.pictureWidth / CellSize, result.Cells);
 				this.page = null;
 				this.allChanged = false;
 				this.changedCells.Clear();
@@ -151,17 +152,13 @@ namespace OpenCiv1.Enhancements
 		/// </summary>
 		private void Click(int playerID, GPoint cell, bool hold)
 		{
-			int x = this.parent.MapManagement.AdjustXPosition(cell.X - this.parent.Var_d4cc_MapViewX);
-			int y = cell.Y - this.parent.Var_d75e_MapViewY;
-
-			if (x >= 15 || y < 0 || y >= 12)
+			if (!this.parent.PlayerTurn.F0_1403_4508_ValidateMapCoordinates(cell.X, cell.Y))
 			{
 				this.parent.MapManagement.DrawVisibleMap(playerID, cell.X - 7, cell.Y - 6);
-				x = this.parent.MapManagement.AdjustXPosition(cell.X - this.parent.Var_d4cc_MapViewX);
-				y = cell.Y - this.parent.Var_d75e_MapViewY;
 			}
 
-			GPoint position = new(80 + (x * 16) + 8, 8 + (y * 16) + 8);
+			GPoint corner = this.parent.MapManagement.GetScreenPosition(cell.X, cell.Y);
+			GPoint position = new(corner.X + 8, corner.Y + 8);
 
 			lock (OpenCiv1Game.KeyboardAndMouseLock)
 			{
@@ -177,8 +174,9 @@ namespace OpenCiv1.Enhancements
 		{
 			GameData data = this.parent.GameData;
 			MapManagement map = this.parent.MapManagement;
+			int Width = this.Width, Height = this.Height;
 			int[] states = GetCellStates();
-			bool all = this.cellStates == null || this.statesPlayerID != data.HumanPlayerID;
+			bool all = this.picture.Length != Width * CellSize * Height * CellSize || this.cellStates == null || this.statesPlayerID != data.HumanPlayerID;
 			bool[] changed = new bool[Width * Height];
 
 			for (int i = 0; i < states.Length; i++)
@@ -217,6 +215,12 @@ namespace OpenCiv1.Enhancements
 
 			lock (this.pageLock)
 			{
+				if (this.picture.Length != Width * CellSize * Height * CellSize)
+				{
+					this.picture = new int[Width * CellSize * Height * CellSize];
+					this.pictureWidth = Width * CellSize;
+				}
+
 				try
 				{
 					this.parent.Var_aa_Screen0_Rectangle.ScreenID = ScreenID;
@@ -309,6 +313,7 @@ namespace OpenCiv1.Enhancements
 		{
 			GameData data = this.parent.GameData;
 			MapManagement map = this.parent.MapManagement;
+			int Width = this.Width, Height = this.Height;
 			int[] states = new int[Width * Height];
 			int[] cityStates = new int[Width * Height];
 

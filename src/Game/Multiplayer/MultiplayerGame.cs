@@ -346,7 +346,7 @@ namespace OpenCiv1.Multiplayer
 				this.state.KnownImprovements[playerID][(y * MultiplayerState.MapWidth) + x] =
 					(byte)((map.GetPixel(x, y + 100) & 0xf) | ((map.GetPixel(x, y + 150) & 0xf) << 4));
 
-				if (cityID >= 0 && cityID < 128)
+				if (cityID >= 0 && cityID < this.Data.Cities.Length)
 				{
 					this.state.KnownCitySizes[playerID][cityID] = this.Data.Cities[cityID].ActualSize;
 				}
@@ -360,7 +360,7 @@ namespace OpenCiv1.Multiplayer
 		{
 			int cityID = this.parent.MapManagement.FindNearestCity(unit.Position);
 
-			if (cityID >= 0 && cityID < 128)
+			if (cityID >= 0 && cityID < this.Data.Cities.Length)
 			{
 				int ownerID = this.Data.Cities[cityID].PlayerID;
 
@@ -459,7 +459,7 @@ namespace OpenCiv1.Multiplayer
 				return;
 
 			int nearestCityID = (cityID != -1) ? cityID : this.parent.MapManagement.FindNearestCity(position);
-			string place = (nearestCityID < 0 || nearestCityID > 127) ? "" :
+			string place = (nearestCityID < 0 || nearestCityID >= this.Data.Cities.Length) ? "" :
 				$"{((cityID != -1) ? "in" : "near")} {GetCityName(nearestCityID)}";
 			string attacker = $"{this.Players[attackerID].Nationality} {this.Data.Units[(int)attackerType].Name}";
 			string defender = this.Data.Units[(int)defenderType].Name;
@@ -840,7 +840,7 @@ namespace OpenCiv1.Multiplayer
 			{
 				for (int i = 0; i < 2; i++)
 				{
-					int cityID = this.parent.GameRNG.Next(128);
+					int cityID = this.parent.GameRNG.Next(this.Data.Cities.Length);
 					City city = data.Cities[cityID];
 
 					if (city.Status != CityStatusEnum.Invalid && this.Players[city.PlayerID].CityCount > 1 && city.ActualSize >= 5)
@@ -872,7 +872,7 @@ namespace OpenCiv1.Multiplayer
 			{
 				int cityID = data.WonderCityID[i];
 
-				if (cityID != -1 && cityID < 128)
+				if (cityID != -1 && cityID < this.Data.Cities.Length)
 				{
 					this.Players[data.Cities[cityID].PlayerID].Score += 25;
 				}

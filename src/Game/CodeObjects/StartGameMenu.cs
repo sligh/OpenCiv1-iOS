@@ -270,7 +270,7 @@ namespace OpenCiv1
 			this.parent.GameData.Year = -4000;
 			this.parent.GameData.RuleDebugFlags = RuleDebugFlagEnum.DefaultValue;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				this.parent.GameData.Cities[i].NameID = 0xff;
 				this.parent.GameData.Cities[i].Status = CityStatusEnum.Invalid;
@@ -298,9 +298,9 @@ namespace OpenCiv1
 				InitSpaceshipData(i);
 			}
 
-			for (int i = 0; i < 80; i++)
+			for (int i = 0; i < this.parent.GameData.MapWidth; i++)
 			{
-				for (int j = 0; j < 50; j++)
+				for (int j = 0; j < this.parent.GameData.MapHeight; j++)
 				{
 					this.parent.GameData.MapVisibility[i, j] = 0;
 				}
@@ -463,8 +463,8 @@ namespace OpenCiv1
 						}
 
 					L0a5e:
-						xStart = this.parent.GameRNG.Next(64) + 8;
-						yStart = this.parent.GameRNG.Next(34) + 8;
+						xStart = this.parent.GameRNG.Next(this.parent.GameData.MapWidth - 16) + 8;
+						yStart = this.parent.GameRNG.Next(this.parent.GameData.MapHeight - 16) + 8;
 
 						if (++searchCount > 50000 && playerID != this.parent.GameData.HumanPlayerID)
 						{
@@ -517,6 +517,12 @@ namespace OpenCiv1
 							xStart = this.parent.Array_35da[this.parent.GameData.Players[playerID].NationalityID].X;
 							yStart = this.parent.Array_35da[this.parent.GameData.Players[playerID].NationalityID].Y;
 							tryCount = 0;
+#if EXPANDED
+							if (this.parent.GameData.IsLargeWorld)
+							{
+								(xStart, yStart) = Expanded.EarthMap.Places[this.parent.GameData.Nations[this.parent.GameData.Players[playerID].NationalityID].Nation];
+							}
+#endif
 						}
 
 					StartFound:
@@ -625,7 +631,7 @@ namespace OpenCiv1
 			{
 				int cityCount = 0;
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 					{
@@ -679,9 +685,9 @@ namespace OpenCiv1
 
 					ushort visibilityMask = (ushort)(~(0x1 << playerID));
 
-					for (int j = 0; j < 80; j++)
+					for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 					{
-						for (int k = 0; k < 50; k++)
+						for (int k = 0; k < this.parent.GameData.MapHeight; k++)
 						{
 							this.parent.GameData.MapVisibility[j, k] &= visibilityMask;
 						}

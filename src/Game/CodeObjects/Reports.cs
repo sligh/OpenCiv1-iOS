@@ -27,7 +27,8 @@ namespace OpenCiv1
 			this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, 0, 0, 320, 200, 0);
 
 			int playerID = this.parent.GameData.HumanPlayerID;
-			int xOffset = 40 - this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart;
+			int cellSize = 4 / this.parent.MapManagement.MiniMapScale;
+			int xOffset = (this.parent.GameData.MapWidth / 2) - this.parent.GameData.Players[this.parent.GameData.HumanPlayerID].XStart;
 			int yMedian;
 			int yMinimum = int.MaxValue;
 			int playerMask = 0x1 << this.parent.GameData.HumanPlayerID;
@@ -56,7 +57,7 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].PlayerID == this.parent.GameData.HumanPlayerID)
 					{
@@ -72,32 +73,32 @@ namespace OpenCiv1
 					}
 				}
 
-				for (int i = 0; i < 80; i++)
+				for (int i = 0; i < this.parent.GameData.MapWidth; i++)
 				{
 					if ((this.parent.GameData.MapVisibility[i, 0] & playerMask) != 0 || (this.parent.GameData.MapVisibility[i, 1] & playerMask) != 0)
 					{
 						yMinimum = 0;
-						yMaximum = 49;
+						yMaximum = this.parent.GameData.MapHeight - 1;
 					}
 				}
 
-				yMedian = 25 - ((yMaximum + yMinimum) / 2);
+				yMedian = (this.parent.GameData.MapHeight / 2) - ((yMaximum + yMinimum) / 2);
 			}
 
-			for (int i = 0; i < 50; i++)
+			for (int i = 0; i < this.parent.GameData.MapHeight; i++)
 			{
-				for (int j = 0; j < 80; j++)
+				for (int j = 0; j < this.parent.GameData.MapWidth; j++)
 				{
 					if (this.parent.GlobalPreferences.Debug.DebugMode || 
 						(this.parent.MapManagement.ValidateMapCoordinates(0, i + yMedian) && (this.parent.GameData.MapVisibility[j, i] & playerMask) != 0))
 					{
-						int cellX = this.parent.MapManagement.AdjustXPosition(j + xOffset) * 4;
-						int cellY = (i + yMedian) * 4;
+						int cellX = this.parent.MapManagement.AdjustXPosition(j + xOffset) * cellSize;
+						int cellY = (i + yMedian) * cellSize;
 						TerrainTypeEnum terrainType = this.parent.MapManagement.GetTerrainType(j, i);
 
 						// Instruction address 0x0000:0x0359, size: 5
 						this.parent.Graphics.DrawImage(this.parent.Var_19e8_Screen2_Rectangle,
-							160 + ((int)terrainType * 4), 111 + (((j + i) & 1) * 4), 4, 4,
+							160 + ((int)terrainType * 4), 111 + (((j + i) & 1) * 4), cellSize, cellSize,
 							this.parent.Var_aa_Screen0_Rectangle, cellX, cellY);
 
 						// Instruction address 0x0000:0x01ae, size: 5
@@ -115,7 +116,7 @@ namespace OpenCiv1
 
 								// Instruction address 0x0000:0x02a2, size: 5
 								this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle,
-									cellX, cellY, 4, 4, this.parent.Array_1946_PlayerColours[cityPlayerID]);
+									cellX, cellY, cellSize, cellSize, this.parent.Array_1946_PlayerColours[cityPlayerID]);
 							}
 						}
 						else
@@ -133,10 +134,10 @@ namespace OpenCiv1
 									(this.parent.GameData.Players[unitPlayerID].Units[unitID].VisibleByPlayer & (0x1 << this.parent.GameData.HumanPlayerID)) != 0)
 								{
 									// Instruction address 0x0000:0x0288, size: 5
-									this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, cellX + 1, cellY + 1, 3, 3, 0);
+									this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, cellX + 1, cellY + 1, cellSize - 1, cellSize - 1, 0);
 
 									// Instruction address 0x0000:0x02a2, size: 5
-									this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, cellX, cellY, 3, 3, 
+									this.parent.DrawTools.FillRectangle(this.parent.Var_aa_Screen0_Rectangle, cellX, cellY, cellSize - 1, cellSize - 1, 
 										this.parent.Array_1946_PlayerColours[unitPlayerID]);
 								}
 							}
@@ -326,10 +327,10 @@ namespace OpenCiv1
 					}
 
 					int wonderCityID = this.parent.GameData.WonderCityID[i];
-					int wonderPlayerID = (wonderCityID < 0 || wonderCityID > 127) ? -1 : this.parent.GameData.Cities[wonderCityID].PlayerID;
+					int wonderPlayerID = (wonderCityID < 0 || wonderCityID >= this.parent.GameData.Cities.Length) ? -1 : this.parent.GameData.Cities[wonderCityID].PlayerID;
 					string wonderText;
 
-					if (this.parent.GameData.WonderCityID[i] != 128)
+					if (this.parent.GameData.WonderCityID[i] != this.parent.GameData.DestroyedWonderCityID)
 					{
 						/*if (i < 8)
 						{
@@ -401,7 +402,7 @@ namespace OpenCiv1
 				playerGrades[i] = 0;
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].PlayerID != -1 && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 				{
@@ -556,9 +557,9 @@ namespace OpenCiv1
 				productionValues[i] = 0;
 			}
 
-			for (int i = 0; i < 80; i++)
+			for (int i = 0; i < this.parent.GameData.MapWidth; i++)
 			{
-				for (int j = 2; j < 48; j++)
+				for (int j = 2; j < this.parent.GameData.MapHeight - 2; j++)
 				{
 					if (this.parent.MapManagement.GetTerrainType(i, j) != TerrainTypeEnum.Water)
 					{
@@ -572,7 +573,7 @@ namespace OpenCiv1
 				}
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				City city = this.parent.GameData.Cities[i];
 
@@ -996,7 +997,7 @@ namespace OpenCiv1
 				cityScores[i] = -1;
 			}
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 				{
@@ -1395,7 +1396,7 @@ namespace OpenCiv1
 
 			int yPosition = 40;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{
@@ -1790,7 +1791,7 @@ namespace OpenCiv1
 
 			int capitalCityID = -1;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].PlayerID == playerID &&
 					this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid &&
@@ -1901,7 +1902,7 @@ namespace OpenCiv1
 			int yPosition = 32;
 			int playerCount = 0;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{
@@ -1984,7 +1985,7 @@ namespace OpenCiv1
 
 			int yPosition = 32;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{

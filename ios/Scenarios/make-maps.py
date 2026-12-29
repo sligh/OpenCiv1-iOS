@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Draws the maps of the scenarios, and writes them to src/Game/Scenarios/ScenarioMaps.cs.
+Draws the maps of the scenarios, and writes them to src/Game/Scenarios/ScenarioMaps.cs. The large Earth goes to src/Game/Expanded/EarthMap.cs.
 
 The coastlines are from Natural Earth (public domain, naturalearthdata.com), everything else is defined here.
 Usage: make-maps.py <folder with ne_50m_land.geojson and ne_50m_lakes.geojson> [preview folder]
@@ -133,10 +133,12 @@ class Map:
             (self.places if target is None else target)[name] = best[1:]
 
 
-def dawn_and_war():
-    lon = Scale([(0, -169), (6, -125), (28, -35), (32, -12), (52, 45), (73, 145), (80, 191)])
-    lat = Scale([(0, 80), (1, 78), (6, 60), (21, 30), (42, -35), (49, -56), (50, -58)])
-    m = Map('World', lon, lat, .45)
+NATIONS = {'Romans': (41.9, 12.5), 'Babylonians': (32.5, 44.4), 'Germans': (52, 12), 'Egyptians': (30, 31.2), 'Americans': (39, -77), 'Greeks': (38, 23.7), 'Indians': (28, 78),
+           'Russians': (55.7, 37.6), 'Zulus': (-28, 31), 'French': (48.8, 0), 'Aztecs': (19.4, -99), 'Chinese': (35, 113), 'English': (51.5, -1), 'Mongols': (47.9, 104)}
+
+
+def draw_world(name, lon, lat):
+    m = Map(name, lon, lat, .45)
     # Too narrow for the cells, but important
     for line in ([(9.5, -83), (8.6, -80), (8, -77)], [(17, -95), (15, -91), (13, -86), (10, -84)], [(31, 32.6), (30, 33.5)], [(57.5, -4), (54, -2), (51.5, -1)], [(56, 9.5), (54, 9.8)],
                  [(45, 9), (43, 12), (41, 15), (39, 16.5)], [(34, 131), (35, 135), (36.5, 139), (40, 140.5)], [(43, 142.5)] * 2, [(38, 22), (40, 22)], [(37.5, 127), (35.5, 128)],
@@ -205,12 +207,18 @@ def dawn_and_war():
                  [(20, 101), (15, 105), (10, 106)], [(-10, 26), (0, 25), (1, 19), (-6, 13)], [(11, -5), (16, -3), (12, 4), (5, 6)], [(38, 39), (34, 43), (30.5, 47.5)], [(-18, -53), (-27, -58), (-34, -59)],
                  [(51, 112), (48, 134), (53, 141)], [(51, 83), (60, 70), (66, 67)], [(56, 93), (66, 87), (70, 84)], [(56, 106), (62, 128), (71, 127)], [(44, -78), (47, -71)], [(-31, 143), (-35, 139)], [(-16, 27), (-18, 36)], [(51, 7), (52, 5)], [(53, 31), (47, 33)]):
         m.paint(line, 'r')
+    return m
+
+
+def dawn_and_war():
+    lon = Scale([(0, -169), (6, -125), (28, -35), (32, -12), (52, 45), (73, 145), (80, 191)])
+    lat = Scale([(0, 80), (1, 78), (6, 60), (21, 30), (42, -35), (49, -56), (50, -58)])
+    m = draw_world('World', lon, lat)
     for y in (0, H - 1):
         m.cells[y] = ['a'] * W
     for _ in range(26):
         m.cells[m.random.choice((0, H - 1))][m.random.randrange(W)] = 't'
-    m.place({'Romans': (41.9, 12.5), 'Babylonians': (32.5, 44.4), 'Germans': (52, 12), 'Egyptians': (30, 31.2), 'Americans': (39, -77), 'Greeks': (38, 23.7), 'Indians': (28, 78),
-                      'Russians': (55.7, 37.6), 'Zulus': (-28, 31), 'French': (48.8, 0), 'Aztecs': (19.4, -99), 'Chinese': (35, 113), 'English': (51.5, -1), 'Mongols': (47.9, 104)})
+    m.place(NATIONS)
     m.place({'London': (51.5, -1), 'Paris': (48.4, .5), 'Berlin': (52.5, 13.4), 'Vienna': (48, 17.5), 'Istanbul': (40.6, 29.5), 'Moscow': (55.7, 37.6), 'Petrograd': (59.9, 30.3),
                      'Washington': (39, -77), 'Tokyo': (35.7, 139.7), 'Munich': (48.5, 9.5), 'Marseille': (43.8, 5), 'Kiev': (50.5, 30.5), 'Edinburgh': (56, -4), 'Cairo': (30, 31.2), 'Baghdad': (33.3, 44.4),
                      'Angora': (39.5, 36), 'Damascus': (34, 37.5), 'New York': (41.5, -73), 'Chicago': (41.9, -88), 'New Orleans': (30, -91), 'Los Angeles': (34, -118), 'Seattle': (47.6, -122), 'Denver': (39.7, -104),
@@ -464,6 +472,19 @@ def islands():
     return m
 
 
+def earth():
+    """The large world of Civilization Expanded, where the poles are open. So the opposite side has to be half of the map away"""
+    m = draw_world('Earth', Scale([(0, -169), (160, 191)]), Scale([(0, 90), (4, 82), (92, -60), (100, -90)]))
+    for y in range(H):
+        for x in range(W):
+            if m.lat.degree(y + .5) < -60 and m.cells[y][x] != WATER or y >= H - 2:
+                m.cells[y][x] = 'a' if m.noise[y][x] < .9 else 't'
+            elif y < 3 or y == 3 and m.noise[y][x // 3] < .5:
+                m.cells[y][x] = 'a' if m.noise[y][x] < .8 else 't'
+    m.place(NATIONS)
+    return m
+
+
 maps = [dawn_and_war(), mediterranean(), islands(), persia(), steppe(), atlantic()]
 text = '''namespace OpenCiv1.Scenarios
 {
@@ -484,9 +505,26 @@ text += '\t}\n}\n'
 target = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'Game', 'Scenarios', 'ScenarioMaps.cs')
 open(target, 'w').write(text)
 
+W, H = 160, 100
+large = earth()
+maps.append(large)
+open(os.path.join(os.path.dirname(target), '..', 'Expanded', 'EarthMap.cs'), 'w').write('''#if EXPANDED
+namespace OpenCiv1.Expanded
+{
+	/// <summary>
+	/// The Earth for large worlds. Made by ios/Scenarios/make-maps.py from the coastlines of Natural Earth (public domain), don't change it here.
+	/// The letters are the same as in ScenarioMaps
+	/// </summary>
+	public static class EarthMap
+	{
+		/// <summary>Where the civilizations start, by their nationality</summary>
+		public static readonly Dictionary<string, (int X, int Y)> Places = new()
+		{
+''' + ''.join(f'\t\t\t["{name}"] = ({x}, {y}),\n' for name, (x, y) in large.places.items()) + '\t\t};\n\n\t\tpublic const string Map = @"\n' + '\n'.join(''.join(row) for row in large.cells) + '";\n\t}\n}\n#endif\n')
+
 if len(sys.argv) > 2:
     for m in maps:
-        size = 12
+        size, W, H = 12, len(m.cells[0]), len(m.cells)
         dots = {p: n for places in (m.places, *m.more.values()) for n, p in places.items()}
         rows = b''
         for y in range(H * size):

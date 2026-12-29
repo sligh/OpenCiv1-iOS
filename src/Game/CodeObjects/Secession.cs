@@ -48,7 +48,7 @@ namespace OpenCiv1
 			int oldMainCityX = -1;
 			int oldMainCityY = -1;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 				{
@@ -184,7 +184,7 @@ namespace OpenCiv1
 
 			if (otherGroupSizeSum * 2 > oldMainCityGroupSize && otherGroupSizeSum <= oldMainCityGroupSize)
 			{
-				for (int i = 0; i < 128; i++)
+				for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 				{
 					if (this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[i].PlayerID == playerID)
 					{
@@ -207,7 +207,7 @@ namespace OpenCiv1
 					int maximumDistance = 1;
 					cityIDNewPlayer = -1;
 
-					for (int j = 0; j < 128; j++)
+					for (int j = 0; j < this.parent.GameData.Cities.Length; j++)
 					{
 						if (this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid && this.parent.GameData.Cities[j].PlayerID == playerID)
 						{
@@ -429,13 +429,13 @@ namespace OpenCiv1
 			int selectedCity = -1;
 			int minimumDistance = int.MaxValue;
 
-			for (int i = 0; i < 128; i++)
+			for (int i = 0; i < this.parent.GameData.Cities.Length; i++)
 			{
 				if (this.parent.GameData.Cities[i].PlayerID == playerID && this.parent.GameData.Cities[i].Status != CityStatusEnum.Invalid)
 				{
 					int distanceSum = 0;
 
-					for (int j = 0; j < 128; j++)
+					for (int j = 0; j < this.parent.GameData.Cities.Length; j++)
 					{
 						if (this.parent.GameData.Cities[j].PlayerID == playerID && this.parent.GameData.Cities[j].Status != CityStatusEnum.Invalid)
 						{
